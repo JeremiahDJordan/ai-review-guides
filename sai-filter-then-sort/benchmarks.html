@@ -119,7 +119,9 @@ section { display: grid; gap: 1.1rem; padding-block: 2.2rem 0; }
 .tag.ap { font-family: var(--font-body); font-weight: 500; }
 .tag.ap-fm { background: var(--ink-2); color: var(--panel); }
 .tag.ap-s, .tag.ap-st { background: var(--warn-bg); color: var(--warn); }
-.tag.ap-st { background: var(--bad-bg); color: var(--bad); }
+.tag.ap-st, .tag.ap-pt { background: var(--bad-bg); color: var(--bad); }
+.tag.ap-px { background: var(--ink-2); color: var(--panel); }
+.readout i { font-style: normal; color: var(--muted); }
 .tag { font: 500 0.68rem/1 var(--font-data); padding: 2px 5px; border-radius: 3px; background: var(--chip); color: var(--ink-2); margin-left: 6px; vertical-align: 1px; }
 .readout { font: 0.76rem/1.4 var(--font-data); color: var(--muted); font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 2px 10px; }
 .readout b { font-weight: 500; color: var(--ink-2); }
@@ -223,6 +225,11 @@ details ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; color: va
         <li><strong>Partition-restricted (<code>pk = ?</code>) and ANN queries come out about equal</strong> on every design, at 4–44 ms. One exception: ANN at 300k keys with LIMIT 100 takes 20 ms on PR 2849 and #1198, against 25–26 ms on #1220 and today's code.</li>
       </ul>
     </div></div>
+    <h3>Generic and BM25</h3>
+    <div class="plot" id="plot-auto-generic"></div>
+    <h3>ANN (vector)</h3>
+    <div class="plot" id="plot-auto-ann"></div>
+    <p class="note">The tag on each case gives the plan the planner picked. Where it differs between designs, the readout gives each design's plan. The marker is the p50 latency, and the line runs to the p95. Dashed markers were not measured on that build. The table below gives the same numbers, with each design's plan.</p>
     <div class="tbl-wrap"><table class="auto" id="auto"></table></div>
     <p class="note">"filter-then-sort", "sort-then-filter" and "switch" (filter-then-sort that hit the cap and switched) are read from each query's trace. The generic EC cases ran on one host and the GA cases on another, and the ANN cases on a third, as in the forced runs. ANN today's code comes from a separate run on the same host, 1–3 ms faster across the board, which looks like run-to-run drift. #1198 cells marked “≈ PR 2849” give #1198's ratio to PR 2849 from a separate run of the two, at p50 and at p95. Correlated and <code>pk = ?</code> cases weren't run on #1198. It plans them as PR 2849 and today's code do (no cap applies), so those cells show the expected outcome.</p>
   </section>
@@ -405,7 +412,8 @@ CREATE CUSTOM INDEX ON bench.tv (vec)
   var CORR = function (n) { return 'SELECT pk, ck, o_corr FROM bench.t8 WHERE r < ' + n + ' ORDER BY o_corr ASC LIMIT 10'; };
   var BM25 = function (n) { return "SELECT pk, ck, doc FROM bench.t8 WHERE r < " + n + " ORDER BY doc BM25 OF 'common' LIMIT 10"; };
   var ANNQ = function (n, lim) { return 'SELECT pk, ck FROM bench.tv WHERE r < ' + n + ' ORDER BY vec ANN OF [-1.0, -0.625, …] LIMIT ' + (lim || 10); };
-  var AP = { fm: 'no option; planner picks filter-then-sort', f: 'planner: filter-then-sort', s: 'planner: sort-then-filter', st: 'planner: sort-then-filter, times out', fw: 'planner: filter-then-sort; PR 2849 and #1198 switch' };
+  var AP = { fm: 'no option; planner picks filter-then-sort', f: 'planner: filter-then-sort', s: 'planner: sort-then-filter', st: 'planner: sort-then-filter, times out', fw: 'planner: filter-then-sort; PR 2849 and #1198 switch',
+    pf: 'filter-then-sort', ps: 'sort-then-filter', pt: 'sort-then-filter, times out', px: 'plans differ' };
   var EXP_SWITCH = 'Expected: #1198 keeps the switch for whole-ring queries';
   var GENERIC = [
     { g: 'Planner under-estimates, 8 SSTables and a memtable' },
@@ -449,7 +457,7 @@ CREATE CUSTOM INDEX ON bench.tv (vec)
     if (k === 'f' && x.same !== undefined) {
       var p = norm(row, 'pr');
       var r = x.same, r95 = x.same95;
-      return { v: p.v, p95: p.p95, sw: x.sw, inf: 1, note: (r == null ? 'Not measured on #1198; it runs the same code here as PR 2849' : 'Plotted at PR 2849’s values; measured at ' + r.toFixed(2) + '× PR 2849 at p50 and ' + r95.toFixed(2) + '× at p95 in a separate run') + (x.note ? '. ' + x.note : '') };
+      return { v: p.v, p95: p.p95, sw: x.sw, pl: x.pl, inf: 1, note: (r == null ? 'Not measured on #1198; it runs the same code here as PR 2849' : 'Plotted at PR 2849’s values; measured at ' + r.toFixed(2) + '× PR 2849 at p50 and ' + r95.toFixed(2) + '× at p95 in a separate run') + (x.note ? '. ' + x.note : '') };
     }
     var o = {}; for (var key in x) o[key] = x[key];
     if (Array.isArray(o.v)) { o.p95 = o.v[1]; o.v = o.v[0]; }
@@ -498,9 +506,9 @@ CREATE CUSTOM INDEX ON bench.tv (vec)
       var lab = document.createElement('div'); lab.className = 'row-label';
       var ro = V.map(function (v) {
         var x = norm(row, v.k);
-        return '<span>' + v.name.replace("Today's code", 'today') + ' <b>' + (x.inf && x.v !== T && row[v.k].same !== undefined ? '≈' : '') + fmtPair(x) + '</b></span>';
+        return '<span>' + v.name.replace("Today's code", 'today') + ' <b>' + (x.inf && x.v !== T && row[v.k].same !== undefined ? '≈' : '') + fmtPair(x) + '</b>' + (row.ap === 'px' && x.pl ? ' <i>' + x.pl + '</i>' : '') + '</span>';
       }).join('');
-      lab.innerHTML = '<span class="case">' + row.l + '<span class="tag">' + (row.tag || 'EC') + '</span>' + (row.ap ? '<span class="tag ap ap-' + row.ap + '" title="The plan every design picks when the query does not force one">' + AP[row.ap] + '</span>' : '') + '</span><span class="readout">' + ro + '</span>';
+      lab.innerHTML = '<span class="case">' + row.l + '<span class="tag">' + (row.tag || 'EC') + '</span>' + (row.ap ? '<span class="tag ap ap-' + row.ap + '" title="' + (row.ap === 'px' ? 'The designs pick different plans' : 'The plan every design picks when the query does not force one') + '">' + AP[row.ap] + '</span>' : '') + '</span><span class="readout">' + ro + '</span>';
       r.appendChild(lab);
       if (row.q) {
         var q = document.createElement('code'); q.className = 'q'; q.textContent = row.q;
@@ -608,6 +616,34 @@ CREATE CUSTOM INDEX ON bench.tv (vec)
     });
     el.innerHTML = h + '</tbody>';
   })();
+
+  // the same cases as charts
+  function autoCell(row, k) {
+    var x = row[k], c;
+    if (Array.isArray(x)) c = x[0] === 'T' ? { v: T, plan: x[1] } : { v: [x[0], x[1]], plan: x[2], note: x[3] };
+    else if (x.same) c = { same: x.same[0], same95: x.same[1], plan: x.plan, note: x.note };
+    else if (x.exp === 'timeout') c = { v: T, inf: 1, plan: x.plan, note: 'Not run; #1198 plans this as PR 2849 does' };
+    else c = { v: row.base.slice(0, 2), inf: 1, plan: x.plan, note: "Not run; #1198 doesn't cap restricted queries, so this runs as today's code" };
+    if (c.plan === 'w') c.sw = 1;
+    c.pl = PLAN[c.plan];
+    c.note = PLAN[c.plan] + (c.note ? '; ' + c.note : '');
+    return c;
+  }
+  function autoRows(rows) {
+    return rows.map(function (row) {
+      if (row.g) return row;
+      var o = { l: row.l, tag: row.tag, q: row.q };
+      V.forEach(function (v) { o[v.k] = autoCell(row, v.k); });
+      var plans = V.map(function (v) { return o[v.k].plan; });
+      var same = plans.every(function (p) { return p === plans[0]; });
+      var timeout = V.some(function (v) { return o[v.k].v === T; });
+      o.ap = !same ? 'px' : plans[0] === 'f' ? 'pf' : timeout ? 'pt' : 'ps';
+      return o;
+    });
+  }
+  var annAt = AUTO.findIndex(function (r) { return r.g && r.g.indexOf('ANN') === 0; });
+  plot(document.getElementById('plot-auto-generic'), autoRows(AUTO.slice(0, annAt)), { min: 5, max: 10000, ticks: [10, 100, 1000, 10000], timeout: true });
+  plot(document.getElementById('plot-auto-ann'), autoRows(AUTO.slice(annAt)), { min: 3, max: 40, ticks: [5, 10, 20] });
 
   // memory table: peak live MB, null = not measured, string = text
   var MEM = [
