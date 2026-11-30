@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAI Filter-Then-Sort Review Guide</title>
+<meta name="description" content="Review guide for two alternative changes to the SAI filter-then-sort key cap of datastax/cassandra#2849: fork PRs #1198 and #1220.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --fg: #1b2230; --muted: #5a6478; --line: #dde2ea;
+  --accent: #1f6f8b; --accent-soft: #e2f0f5; --code-bg: #eef1f5;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-head: "Space Grotesk", "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161d; --surface: #191f28; --fg: #e3e8f0; --muted: #9aa5b8; --line: #2b3442;
+    --accent: #6cc3dd; --accent-soft: #173341; --code-bg: #222a36; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #191f28; --fg: #e3e8f0; --muted: #9aa5b8; --line: #2b3442;
+  --accent: #6cc3dd; --accent-soft: #173341; --code-bg: #222a36; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 16px; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.65 var(--font-body); }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 28px 16px 64px;
+  display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 40px; }
+nav.toc { position: sticky; top: 20px; align-self: start; font-size: 13.5px; }
+nav.toc .home { display: block; margin-bottom: 14px; font: 500 12px/1 var(--font-mono); letter-spacing: .06em;
+  text-transform: uppercase; color: var(--accent); text-decoration: none; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+nav.toc a.s { color: var(--muted); text-decoration: none; display: block; padding: 3px 10px; border-left: 2px solid var(--line); }
+nav.toc a.s:hover, nav.toc a.s:focus-visible { color: var(--accent); border-left-color: var(--accent); }
+main { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 28px 36px 40px; }
+h1 { font: 600 32px/1.2 var(--font-head); margin: 0 0 16px; text-wrap: balance; }
+h2 { font: 600 23px/1.25 var(--font-head); margin: 40px 0 12px; padding-top: 18px; border-top: 1px solid var(--line); }
+h3 { font: 600 17px/1.3 var(--font-head); margin: 28px 0 8px; }
+p, li { max-width: 78ch; }
+a { color: var(--accent); }
+code { font: 13px/1.4 var(--font-mono); background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.tbl { overflow-x: auto; margin: 14px 0; border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { background: var(--accent-soft); font-weight: 600; position: sticky; top: 0; }
+tr:last-child td { border-bottom: 0; }
+td code { white-space: nowrap; }
+em { color: var(--muted); }
+pre.mermaid { margin: 16px 0; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  overflow-x: auto; text-align: center; font-family: var(--font-body); }
+#commit-list ~ .tbl { max-height: 85vh; overflow: auto; }
+.split { display: flex; height: 22px; border-radius: 6px; overflow: hidden; margin: 18px 0 8px; gap: 2px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13.5px; color: var(--muted); margin: 0 0 16px; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; background: var(--c); }
+.s1 { --c: var(--accent); background: var(--c); } .s2 { --c: #5f9e6e; background: var(--c); } .s3 { --c: #9aa5b8; background: var(--c); }
+.s4 { --c: #c9a227; background: var(--c); } .s5 { --c: #8a6fb8; background: var(--c); }
+.legend span { background: none; }
+@media (max-width: 900px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  nav.toc { position: static; }
+  nav.toc ol { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+  nav.toc a.s { border-left: 0; padding: 2px 0; }
+  main ul, main ol { padding-left: 22px; }
+  .tbl { max-height: 85vh; }
+  th, td { padding: 8px 6px; }
+  td code { white-space: normal; }
+  td a code, #commit-list ~ .tbl td code { white-space: nowrap; }
+  td:nth-child(2):last-child { overflow-wrap: anywhere; }
+  main { padding: 20px 16px 32px; }
+  h1 { font-size: 26px; }
+}
+main pre:not(.mermaid) { overflow-x: auto; background: var(--code-bg); padding: 10px 12px; border-radius: 6px; font: 13px/1.5 var(--font-mono); }
+main pre:not(.mermaid) code { background: none; padding: 0; overflow-wrap: normal; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="toc" aria-label="Contents">
+<a class="home" href="../">AI review guides</a>
+<ol>
+<li><a class="s" href="#summary">Summary</a></li>
+<li><a class="s" href="#where-they-differ-in-practice">Where they differ in practice</a></li>
+<li><a class="s" href="#where-to-start">Where to start</a></li>
+<li><a class="s" href="#1198-fixes-to-pr-2849">#1198: fixes to PR 2849</a></li>
+<li><a class="s" href="#1219-row-based-top-k-for-generic-and-bm25-ordering">#1219: row-based top-k for generic and BM25 ordering</a></li>
+<li><a class="s" href="#1220-streamed-ann-keys-no-cap">#1220: streamed ANN keys, no cap</a></li>
+<li><a class="s" href="#tests">Tests</a></li>
+<li><a class="s" href="#open-items">Open items</a></li>
+<li><a class="s" href="benchmarks.html">Benchmark report &rarr;</a></li>
+</ol>
+</nav>
+<main>
+<h1>Review guide: SAI filter-then-sort, #1198 and #1220</h1>
+<p>This guide is for reviewers, human or AI, of two alternative changes to
+<a href="https://github.com/datastax/cassandra/pull/2849">datastax/cassandra#2849</a> (CNDB-20391), the cap on the keys an SAI
+filter-then-sort query collects:</p>
+<ul>
+<li><a href="https://github.com/JeremiahDJordan/cassandra/pull/1198">#1198</a> keeps the PR's design, a key cap with a switch to
+sort-then-filter above it, and fixes it in place.</li>
+<li><a href="https://github.com/JeremiahDJordan/cassandra/pull/1220">#1220</a>, on top of
+<a href="https://github.com/JeremiahDJordan/cassandra/pull/1219">#1219</a>, replaces the design. Generic and BM25 ordering read
+rows and keep the best LIMIT rows; ANN streams its keys to each index. There is no cap.</li>
+</ul>
+<p>The <a href="benchmarks.html">benchmark report</a> compares the four designs (<code>datastax/main</code>, the PR, #1198 and #1220) with the
+planner choosing the plan, and when the plan is wrong. The PR descriptions have the measurements and test runs for
+each commit.</p>
+<h2 id="summary">Summary</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th></th>
+<th>#1198</th>
+<th>#1219 + #1220</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Branch on the fork</td>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/tree/datastax/issue-1190-fixes">datastax/issue-1190-fixes</a></td>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/tree/datastax/issue-1190-rework">datastax/issue-1190-rework</a>, then <a href="https://github.com/JeremiahDJordan/cassandra/tree/datastax/issue-1190-vector-streaming">datastax/issue-1190-vector-streaming</a></td>
+</tr>
+<tr>
+<td>Base</td>
+<td>PR 2849 head <a href="https://github.com/JeremiahDJordan/cassandra/commit/a595b994cf4df6689183a3752dba5a7befb6346d"><code>a595b994cf4</code></a></td>
+<td>the same</td>
+</tr>
+<tr>
+<td>Commits</td>
+<td>9</td>
+<td>11 + 1</td>
+</tr>
+<tr>
+<td>Size</td>
+<td>15 files, +728 −206, of which tests +439 −110</td>
+<td>43 files, +2,488 −503 against the PR head, of which tests +1,241 −147</td>
+</tr>
+<tr>
+<td>Generic and BM25 ordering</td>
+<td>Keys collected and sorted; above 100k keys on a whole-ring query, switch to the ordering index's ordered scan</td>
+<td>Rows read in partition batches into a top-k selector; no cap</td>
+</tr>
+<tr>
+<td>ANN ordering</td>
+<td>Keys collected; above 100k keys, switch to a post-filtered graph search</td>
+<td>Keys streamed in batches of 16,384 to a collector per sstable segment and memtable index; no cap</td>
+</tr>
+<tr>
+<td><code>cassandra.sai.max_filter_then_sort_keys</code></td>
+<td>Kept, 100,000, documented</td>
+<td>Removed</td>
+</tr>
+<tr>
+<td>Memory per query</td>
+<td>Bounded by the cap, except the BM25 ordered scan above it (about 2 GB on 10M rows) and restricted queries (uncapped, as today)</td>
+<td>LIMIT rows plus one partition batch; ANN: one key batch plus per-index pairs or bitsets</td>
+</tr>
+<tr>
+<td>Rows returned</td>
+<td>Can differ from <code>datastax/main</code> across the cap (BM25, ANN, ties)</td>
+<td>Same as <code>datastax/main</code>, except BM25 on indexes before ED, which changes once to table-wide statistics</td>
+</tr>
+</tbody>
+</table></div>
+<p>Both add the timeout checks and resource closes the PR head misses. #1219 also carries the two fixes for
+<a href="https://github.com/JeremiahDJordan/cassandra/issues/430">#430</a> (intersections across SAI versions before and after GA).</p>
+<h2 id="where-they-differ-in-practice">Where they differ in practice</h2>
+<p>With the planner choosing the plan, the designs are within noise of each other for most queries. The planner already
+picks sort-then-filter for whole-ring generic queries above about 100k matching keys and for broad ANN filters. The
+differences that remain:</p>
+<ul>
+<li><strong>#1220 is faster</strong> at 1k to 10k keys on several sstables (20 to 25%), and for BM25 at 10k keys.</li>
+<li><strong>#1198 is faster</strong> for BM25 at 100k keys (1.4 s against 3.9 s), where its switch holds about 2 GB live and returns
+other rows than <code>datastax/main</code>, and when the planner under-estimates a whole-ring match. With two predicates on the
+same 100k rows, the planner expects about 900 keys and picks filter-then-sort. The PR head switches and answers in
+0.38 s (#1198 switches the same way; it wasn't run on this query), #1220 takes 4.2 s and <code>datastax/main</code> 5.3 s.</li>
+<li><strong>Both time out</strong> on a filter correlated with the order, because the planner picks sort-then-filter for it. Forced to
+filter-then-sort, #1220 answers in 4 to 6.5 s and #1198 times out after its switch.</li>
+</ul>
+<pre class="mermaid">flowchart TD
+  P{&quot;Planner&quot;} -- &quot;sort-then-filter&quot; --&gt; S[&quot;Ordered scan of the ordering index,&lt;br&gt;rows post-filtered&quot;]
+  P -- &quot;filter-then-sort&quot; --&gt; D{&quot;Design&quot;}
+  D -- &quot;#1198&quot; --&gt; C[&quot;Collect the WHERE keys,&lt;br&gt;sort them per sstable and memtable index&quot;]
+  C -- &quot;over 100k keys:&lt;br&gt;whole ring, or ANN&quot; --&gt; S
+  D -- &quot;#1219: generic, BM25&quot; --&gt; R[&quot;Read rows in partition batches,&lt;br&gt;keep the best LIMIT&quot;]
+  D -- &quot;#1220: ANN&quot; --&gt; V[&quot;Stream the keys in batches of 16,384&lt;br&gt;to each index; brute force or graph search&quot;]
+</pre>
+<h2 id="where-to-start">Where to start</h2>
+<ol>
+<li>Read the PR 2849 head commit <a href="https://github.com/JeremiahDJordan/cassandra/commit/a595b994cf4df6689183a3752dba5a7befb6346d"><code>a595b994cf4</code></a>, then the description of each fork PR. Each lists what it changes in the
+PR head and why.</li>
+<li>For #1198, read the commits in order. Each is small and does one thing. Start with <code>QueryController</code> in
+<a href="https://github.com/JeremiahDJordan/cassandra/commit/474b5c1e1dca3366b605c5b71d50ac5fdbcf7a74"><code>474b5c1e1dc</code></a> and <a href="https://github.com/JeremiahDJordan/cassandra/commit/d0b4d333c8f481ee39ecc6c95799df16ab3fd567"><code>d0b4d333c8f</code></a>: that is where the switch runs.</li>
+<li>For #1219, start with <a href="https://github.com/JeremiahDJordan/cassandra/commit/bd9a63c2c7c383a541788b3a87d0ecdbf0b93545"><code>bd9a63c2c7c</code></a>, the row path: <code>StorageAttachedIndexSearcher.selectTopRows</code> and
+<code>QueryController.getPartition</code>. Then <a href="https://github.com/JeremiahDJordan/cassandra/commit/599d2f8a4a62358bec1e9f9522aa3485c2e44182"><code>599d2f8a4a6</code></a> (the cap limited to ANN) and the timeout commit <a href="https://github.com/JeremiahDJordan/cassandra/commit/2c13b4993c1b13c1c5016bfc476f3591b100c724"><code>2c13b4993c1</code></a>.</li>
+<li>For #1220, read <code>QueryController.collectTopKRows</code> and the two <code>ResultsCollector</code> classes in
+<code>V2VectorIndexSearcher</code> and <code>VectorMemtableIndex</code>, against the list-based <code>orderResultsBy</code> they replace.</li>
+</ol>
+<h2 id="1198-fixes-to-pr-2849">#1198: fixes to PR 2849</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Commit</th>
+<th>Change</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/474b5c1e1dca3366b605c5b71d50ac5fdbcf7a74"><code>474b5c1e1dc</code></a></td>
+<td>A failing switch closed the source key iterator a second time, releasing its sstable indexes twice. The source is closed, and the switch runs, after the <code>try</code>.</td>
+<td><code>QueryController</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/d0b4d333c8f481ee39ecc6c95799df16ab3fd567"><code>d0b4d333c8f</code></a></td>
+<td>The cap applies to generic and BM25 ordering only on whole-ring queries; their ordered scans read the whole index whatever the key range. ANN keeps the cap for any range. The score-ordered retriever checks the timeout for each key it skips.</td>
+<td><code>QueryController</code>, <code>StorageAttachedIndexSearcher</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/a3067bb0bef26f4f8b85c5ef25b4a44e8fc1f7ed"><code>a3067bb0bef</code></a></td>
+<td>Closes the BM25 document iterator when no document matches or reading throws, what the sstable BM25 ordered scan opened when a later open throws, and the memtable term intersection. These leaks predate the PR.</td>
+<td><code>BM25Utils</code>, <code>InvertedIndexSearcher</code>, <code>TrieMemtableIndex</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/715af7c40c0db9858d3bccc8eac16cb9f2571457"><code>715af7c40c0</code></a></td>
+<td>Timeout checks: per document of the BM25 ordered scan, every 1024 documents scored, per key of the ANN key-to-ordinal mapping and memtable brute force, every 1024 keys of sstable brute force, before each graph search resume.</td>
+<td>vector and BM25 searchers</td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/73dd61be041a1a83a97cd66ed06b231edadc3563"><code>73dd61be041</code></a></td>
+<td>The switched scan keeps a RANGE predicate of the WHERE clause on the ordering column. Other predicates stay with the post-filter.</td>
+<td><code>Plan</code>, <code>QueryController</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/e2bcde935de94fa9d2ecfe0d1503e49f365017c3"><code>e2bcde935de</code></a></td>
+<td>The switched scan's soft limit is divided by the selectivity when the planner expected more keys than the cap; otherwise it keeps the sort's limit and resumes. For ANN it never exceeds a positive explicit <code>rerank_k</code>.</td>
+<td><code>Orderer</code>, <code>Plan</code>, <code>QueryController</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/49b572c22ecee764a0378e46eae2f63700811381"><code>49b572c22ec</code></a></td>
+<td>The recorded plan of a switched query names the ordered scan, for the plan metrics and the slow-query log.</td>
+<td><code>Plan</code>, <code>QueryController</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/2806e505a925a0fd8ba24ddb8c8233abb5241bd1"><code>2806e505a92</code></a></td>
+<td>Corrects the javadoc of <code>cassandra.sai.max_filter_then_sort_keys</code> (which orderers and ranges, memory below the cap, results across the cap) and removes the unused <code>cassandra.sai.vector_search.max_materialized_keys</code>.</td>
+<td><code>CassandraRelevantProperties</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/35553d5475b3b880301d2a57865b89e5fbf192dd"><code>35553d5475b</code></a></td>
+<td>Replaces the timing-based tests with tests that count the reads made after a forced timeout. 15 tests in <code>FilterThenSortBoundsTest</code>.</td>
+<td>tests</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="checks-for-1198">Checks for #1198</h3>
+<ul>
+<li><strong>The switch and the source.</strong> On every path out of the switch (success, a throwing switch, a timeout), the source
+key iterator is closed exactly once. <code>testFailedSwitchReleasesIndexesOnce</code> covers the throwing switch.</li>
+<li><strong>Which queries the cap applies to.</strong> A <code>pk = ?</code> or token-range generic or BM25 query is never capped; an ANN query is
+capped in any range. Check <code>QueryController</code> against the javadoc in <code>CassandraRelevantProperties</code>.</li>
+<li><strong>The soft limit.</strong> The division by selectivity in <a href="https://github.com/JeremiahDJordan/cassandra/commit/e2bcde935de94fa9d2ecfe0d1503e49f365017c3"><code>e2bcde935de</code></a> applies only when the plan's key estimate is above
+the cap. Check the <code>rerank_k</code> clamp for values of 0 and below, which select search without rerank and are left as
+they are.</li>
+<li><strong>The ordering restriction.</strong> <code>Plan.KeysSort.orderingRestriction</code> passes a RANGE predicate on the ordering index only
+when it is the source itself or a branch of the source's top-level intersection, so it restricts every key. A
+predicate under an OR stays with the post-filter.</li>
+<li><strong>What stays open.</strong> A forced <code>hybrid_sort_order: filter_then_sort</code> is overridden above the cap. A correlated filter,
+LIMIT 1000, or a <code>pk = ?</code> query over many keys can still time out after the switch where <code>datastax/main</code> answers.
+Above the cap, the BM25 ordered scan keeps every document that contains the query terms.</li>
+</ul>
+<h2 id="1219-row-based-top-k-for-generic-and-bm25-ordering">#1219: row-based top-k for generic and BM25 ordering</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Commit</th>
+<th>Change</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/bd9a63c2c7c383a541788b3a87d0ecdbf0b93545"><code>bd9a63c2c7c</code></a></td>
+<td>A filter-then-sort plan whose orderer is a regular column or BM25 reads the rows of the WHERE keys with the non-ordered result retriever, up to <code>cassandra.sai.partition_row_batch_size</code> rows per partition read, and keeps the LIMIT best rows by the live ordering value or the BM25 score. Partitions are read through the ordering index's query view, keeping the sstables whose key range holds the partition. <code>cassandra.sai.test.force_filter_then_sort</code> runs the SAI tests through this path.</td>
+<td><code>StorageAttachedIndexSearcher</code>, <code>QueryController</code>, <code>TopKProcessor</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/2c13b4993c1b13c1c5016bfc476f3591b100c724"><code>2c13b4993c1</code></a></td>
+<td>Timeout checks in the ANN key-to-ordinal mapping (sstable and memtable), brute force, graph search resumes, the BM25 ordered scan and scoring, and summing document lengths.</td>
+<td>vector and BM25 searchers, ordinals maps</td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/599d2f8a4a62358bec1e9f9522aa3485c2e44182"><code>599d2f8a4a6</code></a></td>
+<td>The cap applies to ANN only, raised to 300,000, with the measurements behind the value in the message.</td>
+<td><code>QueryController</code>, <code>CassandraRelevantProperties</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/56538e66b95aa8fd4dd5b0bd01eb63cdf9ef3ec8"><code>56538e66b95</code></a></td>
+<td>Tests of the ANN cap and of each timeout check.</td>
+<td>tests</td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/a294207306807789eadfa045c314f8211b8f5dd0"><code>a2942073068</code></a></td>
+<td>A names read ignores synthetic columns (the BM25 and ANN score) when deciding it has the whole row. A BM25 read otherwise read every sstable holding the partition.</td>
+<td><code>SinglePartitionReadCommand</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/54035015ea3516b29514dbaa31324b262639e640"><code>54035015ea3</code></a></td>
+<td>BM25 over indexes written before ED sums their term count from document lengths once, so every index version uses table-wide statistics and takes the row path. Rankings on those versions change once.</td>
+<td><code>BM25Utils</code>, <code>Segment</code>, <code>V1SearchableIndex</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/44d766c5ed633e2b9ddf12f2a8db8698d223a221"><code>44d766c5ed6</code></a></td>
+<td><code>FilterTree</code> checks rows without allocating per row.</td>
+<td><code>FilterTree</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/1aba4e6af99479acac63a5b1b02441ba127b0173"><code>1aba4e6af99</code></a></td>
+<td>A names read with a single source of rows returns that sstable's iterator.</td>
+<td><code>SinglePartitionReadCommand</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/473bcd44e784ce97fbeac9f6b7ddfbb9627ddec8"><code>473bcd44e78</code></a></td>
+<td>The switched ANN search's soft limit, as in #1198's <a href="https://github.com/JeremiahDJordan/cassandra/commit/e2bcde935de94fa9d2ecfe0d1503e49f365017c3"><code>e2bcde935de</code></a>. #1220 removes it again.</td>
+<td><code>Orderer</code>, <code>Plan</code>, <code>QueryController</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/92e8746fafae7b2468a24dddc0b615fbab9c50c4"><code>92e8746fafa</code></a></td>
+<td>#430: <code>RowAwarePrimaryKeyMap</code> (versions BA to FB) looked up keys of other primary key factories without the token, so intersections across versions failed or missed rows.</td>
+<td><code>RowAwarePrimaryKeyMap</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/JeremiahDJordan/cassandra/commit/dfc9a6b86e8982cc177db6726cea855c8db4686d"><code>dfc9a6b86e8</code></a></td>
+<td>#430: <code>WidePrimaryKeyMap</code> (GA) takes a key with a null clustering as the key of the whole partition, as an empty one.</td>
+<td><code>WidePrimaryKeyMap</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="checks-for-1219">Checks for #1219</h3>
+<ul>
+<li><strong>Rows against <code>datastax/main</code>.</strong> The top-k keeps rows by the live value of the ordering column. Check deletions,
+overwrites in a newer sstable or the memtable, and partitions that cross a read batch. <code>FilterThenSortBoundsTest</code>
+covers these; <code>cassandra.sai.test.force_filter_then_sort=true</code> runs any SAI test class through the row path.</li>
+<li><strong>The partition read.</strong> <code>QueryController.getPartition</code> reads through <code>sstablesHolding(view, key)</code>. Check that it
+keeps the memtables and every sstable whose range holds the key, and that it reads the same view the ordering index
+searched.</li>
+<li><strong>BM25 statistics.</strong> They cover the query view's memtables and sstables on each replica. The first query on an index
+written before ED sums its document lengths, with a timeout check every 1024 rows. The WHERE keys must be closed if
+that fails.</li>
+<li><strong>The <code>SlowSAIQueryLoggerTest</code> change.</strong> The row path doesn't search the ordering index, so the expected metrics
+drop to one sstable and segment hit and two partitions fetched.</li>
+<li><strong>Cost.</strong> On one sstable at about 10k keys the row path is 6 to 9% slower than the PR head (about 3.5 ms). It reads
+each row where the per-source path reads one cached cell per key.</li>
+</ul>
+<h2 id="1220-streamed-ann-keys-no-cap">#1220: streamed ANN keys, no cap</h2>
+<p>One commit, <a href="https://github.com/JeremiahDJordan/cassandra/commit/84023ef718ba196f188b59e55c41f9b8a674710b"><code>84023ef718b</code></a>, on top of #1219.</p>
+<ul>
+<li><code>QueryController.collectTopKRows</code> reads the WHERE keys in primary key order, in batches of 16,384, and passes each
+batch to the collectors (<code>OrderingCollector</code>) of the sstable segments and memtable indexes whose range holds a key.
+A collector past its last key is dropped, and the stream stops when none is left.</li>
+<li>The sstable collector (<code>V2VectorIndexSearcher.ResultsCollector</code>) maps a batch to row ids with the existing
+per-segment code. The state that code keeps between keys carries over to the next batch: the next sstable key after
+a missing key and its row id, the last row id, and the binary-search statistics. The primary key map and ordinals
+view are open only while a batch is mapped.</li>
+<li>While there are few enough matching rows to score by brute force, a collector keeps (row id, ordinal) pairs. Past
+that point it keeps a bitset of ordinals (graph size / 8 bytes). The memtable collector keeps its keys, then only
+their ordinals.</li>
+<li>At the end each collector orders its keys by brute force or by a graph search restricted to the ordinals, as
+before, and the results are merged as before.</li>
+<li>Removed: the cap, the switch with its soft limit and <code>rerank_k</code> clamp, the switched-plan recording, and the
+list-based <code>orderResultsBy</code> callers. The list-based methods throw <code>UnsupportedOperationException</code>.</li>
+</ul>
+<h3 id="checks-for-1220">Checks for #1220</h3>
+<ul>
+<li><strong>Mapping across batches.</strong> A key split from its neighbours by a batch boundary must map as in one list: exact
+matches, missing keys, the sequential scan, and token collisions. <code>OrderingCollectorTest</code> runs batches of 1, 7 and
+all, keys split over several segments, and a token collision at a boundary on EC and GA.</li>
+<li><strong>Readers.</strong> The primary key map and ordinals view are opened and closed once per batch, also when mapping throws.</li>
+<li><strong>Brute force or graph search.</strong> The switch from pairs to a bitset must not change which search runs compared with
+the list-based code at the same key count.</li>
+<li><strong>Timeouts.</strong> Checked every 1024 keys of the stream, for each key mapped, before each collector's search and each
+graph search.</li>
+<li><strong>Cost.</strong> Time is linear in the matching keys: 1M keys on a 2M-row table take 49 to 55 ms where the cap's switch takes
+17 to 23 ms (and returns 9 of 10 rows). The planner picks sort-then-filter for those filters.</li>
+</ul>
+<h2 id="tests">Tests</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FilterThenSortBoundsTest</code></td>
+<td>#1198: the switch for each orderer, <code>rerank_k</code>, restricted queries, the ordering restriction, plan metrics, a failing switch, each timeout check. #1219/#1220: row-path results with deletions across read batches, ANN against the exact answer for 1 to 3,000 keys over five sstables and the memtable, timeouts, resource closes.</td>
+</tr>
+<tr>
+<td><code>PlanTest</code></td>
+<td>The switched soft limit and which restrictions reach the switched scan (#1198, #1219).</td>
+</tr>
+<tr>
+<td><code>OrderingCollectorTest</code></td>
+<td>#1220's collectors called directly.</td>
+</tr>
+<tr>
+<td><code>AutoResumingNodeScoreIteratorTest</code></td>
+<td>The timeout check before a graph search resumes.</td>
+</tr>
+<tr>
+<td><code>BM25Test</code>, <code>SSTablesIteratedTest</code>, <code>SinglePartitionReadCommandCQLTest</code></td>
+<td>BM25 statistics before ED, the names read with a synthetic column, the single-source names read.</td>
+</tr>
+<tr>
+<td><code>MixedVersionWideRowsTest</code></td>
+<td>#430: intersections, static column indexes and filtered ANN across SAI versions.</td>
+</tr>
+</tbody>
+</table></div>
+<p>To run them on a branch:</p>
+<pre><code>ant testsome -Dtest.name=org.apache.cassandra.index.sai.cql.FilterThenSortBoundsTest
+ant testsome -Dtest.name=org.apache.cassandra.index.sai.plan.PlanTest
+ant testsome -Dtest.name=org.apache.cassandra.index.sai.disk.vector.OrderingCollectorTest
+</code></pre>
+<p>Add <code>-Dcassandra.sai.latest.version=ga</code> to run on the newest SAI version. The PR descriptions list the CI runs and
+the failures that also fail on the PR head.</p>
+<h2 id="open-items">Open items</h2>
+<ul>
+<li>Bugs in all four designs, filed separately: <a href="https://github.com/JeremiahDJordan/cassandra/issues/1197">#1197</a> (a
+planned ANN query with a small <code>rerank_k</code> fails),
+<a href="https://github.com/JeremiahDJordan/cassandra/issues/1201">#1201</a> (filter-then-sort drops rows on tables with static
+columns) and <a href="https://github.com/JeremiahDJordan/cassandra/issues/1202">#1202</a> (ordering by a static vector column
+returns too few rows).</li>
+<li><strong>The planner and correlated filters.</strong> No design completes a correlated filter at 100k keys and more unless the
+query forces filter-then-sort.</li>
+<li><strong>Under-estimates without a cap.</strong> With #1220, a whole-ring query the planner under-estimates runs as long as
+<code>datastax/main</code> does, less 13 to 21%, within the timeout and a few MB of memory.</li>
+<li><strong>BM25 above 100k keys.</strong> #1198 keeps every matching document in the ordered scan; #1219 reads every matching row.</li>
+<li>Follow-ups in both: the BM25 posting-list intersection can run between timeout checks, and the compressed ANN rerank
+refill has no timeout check (bounded by topK).</li>
+</ul>
+
+</main>
+</div>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.esm.min.mjs";
+const t = document.documentElement.dataset.theme;
+const dark = t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+const narrow = matchMedia("(max-width: 900px)").matches;
+const td = [...document.querySelectorAll("pre.mermaid")].filter(p => p.textContent.startsWith("flowchart TD"));
+mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "default", securityLevel: "strict",
+  flowchart: { htmlLabels: true, useMaxWidth: !narrow }, sequence: { useMaxWidth: !narrow } });
+await mermaid.run();
+// on a phone, open each top-down diagram on its first node
+if (narrow) td.forEach(p => {
+  const n = [...p.querySelectorAll("g.node")].map(g => g.getBoundingClientRect()).sort((a, b) => a.top - b.top)[0];
+  if (n) p.scrollLeft = n.left + n.width / 2 - p.getBoundingClientRect().left - p.clientWidth / 2;
+});
+</script>
+</body>
+</html>
