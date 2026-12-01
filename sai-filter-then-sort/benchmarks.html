@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SAI Filter-Then-Sort Benchmarks</title>
-<meta name="description" content="Latency, memory and behaviour of four designs of SAI filter-then-sort: datastax/main, datastax/cassandra#2849, #1198 and #1220.">
+<meta name="description" content="Latency, memory and behaviour of five designs of SAI filter-then-sort: datastax/main, datastax/cassandra#2849, #1198, #1220 and #1227.">
 <style>body{margin:0}[hidden]{display:none!important}</style>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,6 +25,7 @@
   --s-pr: #eb6834;
   --s-f: #1baf7a;
   --s-s: #2a78d6;
+  --s-n: #c2338f;
   --good: #1d7f47;
   --good-bg: #e3f3ea;
   --warn: #9a6200;
@@ -40,7 +41,7 @@
   :root:not([data-theme="light"]) {
     --bg: #0f1215; --panel: #171b20; --ink: #edf0f4; --ink-2: #b6bec8; --muted: #8b949f;
     --line: #2a3139; --grid: #222830; --zone: #1c2127;
-    --s-base: #9aa2ad; --s-pr: #d95926; --s-f: #199e70; --s-s: #3987e5;
+    --s-base: #9aa2ad; --s-pr: #d95926; --s-f: #199e70; --s-s: #3987e5; --s-n: #d955a8;
     --good: #5cc98a; --good-bg: #16301f; --warn: #e0a940; --warn-bg: #33270f; --bad: #f07a72; --bad-bg: #3a1816;
     --chip: #20262d; color-scheme: dark;
   }
@@ -48,7 +49,7 @@
 :root[data-theme="dark"] {
   --bg: #0f1215; --panel: #171b20; --ink: #edf0f4; --ink-2: #b6bec8; --muted: #8b949f;
   --line: #2a3139; --grid: #222830; --zone: #1c2127;
-  --s-base: #9aa2ad; --s-pr: #d95926; --s-f: #199e70; --s-s: #3987e5;
+  --s-base: #9aa2ad; --s-pr: #d95926; --s-f: #199e70; --s-s: #3987e5; --s-n: #d955a8;
   --good: #5cc98a; --good-bg: #16301f; --warn: #e0a940; --warn-bg: #33270f; --bad: #f07a72; --bad-bg: #3a1816;
   --chip: #20262d; color-scheme: dark;
 }
@@ -79,12 +80,13 @@ section { display: grid; gap: 1.1rem; padding-block: 2.2rem 0; }
 .lede { color: var(--ink-2); }
 
 /* variants legend */
-.variants { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.variants { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .variant { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; gap: 4px; min-width: 0; }
 .variant .nm { display: flex; align-items: center; gap: 8px; font-weight: 600; font-family: var(--font-display); font-size: 1.02rem; }
 .variant .desc { color: var(--ink-2); font-size: 0.86rem; }
 .variant .ref { color: var(--muted); font: 0.75rem/1.4 var(--font-data); overflow-wrap: anywhere; }
-@media (max-width: 820px) { .variants { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 920px) { .variants { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .variants { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 440px) { .variants { grid-template-columns: 1fr; } }
 
 /* markers: shape is the secondary encoding */
@@ -93,6 +95,7 @@ section { display: grid; gap: 1.1rem; padding-block: 2.2rem 0; }
 .mk.pr { background: var(--s-pr); border-radius: 50%; }
 .mk.f { background: var(--s-f); transform: rotate(45deg) scale(0.86); border-radius: 2px; }
 .mk.s { background: var(--s-s); border-radius: 2px; }
+.mk.n { background: var(--s-n); clip-path: polygon(50% 0, 100% 100%, 0 100%); width: 13px; height: 12px; }
 .mk.inf { background: transparent !important; border: 2px dashed currentColor; }
 .mk.f.inf { color: var(--s-f); }
 .mk.pr.inf { color: var(--s-pr); }
@@ -117,15 +120,16 @@ section { display: grid; gap: 1.1rem; padding-block: 2.2rem 0; }
 .row-label { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; justify-content: space-between; }
 .row-label .case { font-weight: 500; }
 .tag.ap { font-family: var(--font-body); font-weight: 500; }
-.tag.ap-fm { background: var(--ink-2); color: var(--panel); }
+.tag.ap-fm, .tag.ap-fmx { background: var(--ink-2); color: var(--panel); }
 .tag.ap-s, .tag.ap-st { background: var(--warn-bg); color: var(--warn); }
 .tag.ap-st, .tag.ap-pt { background: var(--bad-bg); color: var(--bad); }
 .tag.ap-px { background: var(--ink-2); color: var(--panel); }
+.tag.ap-ff, .tag.ap-fs { background: var(--chip); color: var(--ink-2); }
 .readout i { font-style: normal; color: var(--muted); }
 .tag { font: 500 0.68rem/1 var(--font-data); padding: 2px 5px; border-radius: 3px; background: var(--chip); color: var(--ink-2); margin-left: 6px; vertical-align: 1px; }
 .readout { font: 0.76rem/1.4 var(--font-data); color: var(--muted); font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 2px 10px; }
 .readout b { font-weight: 500; color: var(--ink-2); }
-.track { position: relative; height: 50px; }
+.track { position: relative; height: 61px; }
 .track .gl { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--grid); }
 .track .tz { position: absolute; top: 0; bottom: 0; right: 0; border-left: 1px dashed var(--line);
   background: repeating-linear-gradient(135deg, var(--zone) 0 5px, transparent 5px 10px); }
@@ -146,6 +150,7 @@ pre.ddl { margin: 0; background: var(--panel); border: 1px solid var(--line); bo
 .dot .mk { box-shadow: 0 0 0 2px var(--panel); }
 .dot:hover .mk, .dot:focus-visible .mk { transform: scale(1.35); }
 .dot:hover .mk.f, .dot:focus-visible .mk.f { transform: rotate(45deg) scale(1.15); }
+.dot .mk.n { box-shadow: none; }
 .axis { position: relative; height: 22px; font: 0.7rem/1 var(--font-data); color: var(--muted); font-variant-numeric: tabular-nums; }
 .axis span { position: absolute; top: 6px; transform: translateX(-50%); white-space: nowrap; }
 .axis span.end { transform: translateX(-100%); }
@@ -205,8 +210,8 @@ details ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; color: va
   <header class="top">
     <a class="back" href="./">&larr; Review guide</a>
     <span class="eyebrow">SAI · ORDER BY … LIMIT · filter-then-sort</span>
-    <h1>Four ways to run an SAI filter-then-sort query</h1>
-    <p>Today's code collects every key that matches the WHERE clause and sorts them, with no memory bound and no timeout check. PR 2849 caps the keys and switches to the ordering index's scan above the cap. #1198 fixes that PR in place. #1220 reads rows instead of sorting keys, and streams the keys of ANN queries, so it needs no cap. This page first compares them as an application gets them, with the planner choosing the plan. It then compares them when the plan is wrong, which is where the designs differ most.</p>
+    <h1>Five ways to run an SAI filter-then-sort query</h1>
+    <p>Today's code collects every key that matches the WHERE clause and sorts them, with no memory bound and no timeout check. PR 2849 caps the keys and switches to the ordering index's scan above the cap. #1198 fixes that PR in place. #1220 reads rows instead of sorting keys, and streams the keys of ANN queries, so it needs no cap. #1227, on top of #1220, skips the keys whose rows can't make the LIMIT, falls back from sort-then-filter when it reads too many keys, costs BM25 plans by what they read, and searches the whole ANN graph when the planner's filter isn't selective. This page first compares them as an application gets them, with the planner choosing the plan. It then compares them when the plan is wrong, which is where the designs differ most.</p>
   </header>
 
   <div class="variants" id="variants"></div>
@@ -219,19 +224,23 @@ details ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; color: va
       <h3>What the planner's choice gives</h3>
       <ul>
         <li><strong>Large whole-ring matches don't reach filter-then-sort.</strong> From 100k matching keys for generic ordering, and from 300k for ANN with LIMIT 10, the planner picks sort-then-filter on every design, at 4–17 ms. The cap never applies.</li>
-        <li><strong>At 1k–10k keys on 8 SSTables the planner picks filter-then-sort,</strong> and #1220 is 20–25% faster than the other three (25 against 32 ms, 184 against 246–250 ms).</li>
-        <li><strong>BM25 at 100k keys is the one large gap.</strong> The planner picks filter-then-sort. PR 2849 and #1198 switch and take 1.4 s, with about 2 GB live and other rows. #1220 takes 3.9 s and today's code 5.2 s.</li>
-        <li><strong>Correlated filters time out on all four designs.</strong> The planner can't see that the matching rows sort last, and picks sort-then-filter, which reads the other rows first (Part 2).</li>
-        <li><strong>Partition-restricted (<code>pk = ?</code>) and ANN queries come out about equal</strong> on every design, at 4–44 ms. One exception: ANN at 300k keys with LIMIT 100 takes 20 ms on PR 2849 and #1198, against 25–26 ms on #1220 and today's code.</li>
+        <li><strong>At 1k–10k keys on 8 SSTables the planner picks filter-then-sort,</strong> and #1220 is 20–25% faster than today's code, PR 2849 and #1198 (25 against 32 ms, 184 against 246–250 ms). #1227 skips the keys whose rows can't make the LIMIT: 74 ms at 10k keys, against 179 ms for #1220 in the same run.</li>
+        <li><strong>BM25 at 100k keys is the one large gap among the first four.</strong> The planner picks filter-then-sort. PR 2849 and #1198 switch and take 1.4 s, with about 2 GB live and other rows. #1220 takes 3.9 s and today's code 5.2 s. #1227 costs the ordered scan by the postings it reads and picks it: 465 ms with 3 MB live, returning the ordered scan's rows, the same as PR 2849's switch. Without a filter, its ordered scan takes 436 ms with 3 MB live, against 1.2–1.3 s with about 2 GB on the others.</li>
+        <li><strong>Correlated filters time out on the first four designs.</strong> The planner can't see that the matching rows sort last, and picks sort-then-filter, which reads the other rows first (Part 2). #1227 stops that scan after a budget of keys and falls back to filter-then-sort: 1.7, 3.1 and 6.6 s at 100k, 300k and 1M keys, and 1.3 s for <code>pk = ?</code> at 200k keys. With a 30 s timeout the others still time out, except <code>pk = ?</code>, which takes about 25 s.</li>
+        <li><strong>Partition-restricted (<code>pk = ?</code>) and ANN queries on one SSTable come out about equal</strong> on every design, at 4–44 ms. One exception: ANN at 300k keys with LIMIT 100 takes 20 ms on PR 2849 and #1198, against 25–26 ms on #1220 and today's code.</li>
+        <li><strong>ANN on 4 SSTables and a memtable:</strong> the planner picks filter-then-sort for LIMIT 100 at 100k–300k keys, and for two equal clauses at 100k keys. In four of these cases #1227 searches the whole graph with a post-filter: 73–115 ms against 388–914 ms on #1220. In one of them it returns 99 of today's 100 rows. PR 2849 switches in two of them, at 80–84 ms.</li>
       </ul>
     </div></div>
     <h3>Generic and BM25</h3>
     <div class="plot" id="plot-auto-generic"></div>
     <h3>ANN (vector)</h3>
     <div class="plot" id="plot-auto-ann"></div>
+    <h3>ANN on 4 SSTables and a memtable</h3>
+    <div class="plot" id="plot-auto-ann4"></div>
     <p class="note">The tag on each case gives the plan the planner picked. Where it differs between designs, the readout gives each design's plan. The marker is the p50 latency, and the line runs to the p95. Dashed markers were not measured on that build. The table below gives the same numbers, with each design's plan.</p>
     <div class="tbl-wrap"><table class="auto" id="auto"></table></div>
-    <p class="note">"filter-then-sort", "sort-then-filter" and "switch" (filter-then-sort that hit the cap and switched) are read from each query's trace. The generic EC cases ran on one host and the GA cases on another, and the ANN cases on a third, as in the forced runs. ANN today's code comes from a separate run on the same host, 1–3 ms faster across the board, which looks like run-to-run drift. #1198 cells marked “≈ PR 2849” give #1198's ratio to PR 2849 from a separate run of the two, at p50 and at p95. Correlated and <code>pk = ?</code> cases weren't run on #1198. It plans them as PR 2849 and today's code do (no cap applies), so those cells show the expected outcome.</p>
+    <p class="note">"filter-then-sort", "sort-then-filter" and "switch" (filter-then-sort that hit the cap and switched) are read from each query's trace. The generic EC cases ran on one host and the GA cases on another, and the ANN cases on a third, as in the forced runs. ANN today's code comes from a separate run on the same host, 1–3 ms faster across the board, which looks like run-to-run drift. #1198 cells marked “≈ PR 2849” give #1198's ratio to PR 2849 from a separate run of the two, at p50 and at p95. Correlated and <code>pk = ?</code> cases weren't run on #1198. It plans them as PR 2849 and today's code do (no cap applies), so those cells show the expected outcome. “sort-then-filter → filter-then-sort” is #1227's fallback after its key budget, and “filter-then-sort → whole-graph search” its ANN search of the whole graph with a post-filter.</p>
+    <p class="note">The #1227 column comes from a later run on the same hosts, which also measured #1220. Where that run's #1220 differs from the #1220 on this page by more than 5%, the #1227 cell and its hover note give it. The rows added with #1227 (DESC, 200 disjoint SSTables, <code>pk = ?</code> correlated, the 30 s timeout, BM25 on EC indexes, ANN on 4 SSTables) come from that run for every design; #1198 wasn't run on them. The 30 s rows use a 30 s range and read timeout; the hatched gutter there means 30 s.</p>
   </section>
 
   <section>
@@ -240,15 +249,15 @@ details ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; color: va
     <p class="lede">The planner works from estimates, and it can pick the wrong plan in two ways. It can pick filter-then-sort for a query that matches far more keys than it estimated, for example when two predicates select the same rows and it multiplies their selectivities. An application can also force filter-then-sort. Or it can pick sort-then-filter where the matching rows come last in the order, and read most of the table before it finds them. The charts below force filter-then-sort on every case, to show how each design copes with the first kind and what the second kind needs. The two under-estimate rows at the top run without the option: the planner picks filter-then-sort for them on its own.</p>
     <div class="verdict">
       <div>
-        <h3><span class="mk pr"></span><span class="mk f"></span>With filter-then-sort, PR 2849 and #1198 are faster when</h3>
+        <h3><span class="mk pr"></span><span class="mk f"></span>With filter-then-sort, PR 2849 and #1198 are faster than #1220 when</h3>
         <ul>
-          <li><strong>The planner under-estimates a whole-ring match.</strong> Two predicates on the same 100k or 300k rows: the planner expects about 1k keys and picks filter-then-sort. The switch answers in 0.35 s, where #1220 takes 4.2–7.3 s and today's code 5.3–8.4 s.</li>
-          <li><strong>The query covers the whole ring, matches more than 100k keys, the filter is unrelated to the order, and LIMIT is small.</strong> The switch answers in about 0.1 s, where the others take 4–8 s or time out at 1M keys.</li>
-          <li><strong>An ANN filter is not selective and matches more than 100k keys.</strong> The switched graph search takes 10–13 ms, against 21 ms for scoring the keys at 300k keys and 53–61 ms at 1M. It returned 9 of the 10 rows today's code returns at 1M keys.</li>
+          <li><strong>The planner under-estimates a whole-ring match.</strong> Two predicates on the same 100k or 300k rows: the planner expects about 1k keys and picks filter-then-sort. The switch answers in 0.35 s, where #1220 takes 4.2–7.3 s and today's code 5.3–8.4 s. #1227 takes 0.29 s at 100k rows, and plans the 300k case as sort-then-filter (12 ms). Ordered by text, it still takes 4.2–7.5 s.</li>
+          <li><strong>The query covers the whole ring, matches more than 100k keys, the filter is unrelated to the order, and LIMIT is small.</strong> The switch answers in about 0.1 s, where #1220 and today's code take 4–8 s or time out at 1M keys. #1227 takes 70–130 ms on 8 SSTables and 11 ms on one.</li>
+          <li><strong>An ANN filter is not selective and matches more than 100k keys.</strong> The switched graph search takes 10–13 ms, against 21 ms for scoring the keys at 300k keys and 53–61 ms at 1M. It returned 9 of the 10 rows today's code returns at 1M keys. Forced, #1227 scores the keys as #1220 does.</li>
         </ul>
       </div>
       <div>
-        <h3><span class="mk s"></span>With filter-then-sort, #1220 is better when</h3>
+        <h3><span class="mk s"></span>With filter-then-sort, #1220 is better than PR 2849 and #1198 when</h3>
         <ul>
           <li><strong>The filter correlates with the order, or LIMIT is large.</strong> PR 2849 and #1198 time out on these, while #1220 is faster than today's code. For a correlated filter, filter-then-sort is the right plan: the planner's sort-then-filter times out on every design.</li>
           <li><strong>The query is BM25 over many keys.</strong> It holds 2 MB live against about 2 GB, and returns today's rows.</li>
@@ -257,12 +266,32 @@ details ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; color: va
           <li><strong>You need a memory bound.</strong> It holds at most a few MB at any key count, including 9M.</li>
         </ul>
       </div>
+      <div>
+        <h3><span class="mk n"></span>With filter-then-sort, #1227 is faster than #1220 when</h3>
+        <ul>
+          <li><strong>The filter is unrelated to the order and matches many keys.</strong> Once it holds LIMIT rows, it skips the keys that the ordering index places after the worst kept row. On 8 SSTables, 100k, 300k and 1M keys take 130, 87 and 70 ms, against 3.7 s, 6.2 s and a timeout; DESC is the same. One SSTable at 1M keys takes 11 ms against 5.4 s, and 200 disjoint SSTables at 100k keys 58 against 363 ms.</li>
+          <li><strong>The query touches about 10k keys:</strong> 76 against 177 ms on 8 SSTables, 9.4 against 56 ms on one, 23 against 68 ms on 200 disjoint SSTables.</li>
+          <li><strong>The filter correlates with the order, or LIMIT is large:</strong> 1.4 and 3.1 s against 3.9 and 6.4 s at 100k and 300k keys, 1.2 against 1.8 s for <code>pk = ?</code>, and about 0.95 against 3.8 s with LIMIT 1000.</li>
+          <li><strong>The planner under-estimates a whole-ring match:</strong> 288 ms against 4.2 s at 100k rows. At 300k rows its costs pick sort-then-filter: 12 ms against 7.3 s.</li>
+        </ul>
+        <p class="note">Against #1220 measured in the same run.</p>
+      </div>
+      <div>
+        <h3><span class="mk n"></span>#1227 is slower, or returns other rows, when</h3>
+        <ul>
+          <li><strong>BM25 is forced to filter-then-sort at 100k keys:</strong> 5.09 s against 3.98 s on #1220 (+28%), and +35% on GA indexes, with 5 MB live against 2 MB. The planner doesn't pick this plan: as planned, the query takes the ordered scan in 465 ms. Forced at 1M keys it times out, as on today's code and #1220.</li>
+          <li><strong>ANN is forced where half the WHERE keys share an SSTable with their vectors and half come later:</strong> 757 against 710 ms at 1 in 4 rows (+7%), 239 against 229 ms at 1 in 16 (+4%). The spread of a second copy of the same build on that host is 0.97–1.03.</li>
+          <li><strong>The whole-graph search with a post-filter</strong> returned 99 of today's 100 rows on 4 SSTables at 300k keys, LIMIT 100, as a post-filtered search can.</li>
+          <li><strong>The planner under-estimates a match ordered by text:</strong> the key skip doesn't apply to text ordering, so it runs as #1220, 4.2 and 7.5 s on 10M rows. A skip for text waits on DataStax's text range queries; one for tables with static columns comes in a follow-up PR.</li>
+          <li><strong>PR 2849's switch applies:</strong> it stays faster for non-selective ANN at 1M keys (8.4 against 46 ms, 9 of 10 rows) and on 4 SSTables at 300k and 1M keys (65 ms against 0.89 and 2.07 s), BM25 at 100k keys (1.39 against 5.09 s, other rows), the text under-estimate (0.35–0.39 s), and 200 disjoint SSTables at 100k keys (34 against 58 ms).</li>
+        </ul>
+      </div>
       <div class="wide">
         <h3><span class="mk base"></span>Today's code and the costs of each</h3>
         <ul>
           <li><strong>Today's code</strong> keeps working past the query timeout (0.3–15 s late, up to 61 s at 9M keys) and ran out of a 16 GB heap at 9M keys.</li>
           <li><strong>#1198</strong> measured within noise of PR 2849 in 37 cases, and allocates the same. It adds the missing timeout checks and closes, and doesn't cap partition- or range-restricted queries.</li>
-          <li><strong>#1220</strong> is 6–9% slower than PR 2849 around 10k keys on one SSTable (about 3.5 ms).</li>
+          <li><strong>#1220</strong> is 6–9% slower than PR 2849 around 10k keys on one SSTable (about 3.5 ms). #1227 skips most of those keys: 9.4 ms against 52 ms for PR 2849 in the same run.</li>
         </ul>
       </div>
     </div>
@@ -270,42 +299,56 @@ details ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; color: va
 
   <section>
     <h2>Generic and BM25, filter-then-sort</h2>
-    <p class="lede">10M-row tables, chunk cache on (2 GiB), 16 GB heap, range timeout 10 s, partition read timeout 5 s, LIMIT 10 unless noted. Each case has four lanes, one per design, on a log scale. The “planner” tag gives the plan every design picks for that query without the option. The first two rows run without it: there the planner picks filter-then-sort on its own. Where it is amber (sort-then-filter), an application doesn't get this comparison by default. Where it is red, that plan times out. The marker is the p50 latency, and the line runs to the p95. The readout gives p50 / p95. The hatched gutter on the right means the query timed out.</p>
+    <p class="lede">10M-row tables, chunk cache on (2 GiB), 16 GB heap, range timeout 10 s, partition read timeout 5 s, LIMIT 10 unless noted. Each case has five lanes, one per design, on a log scale. The “planner” tag gives the plan every design picks for that query without the option. The first two rows run without it: there the planner picks filter-then-sort on its own. Where it is amber (sort-then-filter), an application doesn't get this comparison by default. Where it is red, that plan times out. The marker is the p50 latency, and the line runs to the p95. The readout gives p50 / p95. The hatched gutter on the right means the query timed out.</p>
     <div class="plot" id="plot-generic"></div>
     <p class="note"><span class="mk f inf"></span>&nbsp; A dashed marker means the value was not measured on that build. For #1198, it sits at PR 2849's p50 and p95 where a separate run measured #1198 at the ratios shown. Elsewhere it shows the expected behaviour, as the hover note explains. "Correlated" means the matching rows sort last.</p>
+    <p class="note">The #1227 values, and every value in the text-ordering, DESC, 200 disjoint SSTables and BM25 1M rows, come from a later run on the same hosts. #1198 wasn't run on those rows. That run also measured #1220; where it differs from the #1220 on this page by more than 5%, the #1227 hover note gives it. The LIMIT 1000 case is bimodal on #1227: about 0.9 s in some JVMs and 1.9 s in others, hence its p95. <code>bench.td</code> holds 2M rows in 200 SSTables with disjoint key ranges.</p>
   </section>
 
   <section>
     <h2>ANN (vector), filter-then-sort</h2>
-    <p class="lede">A 2M-row table with 16-dimension vectors in one SSTable, filtered on a uniform column. Chunk cache on. Each p50 and p95 is the mean over two passes of 15 reps. PR 2849 and #1198 switch to a post-filtered graph search above 100k matching keys. #1220 has no cap.</p>
+    <p class="lede">A 2M-row table with 16-dimension vectors in one SSTable, filtered on a uniform column. Chunk cache on. Each p50 and p95 is the mean over two passes of 15 reps. PR 2849 and #1198 switch to a post-filtered graph search above 100k matching keys. #1220 has no cap. #1227 runs a forced filter-then-sort as #1220 does; it searches the whole graph only when the planner picked filter-then-sort (Part 1). The last two rows use <code>bench.tv4</code>: 2M rows in 4 overlapping SSTables and a memtable.</p>
     <div class="plot" id="plot-ann"></div>
     <p class="note">Today's code was measured in a separate run on the same host. Cases below the cap run the same code on today's code, PR 2849 and #1198, so their differences are run-to-run noise of up to about 20%. The selective-filter rows lower the cap to 2,000 keys, so that a 3k-key (0.15%) filter takes the switch. That is what happens on any replica where such a filter matches more than 100k keys. They were measured on a build with the same switch and the same search sizing as #1198.</p>
+    <p class="note">#1227 and the 4-SSTable rows come from a later run on the same host. In that run #1220 measured within 3% of #1227 in every row (13.7–49 ms not selective, 8.4–9.3 ms selective), so the gap between their markers here is drift between runs. #1198 wasn't run on the 4-SSTable rows.</p>
+  </section>
+
+  <section>
+    <h2>Shapes measured on #1220 and #1227</h2>
+    <p class="lede">Four 2M-row tables, EC indexes, chunk cache on, LIMIT 10. Only #1220 and #1227 ran on them, in the same run, and returned the same rows. Each case runs as planned or with a forced plan, as its tag says. Each p50 and p95 is the mean over two passes.</p>
+    <h3>ANN, WHERE column written after the vectors</h3>
+    <div class="plot" id="plot-follow-ann"></div>
+    <p class="note"><code>r</code> is uniform in [0, 16): <code>r &lt; 4</code> matches 1 in 4 rows, <code>r &lt; 1</code> 1 in 16. In the wide and skinny tables the vectors are in the first SSTable, and <code>r</code> in a later one for 95% of the rows and in the memtable for 5%. In the overlap table half the rows are written with vector and <code>r</code> together, and half with the vector first and <code>r</code> in a later SSTable or the memtable. As planned at 1 in 16, the planner picks filter-then-sort, and #1227 switches to the whole-graph search: 23–43 ms against 89–227 ms. Forced, #1227 is within 4% of #1220 on wide and skinny partitions, and 4–7% slower on the overlap table.</p>
+    <h3>Text ordering with two equal clauses</h3>
+    <div class="plot" id="plot-follow-tt"></div>
+    <p class="note"><code>bench.tt</code>: 4 overlapping SSTables; <code>r</code> uniform in [0, 2M) with <code>r2 = r</code>, <code>t_rand</code> 12 random letters, and <code>t_last</code> the zero-padded 2M − <code>r</code>, so the matching rows sort last. The planner multiplies the selectivities of the two clauses and picks filter-then-sort on both designs. Sort-then-filter is 9–49 times faster where the matching rows are spread through the order, and times out where they sort last. #1227's key skip doesn't apply to text ordering, so it runs as #1220.</p>
   </section>
 
   <section>
     <h2>Memory held during a query</h2>
     <p class="lede">The peak live heap during one query, sampled with a full GC every 5 ms. Bars are on a log scale from 1 MB to 4 GB.</p>
     <div class="tbl-wrap"><table class="mem" id="mem"></table></div>
+    <p class="note">The #1227 column and the last three rows come from a later run, which samples ANN queries every 5 ms and generic and BM25 queries every 100 ms; “not sampled” means the query finished before the first sample.</p>
   </section>
 
   <section>
     <h2>SAI index versions</h2>
     <p class="lede">Each case carries a tag with the SAI on-disk version its indexes were written in. EC is what this branch writes by default. GA is the newest version, written with <code style="white-space: nowrap">-Dcassandra.sai.latest.version=ga</code>. The version changes neither the speed nor the result of #1220: it runs the same row path on both, and most cases on this page are EC. The EC and GA runs below were on two hosts with the same CPU, so differences of about 5% are host noise.</p>
     <div class="tbl-wrap"><table class="ver">
-      <thead><tr><th>Case, p50</th><th><span class="mk base"></span>Today's code<br>EC / GA</th><th><span class="mk pr"></span>PR 2849<br>EC / GA</th><th><span class="mk s"></span>Row path<br>EC / GA</th></tr></thead>
+      <thead><tr><th>Case, p50</th><th><span class="mk base"></span>Today's code<br>EC / GA</th><th><span class="mk pr"></span>PR 2849<br>EC / GA</th><th><span class="mk s"></span>Row path<br>EC / GA</th><th><span class="mk n"></span>#1227<br>EC / GA</th></tr></thead>
       <tbody>
-        <tr><td>8 SSTables, 1k keys</td><td class="num">31.3 / 31.9 ms</td><td class="num">31.2 / 32.3 ms</td><td class="num">26.2 / 25.8 ms</td></tr>
-        <tr><td>8 SSTables, 10k keys</td><td class="num">237 / 252 ms</td><td class="num">243 / 251 ms</td><td class="num">183 / 179 ms</td></tr>
-        <tr><td>8 SSTables, 100k keys</td><td class="num">4.9 / 4.9 s</td><td class="num">116 / 128 ms<span class="sub">switch</span></td><td class="num">3.9 / 3.6 s</td></tr>
-        <tr><td>8 SSTables, 300k keys</td><td class="num">8.0 / 8.0 s</td><td class="num">107 / 109 ms<span class="sub">switch</span></td><td class="num">6.4 / 6.2 s</td></tr>
-        <tr><td>1 SSTable, 1k keys</td><td class="num">10.5 / 10.9 ms</td><td class="num">10.8 / 10.9 ms</td><td class="num">11.5 / 11.5 ms</td></tr>
-        <tr><td>1 SSTable, 10k keys</td><td class="num">53.5 / 55.0 ms</td><td class="num">53.9 / 53.5 ms</td><td class="num">57.3 / 57.7 ms<span class="sub">+6% / +8% over PR 2849</span></td></tr>
-        <tr><td>1 SSTable, 1M keys</td><td class="num">6.3 / 6.0 s</td><td class="num">9.1 / 8.8 ms<span class="sub">switch</span></td><td class="num">5.8 / 5.8 s</td></tr>
-        <tr><td>BM25, 8 SSTables, 10k keys</td><td class="num">257 / 270 ms</td><td class="num">– / 274 ms</td><td class="num">200 / 201 ms</td></tr>
-        <tr><td>BM25, 8 SSTables, 100k keys</td><td class="num">5.0 / 5.1 s</td><td class="num">– / 1.4 s<span class="sub">switch, other rows</span></td><td class="num">3.8 / 3.9 s</td></tr>
+        <tr><td>8 SSTables, 1k keys</td><td class="num">31.3 / 31.9 ms</td><td class="num">31.2 / 32.3 ms</td><td class="num">26.2 / 25.8 ms</td><td class="num">25.5 / 26.1 ms</td></tr>
+        <tr><td>8 SSTables, 10k keys</td><td class="num">237 / 252 ms</td><td class="num">243 / 251 ms</td><td class="num">183 / 179 ms</td><td class="num">75.9 / 97.2 ms</td></tr>
+        <tr><td>8 SSTables, 100k keys</td><td class="num">4.9 / 4.9 s</td><td class="num">116 / 128 ms<span class="sub">switch</span></td><td class="num">3.9 / 3.6 s</td><td class="num">130 / 154 ms</td></tr>
+        <tr><td>8 SSTables, 300k keys</td><td class="num">8.0 / 8.0 s</td><td class="num">107 / 109 ms<span class="sub">switch</span></td><td class="num">6.4 / 6.2 s</td><td class="num">86.7 / 99.7 ms</td></tr>
+        <tr><td>1 SSTable, 1k keys</td><td class="num">10.5 / 10.9 ms</td><td class="num">10.8 / 10.9 ms</td><td class="num">11.5 / 11.5 ms</td><td class="num">10.9 / 11.1 ms</td></tr>
+        <tr><td>1 SSTable, 10k keys</td><td class="num">53.5 / 55.0 ms</td><td class="num">53.9 / 53.5 ms</td><td class="num">57.3 / 57.7 ms<span class="sub">+6% / +8% over PR 2849</span></td><td class="num">9.4 / 9.4 ms</td></tr>
+        <tr><td>1 SSTable, 1M keys</td><td class="num">6.3 / 6.0 s</td><td class="num">9.1 / 8.8 ms<span class="sub">switch</span></td><td class="num">5.8 / 5.8 s</td><td class="num">11.0 / 11.4 ms</td></tr>
+        <tr><td>BM25, 8 SSTables, 10k keys</td><td class="num">257 / 270 ms</td><td class="num">– / 274 ms</td><td class="num">200 / 201 ms</td><td class="num">194 / 198 ms</td></tr>
+        <tr><td>BM25, 8 SSTables, 100k keys</td><td class="num">5.0 / 5.1 s</td><td class="num">– / 1.4 s<span class="sub">switch, other rows</span></td><td class="num">3.8 / 3.9 s</td><td class="num">5.1 / 5.3 s<span class="sub">forced; the planner takes the ordered scan</span></td></tr>
       </tbody>
     </table></div>
-    <p class="note">The row-path column is an earlier build of the #1219 row path that #1220 carries. Its 1 SSTable 10k row uses the final build, which cut that gap from about +18% to +6–9% on both versions. "–" means not measured on EC in that run.</p>
+    <p class="note">The row-path column is an earlier build of the #1219 row path that #1220 carries. Its 1 SSTable 10k row uses the final build, which cut that gap from about +18% to +6–9% on both versions. "–" means not measured on EC in that run. The #1227 column comes from a later run, with EC and GA again on two hosts. At 10k–300k keys on 8 SSTables, #1227 takes 15–28% longer on GA than on EC, where today's code and #1220 differ by 3% or less in that run.</p>
     <ul class="facts">
       <li><strong>BM25 on indexes before ED</strong>, which includes EC: today's code and PR 2849 score each SSTable with its own document statistics. #1219, and so #1220, sums table-wide statistics once for these indexes too, so EC BM25 takes the row path (1.28× faster than today, 0–2 MB live instead of 60 MB). On EC the BM25 ranking changes once, to what ED and later versions already return.</li>
       <li><strong>Tables with both EC and GA SSTable indexes</strong>, as after an upgrade: intersections can fail with "skipTo skipped to an item smaller than the target" or miss rows (#430). BM25 filter-then-sort on such a table fails on today's code, PR 2849 and #1198. #1220 carries the fix.</li>
@@ -315,7 +358,7 @@ details ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; color: va
   <section>
     <h2>Behaviour</h2>
     <div class="tbl-wrap"><table class="matrix" id="matrix"></table></div>
-    <p class="note">#1220 is stacked on #1219, so it carries #1219's fixes and the two fixes for #430. Three bugs are present in all four and are filed separately: #1197 (a planned vector query with a small <code>rerank_k</code> fails), #1201 (filter-then-sort drops rows on tables with static columns) and #1202 (ordering by a static vector column returns too few rows).</p>
+    <p class="note">#1220 is stacked on #1219, so it carries #1219's fixes and the two fixes for #430, and #1227 is stacked on #1220. #1197 (a planned vector query with a small <code>rerank_k</code> fails) is present in all five and filed separately. #1201 (filter-then-sort drops rows on tables with static columns) and #1202 (ordering by a static vector column returns too few rows) are present in the first four; #1227 fixes both.</p>
   </section>
 
   <section id="tables">
@@ -362,6 +405,7 @@ CREATE CUSTOM INDEX ON bench.tv (vec)
           <li><code>t8</code> holds its rows in 8 overlapping SSTables. About 10% of the rows have <code>o_int</code> and <code>o_text</code> overwritten in a later SSTable. A memtable adds 50k updates and 50k new rows.</li>
           <li><code>t1</code> holds the same final rows in one SSTable, and <code>tv</code> is one SSTable too.</li>
           <li>Partitions hold 100 rows, except two wide partitions of 1M rows each (<code>pk = 1000000000</code> and <code>1000000001</code>).</li>
+          <li>The rows added with #1227 use five more tables, all 2M rows. <code>bench.td</code>: the <code>t8</code> columns in 100-row partitions, written in token order into 200 SSTables with disjoint key ranges. <code>bench.tv4</code>: the <code>tv</code> columns plus <code>r2 = r</code>, indexed, in 4 overlapping SSTables and a memtable with 5% of the rows. <code>bench.tvrw</code>, <code>tvrs</code> and <code>tvro</code>: the <code>tv</code> columns with <code>r</code> uniform in [0, 16), written after the vectors (see their chart). <code>bench.tt</code>: two equal int columns and two text orderings (see its chart).</li>
           <li>Every ANN query uses the same vector: <code>[-1.0, -0.625, -0.25, 0.125, 0.5, 0.875, -0.875, -0.5, -0.125, 0.25, 0.625, 1.0, -0.75, -0.375, 0.0, 0.375]</code>. Below it is shortened to <code>[-1.0, -0.625, …]</code>.</li>
         </ul>
       </div>
@@ -379,7 +423,10 @@ CREATE CUSTOM INDEX ON bench.tv (vec)
         <li>The two under-estimate rows come from a GA run of today's code, PR 2849 and an earlier build of the #1219 row path that #1220 carries, on the GA host; every design returned today's rows. #1198 wasn't run on them.</li>
         <li>The ANN values for PR 2849, #1198 and #1220 come from the final performance review. Today's code comes from the streaming benchmark rerun on the same host.</li>
         <li>Each case was compared with today's code's rows. Every case returned the same rows, BM25 up to ties at the LIMIT, except where a hover note or table cell says otherwise.</li>
-        <li>Builds: today's code <code>f7a7fc031a3</code> (datastax/main), PR 2849 <code>a595b994cf4</code>, #1198 <code>35553d5475b</code>, #1220 <code>84023ef718b</code>. The benchmarked builds differ from these heads only in comments, commit messages and tests, plus small allocation changes the performance review measured.</li>
+        <li>Builds: today's code <code>f7a7fc031a3</code> (datastax/main), PR 2849 <code>a595b994cf4</code>, #1198 <code>35553d5475b</code>, #1220 <code>84023ef718b</code>, #1227 <code>f6c01027ba2</code>. The benchmarked builds differ from these heads only in comments, commit messages and tests, plus small allocation changes the performance review measured. #1227 was measured on a build of <code>1ff2dd5d834</code>, whose source differs from <code>f6c01027ba2</code> only in one javadoc comment.</li>
+        <li>#1227 was measured in a later run on three identical Ryzen AI Max+ 395 hosts, with the same settings: the EC generic and BM25 cases and the 200-SSTable cases on one, the GA cases on a second, and the ANN cases and the shapes measured on #1220 and #1227 on a third. Each case compares the designs on one host. Generic and BM25 cases ran 30 warmups and 30 reps, ANN cases 3 warmups and 15 reps, in two passes in opposite design orders. Today's code, PR 2849 and #1220 were measured in the same run, and #1220 again next to #1227; the two #1220 measurements gave median p50 ratios of 0.99–1.00 (0.93–1.04 per case).</li>
+        <li>A second copy of the #1227 build ran next to it in that run as a control: median p50 ratios 0.998–1.009 per host, 0.97–1.03 per case, except the 100k keys LIMIT 1000 case, which is bimodal on #1227 (about 0.9 s in some JVMs and 1.9 s in others).</li>
+        <li>Where #1227 picks a different plan than #1220: at 300k rows the under-estimate runs sort-then-filter, and the planned correlated cases fall back to filter-then-sort, with the same rows; the planned ANN cases on 4 SSTables search the whole graph with a post-filter, and at 300k keys with LIMIT 100 return 99 of today's 100 rows; planned BM25 at 100k keys takes the ordered scan. Its rows differ from today's filter-then-sort (top row (3, 10) against (3, 19) on EC and (2, 28) on GA), and are the rows the ordered scan returns on every design: PR 2849's switch returns the same, and at 1M keys every design takes the ordered scan and they agree. Every other case returned today's rows, BM25 up to ties at the LIMIT. On the shapes measured on #1220 and #1227, which have no run of today's code, the rows were compared with #1220.</li>
       </ul>
     </details>
   </section>
@@ -392,7 +439,8 @@ CREATE CUSTOM INDEX ON bench.tv (vec)
     { k: 'base', name: "Today's code", desc: 'Collects and sorts every matching key; no cap.', ref: 'datastax/main · f7a7fc031a3', href: 'https://github.com/datastax/cassandra/tree/main' },
     { k: 'pr', name: 'PR 2849', desc: 'Caps keys at 100k; above it switches to the ordered scan.', ref: 'datastax/cassandra#2849 · a595b994cf4', href: 'https://github.com/datastax/cassandra/pull/2849' },
     { k: 'f', name: '#1198', desc: 'PR 2849 with 9 fixes, same design.', ref: 'fork #1198 · 35553d5475b', href: 'https://github.com/JeremiahDJordan/cassandra/pull/1198' },
-    { k: 's', name: '#1220', desc: 'Row-based top-k, streamed ANN keys, no cap.', ref: 'fork #1220 on #1219 · 84023ef718b', href: 'https://github.com/JeremiahDJordan/cassandra/pull/1220' }
+    { k: 's', name: '#1220', desc: 'Row-based top-k, streamed ANN keys, no cap.', ref: 'fork #1220 on #1219 · 84023ef718b', href: 'https://github.com/JeremiahDJordan/cassandra/pull/1220' },
+    { k: 'n', name: '#1227', desc: '#1220 plus key skipping by the ordering index, a sort-then-filter fallback, BM25 costs and a whole-graph ANN search.', ref: 'fork #1227 on #1220 · f6c01027ba2', href: 'https://github.com/JeremiahDJordan/cassandra/pull/1227' }
   ];
   var NAME = {}; V.forEach(function (v) { NAME[v.k] = v.name; });
 
@@ -408,46 +456,64 @@ CREATE CUSTOM INDEX ON bench.tv (vec)
   var T = 'T';
   // value: [p50, p95] (ms) | 'T' | {v: [p50, p95] | 'T', sw, inf, note}; f.same/f.same95: #1198 / PR 2849 ratios from a separate run
   var FTS_T8 = function (n, lim) { return 'SELECT pk, ck, o_int FROM bench.t8 WHERE r < ' + n + ' ORDER BY o_int ASC LIMIT ' + (lim || 10); };
+  var FTS_OPT = " WITH optimizer_options = {'hybrid_sort_order': 'filter_then_sort'}";
+  var STF_OPT = " WITH optimizer_options = {'hybrid_sort_order': 'sort_then_filter'}";
+  var FTS_T8D = function (n) { return 'SELECT pk, ck, o_int FROM bench.t8 WHERE r < ' + n + ' ORDER BY o_int DESC LIMIT 10'; };
+  var FTS_TD = function (n) { return 'SELECT pk, ck, o_int FROM bench.td WHERE r < ' + n + ' ORDER BY o_int ASC LIMIT 10'; };
   var FTS_T1 = function (n, lim) { return 'SELECT pk, ck, o_int FROM bench.t1 WHERE r < ' + n + ' ORDER BY o_int ASC LIMIT ' + (lim || 10); };
   var CORR = function (n) { return 'SELECT pk, ck, o_corr FROM bench.t8 WHERE r < ' + n + ' ORDER BY o_corr ASC LIMIT 10'; };
   var BM25 = function (n) { return "SELECT pk, ck, doc FROM bench.t8 WHERE r < " + n + " ORDER BY doc BM25 OF 'common' LIMIT 10"; };
   var ANNQ = function (n, lim) { return 'SELECT pk, ck FROM bench.tv WHERE r < ' + n + ' ORDER BY vec ANN OF [-1.0, -0.625, …] LIMIT ' + (lim || 10); };
-  var AP = { fm: 'no option; planner picks filter-then-sort', f: 'planner: filter-then-sort', s: 'planner: sort-then-filter', st: 'planner: sort-then-filter, times out', fw: 'planner: filter-then-sort; PR 2849 and #1198 switch',
-    pf: 'filter-then-sort', ps: 'sort-then-filter', pt: 'sort-then-filter, times out', px: 'plans differ' };
+  var ANN4 = function (n, lim, r2) { return 'SELECT pk, ck FROM bench.tv4 WHERE r < ' + n + (r2 ? ' AND r2 < ' + n : '') + ' ORDER BY vec ANN OF [-1.0, -0.625, …] LIMIT ' + (lim || 10); };
+  var AP = { fm: 'no option; planner picks filter-then-sort', f: 'planner: filter-then-sort', s: 'planner: sort-then-filter', st: 'planner: sort-then-filter, times out; #1227 falls back', fw: 'planner: filter-then-sort; PR 2849 and #1198 switch; #1227: sort-then-filter',
+    fmx: 'no option; planner picks filter-then-sort, #1227 sort-then-filter', ff: 'forced filter-then-sort', fs: 'forced sort-then-filter',
+    pf: 'filter-then-sort', ps: 'sort-then-filter', qf: 'as planned: filter-then-sort', qs: 'as planned: sort-then-filter', pt: 'sort-then-filter, times out', px: 'plans differ' };
   var EXP_SWITCH = 'Expected: #1198 keeps the switch for whole-ring queries';
   var GENERIC = [
     { g: 'Planner under-estimates, 8 SSTables and a memtable' },
-    { ap: 'fm', l: 'Two predicates on the same 100k rows', tag: 'GA', q: 'SELECT pk, ck, o_int FROM bench.t8 WHERE r < 100000 AND o_corr > 9900000 ORDER BY o_int ASC LIMIT 10', base: [5260, 5340], pr: { v: [376, 382], sw: 1 }, f: { v: [376, 382], sw: 1, inf: 1, note: 'Not run; #1198 caps whole-ring queries and switches as PR 2849 does' }, s: [4180, 4270] },
-    { ap: 'fm', l: 'Two predicates on the same 300k rows', tag: 'GA', q: 'SELECT pk, ck, o_int FROM bench.t8 WHERE r < 300000 AND o_corr > 9700000 ORDER BY o_int ASC LIMIT 10', base: [8440, 8550], pr: { v: [345, 348], sw: 1 }, f: { v: [345, 348], sw: 1, inf: 1, note: 'Not run; #1198 caps whole-ring queries and switches as PR 2849 does' }, s: [7320, 7370] },
+    { ap: 'fm', l: 'Two predicates on the same 100k rows', tag: 'GA', q: 'SELECT pk, ck, o_int FROM bench.t8 WHERE r < 100000 AND o_corr > 9900000 ORDER BY o_int ASC LIMIT 10', base: [5260, 5340], pr: { v: [376, 382], sw: 1 }, f: { v: [376, 382], sw: 1, inf: 1, note: 'Not run; #1198 caps whole-ring queries and switches as PR 2849 does' }, s: [4180, 4270], n: { v: [288, 290], s9: 4200, note: '3 MB live' } },
+    { ap: 'fmx', l: 'Two predicates on the same 300k rows', tag: 'GA', q: 'SELECT pk, ck, o_int FROM bench.t8 WHERE r < 300000 AND o_corr > 9700000 ORDER BY o_int ASC LIMIT 10', base: [8440, 8550], pr: { v: [345, 348], sw: 1 }, f: { v: [345, 348], sw: 1, inf: 1, note: 'Not run; #1198 caps whole-ring queries and switches as PR 2849 does' }, s: [7320, 7370], n: { v: [12.4, 12.9], s9: 7260, note: 'The planner picks sort-then-filter; same rows' } },
+    { ap: 'fm', l: 'Two predicates on the same 100k rows, text ordering', tag: 'GA', q: 'SELECT pk, ck, o_text FROM bench.t8 WHERE r < 100000 AND o_corr > 9900000 ORDER BY o_text ASC LIMIT 10', base: [5260, 5300], pr: { v: [385, 387], sw: 1 }, f: null, s: [4210, 4230], n: { v: [4240, 4270], note: 'Runs as #1220: the key skip does not apply to text ordering' } },
+    { ap: 'fm', l: 'Two predicates on the same 300k rows, text ordering', tag: 'GA', q: 'SELECT pk, ck, o_text FROM bench.t8 WHERE r < 300000 AND o_corr > 9700000 ORDER BY o_text ASC LIMIT 10', base: [8690, 8820], pr: { v: [346, 348], sw: 1 }, f: null, s: [7290, 7300], n: { v: [7460, 7480], note: 'Runs as #1220: the key skip does not apply to text ordering' } },
     { g: '8 SSTables and a memtable' },
-    { ap: 'f', l: '1k keys', q: FTS_T8(1000), base: [32.9, 35.6], pr: [31.9, 38.4], f: { same: 0.98, same95: 0.99 }, s: [26.6, 30.6] },
-    { ap: 'f', l: '10k keys', q: FTS_T8(10000), base: [261, 303], pr: [246, 281], f: { same: 0.98, same95: 1.05 }, s: [185, 199] },
-    { ap: 's', l: '100k keys', q: FTS_T8(100000), base: [5160, 5410], pr: { v: [117, 123], sw: 1 }, f: { same: 1.01, same95: 1.03, sw: 1 }, s: { v: [3990, 4550], note: '2 MB live' } },
-    { ap: 's', l: '300k keys', q: FTS_T8(300000), base: [8350, 8740], pr: { v: [104, 107], sw: 1 }, f: { same: 0.90, same95: 0.91, sw: 1 }, s: [6590, 7360] },
-    { ap: 's', l: '1M keys', q: FTS_T8(1000000), base: T, pr: { v: [93.4, 99.4], sw: 1 }, f: { same: 0.94, same95: 0.98, sw: 1 }, s: { v: T, note: 'Server work ends within 6 ms of the timeout; 1 MB live' } },
-    { l: '100k keys, LIMIT 1000', tag: 'GA', q: FTS_T8(100000, 1000), base: [5020, 5040], pr: T, f: { v: T, inf: 1, note: EXP_SWITCH }, s: [3810, 3810] },
-    { ap: 'st', l: 'Correlated filter, 100k keys', tag: 'GA', q: CORR(100000), base: [4970, 5070], pr: { v: T, note: 'The ordered scan reads the non-matching rows first' }, f: { v: T, inf: 1, note: EXP_SWITCH }, s: [3960, 4090] },
-    { ap: 'st', l: 'Correlated filter, 300k keys', tag: 'GA', q: CORR(300000), base: [8090, 8150], pr: T, f: { v: T, inf: 1, note: EXP_SWITCH }, s: [6490, 6590] },
-    { l: 'pk = ?, correlated, 200k keys of a 1M-row partition', tag: 'GA', q: 'SELECT pk, ck, o_corr FROM bench.t8 WHERE pk = 1000000000 AND r < 2000000 ORDER BY o_corr ASC LIMIT 10', base: [2960, 2970], pr: { v: T, note: 'The ordered scan ignores the partition restriction' }, f: { v: [2960, 2970], inf: 1, note: "Expected: #1198 doesn't cap restricted queries, so this runs like today's code" }, s: [1840, 1860] },
+    { ap: 'f', l: '1k keys', q: FTS_T8(1000), base: [32.9, 35.6], pr: [31.9, 38.4], f: { same: 0.98, same95: 0.99 }, s: [26.6, 30.6], n: { v: [25.5, 26.7], s9: 25.7 } },
+    { ap: 'f', l: '10k keys', q: FTS_T8(10000), base: [261, 303], pr: [246, 281], f: { same: 0.98, same95: 1.05 }, s: [185, 199], n: { v: [75.9, 76.7], s9: 177 } },
+    { ap: 's', l: '100k keys', q: FTS_T8(100000), base: [5160, 5410], pr: { v: [117, 123], sw: 1 }, f: { same: 1.01, same95: 1.03, sw: 1 }, s: { v: [3990, 4550], note: '2 MB live' }, n: { v: [130, 132], s9: 3720, note: '1 MB live' } },
+    { ap: 's', l: '300k keys', q: FTS_T8(300000), base: [8350, 8740], pr: { v: [104, 107], sw: 1 }, f: { same: 0.90, same95: 0.91, sw: 1 }, s: [6590, 7360], n: { v: [86.7, 90.9], s9: 6210 } },
+    { ap: 's', l: '1M keys', q: FTS_T8(1000000), base: T, pr: { v: [93.4, 99.4], sw: 1 }, f: { same: 0.94, same95: 0.98, sw: 1 }, s: { v: T, note: 'Server work ends within 6 ms of the timeout; 1 MB live' }, n: { v: [70.3, 71.4], s9: T } },
+    { l: '100k keys, LIMIT 1000', tag: 'GA', q: FTS_T8(100000, 1000), base: [5020, 5040], pr: T, f: { v: T, inf: 1, note: EXP_SWITCH }, s: [3810, 3810], n: { v: [954, 2650], s9: 3810, note: 'Bimodal: about 0.9 s in some JVMs and 1.9 s in others, hence the p95' } },
+    { ap: 'st', l: 'Correlated filter, 100k keys', tag: 'GA', q: CORR(100000), base: [4970, 5070], pr: { v: T, note: 'The ordered scan reads the non-matching rows first' }, f: { v: T, inf: 1, note: EXP_SWITCH }, s: [3960, 4090], n: { v: [1430, 1590], s9: 3850 } },
+    { ap: 'st', l: 'Correlated filter, 300k keys', tag: 'GA', q: CORR(300000), base: [8090, 8150], pr: T, f: { v: T, inf: 1, note: EXP_SWITCH }, s: [6490, 6590], n: { v: [3050, 3070], s9: 6350 } },
+    { l: 'pk = ?, correlated, 200k keys of a 1M-row partition', tag: 'GA', q: 'SELECT pk, ck, o_corr FROM bench.t8 WHERE pk = 1000000000 AND r < 2000000 ORDER BY o_corr ASC LIMIT 10', base: [2960, 2970], pr: { v: T, note: 'The ordered scan ignores the partition restriction' }, f: { v: [2960, 2970], inf: 1, note: "Expected: #1198 doesn't cap restricted queries, so this runs like today's code" }, s: [1840, 1860], n: { v: [1190, 1210], s9: 1830 } },
+    { ap: 's', l: '100k keys, DESC', q: FTS_T8D(100000), base: [4860, 4900], pr: { v: [137, 138], sw: 1 }, f: null, s: [3780, 3800], n: [115, 116] },
+    { ap: 's', l: '1M keys, DESC', q: FTS_T8D(1000000), base: T, pr: { v: [91.3, 92.7], sw: 1 }, f: null, s: T, n: [72.4, 73.4] },
     { g: '1 SSTable' },
-    { l: '1k keys', q: FTS_T1(1000), base: [10.8, 11.8], pr: [11.1, 12.8], f: { same: 0.97, same95: 0.97 }, s: [11.0, 11.8] },
-    { l: '10k keys', q: FTS_T1(10000), base: [53.5, 56.1], pr: [53.9, 56.9], f: { same: 0.99, same95: 0.96 }, s: { v: [57.3, 61.9], note: '+6% over PR 2849; +7–9% on GA indexes' } },
-    { l: '1k keys, LIMIT 1000', q: FTS_T1(1000, 1000), base: [20.0, 23.6], pr: [18.8, 19.5], f: { same: 0.92, same95: 0.88 }, s: [14.3, 15.8] },
-    { l: '1M keys', tag: 'GA', q: FTS_T1(1000000), base: { v: [5830, 5910], note: '461 MB live' }, pr: { v: [9.9, 11.0], sw: 1 }, f: { same: null, sw: 1 }, s: { v: [5740, 5830], note: '2 MB live' } },
+    { l: '1k keys', q: FTS_T1(1000), base: [10.8, 11.8], pr: [11.1, 12.8], f: { same: 0.97, same95: 0.97 }, s: [11.0, 11.8], n: { v: [10.9, 12.0], s9: 10.8 } },
+    { l: '10k keys', q: FTS_T1(10000), base: [53.5, 56.1], pr: [53.9, 56.9], f: { same: 0.99, same95: 0.96 }, s: { v: [57.3, 61.9], note: '+6% over PR 2849; +7–9% on GA indexes' }, n: { v: [9.4, 10.2], s9: 56.4 } },
+    { l: '1k keys, LIMIT 1000', q: FTS_T1(1000, 1000), base: [20.0, 23.6], pr: [18.8, 19.5], f: { same: 0.92, same95: 0.88 }, s: [14.3, 15.8], n: { v: [14.0, 14.6], s9: 14.2 } },
+    { l: '1M keys', tag: 'GA', q: FTS_T1(1000000), base: { v: [5830, 5910], note: '461 MB live' }, pr: { v: [9.9, 11.0], sw: 1 }, f: { same: null, sw: 1 }, s: { v: [5740, 5830], note: '2 MB live' }, n: { v: [11.4, 11.8], s9: 5410 } },
+    { g: '200 SSTables with disjoint key ranges, 2M rows' },
+    { l: '1k keys', q: FTS_TD(1000), base: [19.7, 21.2], pr: [20.0, 21.3], f: null, s: [20.5, 21.7], n: [19.6, 20.8] },
+    { l: '10k keys', q: FTS_TD(10000), base: [55.7, 56.7], pr: [56.1, 57.6], f: null, s: [67.8, 69.2], n: [23.1, 23.9] },
+    { ap: 's', l: '100k keys', q: FTS_TD(100000), base: { v: [374, 381], note: '39 MB live' }, pr: { v: [34.3, 43.4], sw: 1 }, f: null, s: { v: [363, 366], note: '2 MB live' }, n: [57.9, 60.1] },
     { g: 'BM25, 8 SSTables and a memtable' },
-    { ap: 'f', l: '10k keys', tag: 'GA', q: BM25(10000), base: [270, 281], pr: [274, 292], f: { same: 1.02, same95: 0.98 }, s: [201, 203] },
-    { ap: 'fw', l: '100k keys', q: BM25(100000), base: { v: [4980, 5080], note: '61 MB live' }, pr: { v: [1500, 1530], sw: 1, note: 'About 2 GB live; returns other rows than today, (3, 10) against (3, 19). Measured with the chunk cache off' }, f: { same: 1.04, same95: 1.06, sw: 1, note: 'About 2 GB live, other rows, as PR 2849' }, s: { v: [3840, 3860], note: '2 MB live; same rows as today' } }
+    { ap: 'f', l: '10k keys', tag: 'GA', q: BM25(10000), base: [270, 281], pr: [274, 292], f: { same: 1.02, same95: 0.98 }, s: [201, 203], n: { v: [198, 201], s9: 195 } },
+    { ap: 'fw', l: '100k keys', q: BM25(100000), base: { v: [4980, 5080], note: '61 MB live' }, pr: { v: [1500, 1530], sw: 1, note: 'About 2 GB live; returns other rows than today, (3, 10) against (3, 19). Measured with the chunk cache off' }, f: { same: 1.04, same95: 1.06, sw: 1, note: 'About 2 GB live, other rows, as PR 2849' }, s: { v: [3840, 3860], note: '2 MB live; same rows as today' }, n: { v: [5090, 5110], s9: 3980, note: '5 MB live. +28% over #1220 in the same run (5.28 against 3.90 s, +35%, on GA indexes). As planned it takes the ordered scan: 459 ms' } },
+    { ap: 's', l: '1M keys', q: BM25(1000000), base: { v: T, note: '254 MB live' }, pr: { v: [1780, 1860], sw: 1, note: 'About 2 GB live' }, f: null, s: T, n: T }
   ];
 
   var ANN = [
     { g: 'Filter not selective' },
-    { ap: 'f', l: '100k keys, below the cap', q: ANNQ(100000), base: [13.3, 14.6], pr: [15.7, 18.0], f: { v: [16.8, 26.6], note: 'p95 from one slow pass (37 ms; 16 ms in the other)' }, s: { v: [15.2, 17.5], note: '2 MB live, against 5 MB' } },
-    { ap: 's', l: '300k keys', q: ANNQ(300000), base: { v: [20.9, 22.5], note: '15 MB live' }, pr: { v: [11.8, 13.6], sw: 1 }, f: { v: [10.8, 12.8], sw: 1 }, s: { v: [21.1, 23.5], note: '3 MB live' } },
-    { ap: 's', l: '1M keys', q: ANNQ(1000000), base: { v: [54.4, 58.1], note: '50 MB live' }, pr: { v: [10.4, 12.2], sw: 1, note: '9 of the 10 rows today returns' }, f: { v: [9.8, 11.9], sw: 1, note: 'Rows not compared in this run' }, s: { v: [53.4, 60.4], note: '3 MB live; same rows as today' } },
-    { ap: 's', l: '1M keys, LIMIT 100', q: ANNQ(1000000, 100), base: { v: [55.2, 59.3], note: '50 MB live' }, pr: { v: [12.2, 15.0], sw: 1 }, f: { v: [13.1, 14.5], sw: 1 }, s: { v: [61.4, 66.8], note: '3 MB live' } },
+    { ap: 'f', l: '100k keys, below the cap', q: ANNQ(100000), base: [13.3, 14.6], pr: [15.7, 18.0], f: { v: [16.8, 26.6], note: 'p95 from one slow pass (37 ms; 16 ms in the other)' }, s: { v: [15.2, 17.5], note: '2 MB live, against 5 MB' }, n: { v: [13.6, 14.4], s9: 13.7 } },
+    { ap: 's', l: '300k keys', q: ANNQ(300000), base: { v: [20.9, 22.5], note: '15 MB live' }, pr: { v: [11.8, 13.6], sw: 1 }, f: { v: [10.8, 12.8], sw: 1 }, s: { v: [21.1, 23.5], note: '3 MB live' }, n: { v: [19.5, 19.8], s9: 19.3, note: '1 MB live' } },
+    { ap: 's', l: '1M keys', q: ANNQ(1000000), base: { v: [54.4, 58.1], note: '50 MB live' }, pr: { v: [10.4, 12.2], sw: 1, note: '9 of the 10 rows today returns' }, f: { v: [9.8, 11.9], sw: 1, note: 'Rows not compared in this run' }, s: { v: [53.4, 60.4], note: '3 MB live; same rows as today' }, n: { v: [46.1, 47.1], s9: 46.4, note: '1 MB live; same rows as today' } },
+    { ap: 's', l: '1M keys, LIMIT 100', q: ANNQ(1000000, 100), base: { v: [55.2, 59.3], note: '50 MB live' }, pr: { v: [12.2, 15.0], sw: 1 }, f: { v: [13.1, 14.5], sw: 1 }, s: { v: [61.4, 66.8], note: '3 MB live' }, n: { v: [47.7, 48.5], s9: 49.2 } },
     { g: 'Selective filter above the cap (0.15%)' },
-    { ap: 'f', l: '3k keys, LIMIT 10', q: ANNQ(3000), base: [12.9, 27.0], pr: { v: [142, 177], sw: 1, inf: 1, note: 'Same switch as #1198. Without its search sizing: 9 of 10 rows' }, f: { v: [142, 177], sw: 1, inf: 1, note: 'Measured on a build with the same switch and sizing; 36 MB allocated' }, s: [14.5, 37.0] },
-    { ap: 'f', l: '3k keys, LIMIT 100', q: ANNQ(3000, 100), base: [15.1, 28.1], pr: { v: [1380, 1480], sw: 1, inf: 1, note: 'Same switch as #1198' }, f: { v: [1380, 1480], sw: 1, inf: 1, note: 'Measured on a build with the same switch and sizing; 360 MB allocated' }, s: [15.7, 32.1] }
+    { ap: 'f', l: '3k keys, LIMIT 10', q: ANNQ(3000), base: [12.9, 27.0], pr: { v: [142, 177], sw: 1, inf: 1, note: 'Same switch as #1198. Without its search sizing: 9 of 10 rows' }, f: { v: [142, 177], sw: 1, inf: 1, note: 'Measured on a build with the same switch and sizing; 36 MB allocated' }, s: [14.5, 37.0], n: { v: [9.4, 10.6], s9: 9.3 } },
+    { ap: 'f', l: '3k keys, LIMIT 100', q: ANNQ(3000, 100), base: [15.1, 28.1], pr: { v: [1380, 1480], sw: 1, inf: 1, note: 'Same switch as #1198' }, f: { v: [1380, 1480], sw: 1, inf: 1, note: 'Measured on a build with the same switch and sizing; 360 MB allocated' }, s: [15.7, 32.1], n: { v: [8.5, 9.7], s9: 8.4 } },
+    { g: '4 overlapping SSTables and a memtable, 2M rows' },
+    { ap: 's', l: '300k keys', q: ANN4(300000), base: { v: [1020, 1030], note: '96 MB live' }, pr: { v: [65.1, 66.0], sw: 1, note: '9 of the 10 rows today returns' }, f: null, s: { v: [884, 897], note: '6 MB live' }, n: [885, 895] },
+    { ap: 's', l: '1M keys', q: ANN4(1000000), base: { v: [2450, 2470], note: '196 MB live' }, pr: { v: [65.9, 67.0], sw: 1 }, f: null, s: { v: [2080, 2090], note: '6 MB live' }, n: [2070, 2080] }
   ];
 
   function norm(row, k) {
@@ -461,7 +527,16 @@ CREATE CUSTOM INDEX ON bench.tv (vec)
     }
     var o = {}; for (var key in x) o[key] = x[key];
     if (Array.isArray(o.v)) { o.p95 = o.v[1]; o.v = o.v[0]; }
+    if (k === 'n') { var sr = sameRun(row.s, o.s9); if (sr) o.note = o.note ? o.note + '. ' + sr : sr; }
     return o;
+  }
+  // #1227 comes from a later run that measured #1220 again: name that run's #1220 where this page's differs by more than 5%
+  function sameRun(pageS, s9) {
+    if (s9 == null || pageS == null) return '';
+    var p = Array.isArray(pageS) ? pageS[0] : pageS === T ? T : Array.isArray(pageS.v) ? pageS.v[0] : pageS.v;
+    if (p === T && s9 === T) return '';
+    if (p !== T && s9 !== T && Math.abs(p / s9 - 1) <= 0.05) return '';
+    return '#1220 in the same run: ' + (s9 === T ? 'timeout' : fmt(s9));
   }
   function fmt(v) {
     if (v === T) return 'timeout';
@@ -495,20 +570,22 @@ CREATE CUSTOM INDEX ON bench.tv (vec)
     var span = opt.timeout ? 88 : 97;
     function X(v) { return v === T ? 94 : 1.5 + (Math.log10(v) - lo) / (hi - lo) * (span - 1.5); }
     var head = document.createElement('div'); head.className = 'plot-head';
-    head.innerHTML = '<div class="legend">' + V.map(function (v) { return '<span><span class="mk ' + v.k + '"></span>' + v.name + '</span>'; }).join('') +
+    var shown = V.filter(function (v) { return rows.some(function (row) { return !row.g && row[v.k] != null; }); });
+    head.innerHTML = '<div class="legend">' + shown.map(function (v) { return '<span><span class="mk ' + v.k + '"></span>' + v.name + '</span>'; }).join('') +
       '<span><span class="wh-key"></span>line to p95</span></div>' +
       '<div class="axis-title">p50 marker, p95 tick, log scale</div>';
     el.appendChild(head);
-    var LANES = [9, 20, 31, 42];
+    var LANES = [9, 20, 31, 42, 53];
     rows.forEach(function (row) {
       if (row.g) { var g = document.createElement('div'); g.className = 'group'; g.textContent = row.g; el.appendChild(g); return; }
       var r = document.createElement('div'); r.className = 'row';
       var lab = document.createElement('div'); lab.className = 'row-label';
       var ro = V.map(function (v) {
         var x = norm(row, v.k);
+        if (!x) return '';
         return '<span>' + v.name.replace("Today's code", 'today') + ' <b>' + (x.inf && x.v !== T && row[v.k].same !== undefined ? '≈' : '') + fmtPair(x) + '</b>' + (row.ap === 'px' && x.pl ? ' <i>' + x.pl + '</i>' : '') + '</span>';
       }).join('');
-      lab.innerHTML = '<span class="case">' + row.l + '<span class="tag">' + (row.tag || 'EC') + '</span>' + (row.ap ? '<span class="tag ap ap-' + row.ap + '" title="' + (row.ap === 'px' ? 'The designs pick different plans' : 'The plan every design picks when the query does not force one') + '">' + AP[row.ap] + '</span>' : '') + '</span><span class="readout">' + ro + '</span>';
+      lab.innerHTML = '<span class="case">' + row.l + '<span class="tag">' + (row.tag || 'EC') + '</span>' + (row.ap ? '<span class="tag ap ap-' + row.ap + '" title="' + (row.ap === 'px' ? 'The designs pick different plans' : row.ap === 'ff' || row.ap === 'fs' ? 'The query forces this plan' : row.ap === 'qf' || row.ap === 'qs' ? 'The plan both designs pick without the option' : 'The plan every design picks when the query does not force one') + '">' + AP[row.ap] + '</span>' : '') + '</span><span class="readout">' + ro + '</span>';
       r.appendChild(lab);
       if (row.q) {
         var q = document.createElement('code'); q.className = 'q'; q.textContent = row.q;
@@ -522,6 +599,7 @@ CREATE CUSTOM INDEX ON bench.tv (vec)
       tr.innerHTML = html;
       V.forEach(function (v, i) {
         var x = norm(row, v.k);
+        if (!x) return;
         if (x.v !== T && x.p95 != null && x.p95 > x.v) {
           var x0 = X(x.v), x1 = X(x.p95), col = 'var(--s-' + v.k + ')';
           var w = document.createElement('div'); w.className = 'wh' + (x.inf ? ' inf' : '');
@@ -553,59 +631,139 @@ CREATE CUSTOM INDEX ON bench.tv (vec)
   }
 
   plot(document.getElementById('plot-generic'), GENERIC, { min: 8, max: 10000, ticks: [10, 100, 1000, 10000], timeout: true });
-  plot(document.getElementById('plot-ann'), ANN, { min: 5, max: 2000, ticks: [10, 100, 1000] });
+  plot(document.getElementById('plot-ann'), ANN, { min: 5, max: 3000, ticks: [10, 100, 1000] });
 
-  // planner's choice: [p50, p95, plan] with plan f = filter-then-sort, s = sort-then-filter, w = switch; 'T' timeout
-  var PLAN = { f: 'filter-then-sort', s: 'sort-then-filter', w: 'switch' };
+  // shapes run on #1220 and #1227 only
+  var AQX = function (t, n, opt) { return 'SELECT pk, ck FROM bench.' + t + ' WHERE r < ' + n + ' ORDER BY vec ANN OF [-1.0, -0.625, …] LIMIT 10' + (opt || ''); };
+  var TTQ = function (col, n, opt) { return 'SELECT pk, ck, ' + col + ' FROM bench.tt WHERE r < ' + n + ' AND r2 < ' + n + ' ORDER BY ' + col + ' ASC LIMIT 10' + (opt || ''); };
+  var GRAPH = { pl: 'whole-graph search', note: 'Filter-then-sort that switched to the whole-graph search with a post-filter; same rows as #1220' };
+  function g(v, extra) { var o = { v: v }; for (var key in extra) o[key] = extra[key]; return o; }
+  var FOLLOW_ANN = [
+    { g: 'Wide partitions (2,000 rows)' },
+    { ap: 'ff', l: '1 in 4 rows match', q: AQX('tvrw', 4, FTS_OPT), s: [317, 322], n: [308, 316] },
+    { ap: 'qs', l: '1 in 4 rows match', q: AQX('tvrw', 4), s: [8.8, 9.3], n: [9.0, 9.6] },
+    { ap: 'ff', l: '1 in 16 rows match', q: AQX('tvrw', 1, FTS_OPT), s: [90.1, 91.3], n: [88.8, 90.0] },
+    { ap: 'px', l: '1 in 16 rows match', q: AQX('tvrw', 1), s: { v: [89.4, 90.1], pl: 'filter-then-sort' }, n: g([22.7, 23.5], GRAPH) },
+    { g: 'Skinny partitions (1 row)' },
+    { ap: 'ff', l: '1 in 4 rows match', q: AQX('tvrs', 4, FTS_OPT), s: [431, 435], n: [416, 421] },
+    { ap: 'qs', l: '1 in 4 rows match', q: AQX('tvrs', 4), s: [6.7, 6.9], n: [6.4, 6.6] },
+    { ap: 'ff', l: '1 in 16 rows match', q: AQX('tvrs', 1, FTS_OPT), s: [157, 160], n: [155, 157] },
+    { ap: 'px', l: '1 in 16 rows match', q: AQX('tvrs', 1), s: { v: [157, 159], pl: 'filter-then-sort' }, n: g([29.7, 30.6], GRAPH) },
+    { g: 'Overlap: half the WHERE keys in the vectors’ SSTable, half later (100-row partitions)' },
+    { ap: 'ff', l: '1 in 4 rows match', q: AQX('tvro', 4, FTS_OPT), s: [710, 722], n: { v: [757, 772], note: '+7% over #1220' } },
+    { ap: 'qs', l: '1 in 4 rows match', q: AQX('tvro', 4), s: [9.1, 9.6], n: [9.1, 9.8] },
+    { ap: 'ff', l: '1 in 16 rows match', q: AQX('tvro', 1, FTS_OPT), s: [229, 232], n: { v: [239, 243], note: '+4% over #1220' } },
+    { ap: 'px', l: '1 in 16 rows match', q: AQX('tvro', 1), s: { v: [227, 231], pl: 'filter-then-sort' }, n: g([42.7, 45.2], GRAPH) }
+  ];
+  var FOLLOW_TT = [
+    { g: '1% of the rows match, random text' },
+    { ap: 'qf', l: 'As planned', q: TTQ('t_rand', 20000), s: [155, 157], n: [159, 161] },
+    { ap: 'ff', l: 'Forced', q: TTQ('t_rand', 20000, FTS_OPT), s: [155, 156], n: [158, 159] },
+    { ap: 'fs', l: 'Forced', q: TTQ('t_rand', 20000, STF_OPT), s: [17.2, 17.9], n: [17.4, 17.9] },
+    { g: '3% of the rows match, random text' },
+    { ap: 'qf', l: 'As planned', q: TTQ('t_rand', 60000), s: [399, 400], n: [403, 406] },
+    { ap: 'ff', l: 'Forced', q: TTQ('t_rand', 60000, FTS_OPT), s: [398, 401], n: [402, 404] },
+    { ap: 'fs', l: 'Forced', q: TTQ('t_rand', 60000, STF_OPT), s: [8.3, 8.7], n: [8.2, 8.8] },
+    { g: '1% of the rows match, sorting last' },
+    { ap: 'qf', l: 'As planned', q: TTQ('t_last', 20000), s: [157, 159], n: [159, 160] },
+    { ap: 'ff', l: 'Forced', q: TTQ('t_last', 20000, FTS_OPT), s: [157, 158], n: [159, 160] },
+    { ap: 'fs', l: 'Forced', q: TTQ('t_last', 20000, STF_OPT), s: T, n: T },
+    { g: '3% of the rows match, sorting last' },
+    { ap: 'qf', l: 'As planned', q: TTQ('t_last', 60000), s: [393, 395], n: [397, 399] },
+    { ap: 'ff', l: 'Forced', q: TTQ('t_last', 60000, FTS_OPT), s: [392, 394], n: [396, 399] },
+    { ap: 'fs', l: 'Forced', q: TTQ('t_last', 60000, STF_OPT), s: T, n: T }
+  ];
+  plot(document.getElementById('plot-follow-ann'), FOLLOW_ANN, { min: 5, max: 1000, ticks: [10, 100, 1000] });
+  plot(document.getElementById('plot-follow-tt'), FOLLOW_TT, { min: 5, max: 10000, ticks: [10, 100, 1000], timeout: true });
+
+  // planner's choice: [p50, p95, plan, note, #1220 p50 in #1227's run] with plan f = filter-then-sort, s = sort-then-filter,
+  // w = switch, b = #1227's fallback, g = #1227's whole-graph search; 'T' timeout; null = not run
+  var PLAN = { f: 'filter-then-sort', s: 'sort-then-filter', w: 'switch', b: 'sort-then-filter → filter-then-sort', g: 'filter-then-sort → whole-graph search' };
   var AQ8 = function (n) { return 'SELECT pk, ck, o_int FROM bench.t8 WHERE r < ' + n + ' ORDER BY o_int ASC LIMIT 10'; };
   var APK = function (n) { return 'SELECT pk, ck, o_int FROM bench.t8 WHERE pk = 1000000000 AND r < ' + n + ' ORDER BY o_int ASC LIMIT 10'; };
+  var AQ8D = function (n) { return 'SELECT pk, ck, o_int FROM bench.t8 WHERE r < ' + n + ' ORDER BY o_int DESC LIMIT 10'; };
+  var AQD = function (n) { return 'SELECT pk, ck, o_int FROM bench.td WHERE r < ' + n + ' ORDER BY o_int ASC LIMIT 10'; };
+  var ACP = 'SELECT pk, ck, o_corr FROM bench.t8 WHERE pk = 1000000000 AND r < 2000000 ORDER BY o_corr ASC LIMIT 10';
   var EXP_PR = { exp: 'timeout', plan: 's', note: 'not run; plans as PR 2849' };
   var AUTO = [
     { g: 'Generic, 8 SSTables and a memtable' },
-    { l: '1k keys', q: AQ8(1000), base: [31.6, 32.7, 'f'], pr: [31.8, 39.3, 'f'], f: { same: [0.99, 0.92], plan: 'f' }, s: [25.2, 29.1, 'f'] },
-    { l: '10k keys', q: AQ8(10000), base: [246, 262, 'f'], pr: [250, 267, 'f'], f: { same: [1.01, 0.93], plan: 'f' }, s: [184, 205, 'f'] },
-    { l: '100k keys', q: AQ8(100000), base: [15.5, 16.5, 's'], pr: [15.2, 16.8, 's'], f: { same: [1.03, 0.94], plan: 's' }, s: [15.5, 16.2, 's'] },
-    { l: '300k keys', q: AQ8(300000), base: [11.0, 12.3, 's'], pr: [10.7, 12.0, 's'], f: { same: [0.98, 0.95], plan: 's' }, s: [10.8, 11.7, 's'] },
-    { l: '1M keys', q: AQ8(1000000), base: [8.2, 8.8, 's'], pr: [7.8, 8.4, 's'], f: { same: [0.91, 0.87], plan: 's' }, s: [8.3, 9.1, 's'] },
+    { l: '1k keys', q: AQ8(1000), base: [31.6, 32.7, 'f'], pr: [31.8, 39.3, 'f'], f: { same: [0.99, 0.92], plan: 'f' }, s: [25.2, 29.1, 'f'], n: [23.4, 24.0, 'f', null, 25.0] },
+    { l: '10k keys', q: AQ8(10000), base: [246, 262, 'f'], pr: [250, 267, 'f'], f: { same: [1.01, 0.93], plan: 'f' }, s: [184, 205, 'f'], n: [74.4, 75.5, 'f', null, 179] },
+    { l: '100k keys', q: AQ8(100000), base: [15.5, 16.5, 's'], pr: [15.2, 16.8, 's'], f: { same: [1.03, 0.94], plan: 's' }, s: [15.5, 16.2, 's'], n: [14.2, 14.6, 's', null, 15.0] },
+    { l: '300k keys', q: AQ8(300000), base: [11.0, 12.3, 's'], pr: [10.7, 12.0, 's'], f: { same: [0.98, 0.95], plan: 's' }, s: [10.8, 11.7, 's'], n: [10.1, 10.6, 's', null, 10.4] },
+    { l: '1M keys', q: AQ8(1000000), base: [8.2, 8.8, 's'], pr: [7.8, 8.4, 's'], f: { same: [0.91, 0.87], plan: 's' }, s: [8.3, 9.1, 's'], n: [7.6, 7.9, 's', null, 8.0] },
+    { l: '100k keys, DESC', q: AQ8D(100000), base: [39.0, 39.8, 's'], pr: [39.0, 40.0, 's'], f: null, s: [38.4, 39.3, 's'], n: [37.2, 38.0, 's'] },
+    { l: '1M keys, DESC', q: AQ8D(1000000), base: [7.1, 7.5, 's'], pr: [7.0, 7.3, 's'], f: null, s: [7.0, 7.3, 's'], n: [7.0, 7.4, 's'] },
+    { g: '200 SSTables with disjoint key ranges, 2M rows' },
+    { l: '100k keys', q: AQD(100000), base: [26.6, 29.4, 's'], pr: [27.2, 27.7, 's'], f: null, s: [25.8, 29.4, 's'], n: [20.7, 22.6, 's'] },
+    { l: '1M keys', q: AQD(1000000), base: [19.6, 20.4, 's'], pr: [20.9, 22.9, 's'], f: null, s: [20.1, 21.0, 's'], n: [18.8, 19.8, 's'] },
     { g: 'Correlated filter, 8 SSTables' },
-    { l: '100k keys', tag: 'GA', q: CORR(100000), base: ['T', 's'], pr: ['T', 's'], f: EXP_PR, s: ['T', 's'] },
-    { l: '300k keys', tag: 'GA', q: CORR(300000), base: ['T', 's'], pr: ['T', 's'], f: EXP_PR, s: ['T', 's'] },
-    { l: '1M keys', tag: 'GA', q: CORR(1000000), base: ['T', 's'], pr: ['T', 's'], f: EXP_PR, s: ['T', 's'] },
+    { l: '100k keys', tag: 'GA', q: CORR(100000), base: ['T', 's'], pr: ['T', 's'], f: EXP_PR, s: ['T', 's'], n: [1650, 1990, 'b', '6 MB live'] },
+    { l: '300k keys', tag: 'GA', q: CORR(300000), base: ['T', 's'], pr: ['T', 's'], f: EXP_PR, s: ['T', 's'], n: [3110, 3130, 'b', '6 MB live'] },
+    { l: '1M keys', tag: 'GA', q: CORR(1000000), base: ['T', 's'], pr: ['T', 's'], f: EXP_PR, s: ['T', 's'], n: [6580, 6630, 'b', '5 MB live'] },
+    { l: 'pk = ?, 200k keys of a 1M-row partition', tag: 'GA', q: ACP, base: ['T', 's'], pr: ['T', 's'], f: null, s: ['T', 's'], n: [1330, 1350, 'b', '4 MB live'] },
+    { g: 'Correlated filter, 8 SSTables, 30 s timeout' },
+    { l: '100k keys', tag: 'GA', q: CORR(100000), base: ['T', 's'], pr: ['T', 's'], f: null, s: ['T', 's'], n: [1620, 2000, 'b'] },
+    { l: '300k keys', tag: 'GA', q: CORR(300000), base: ['T', 's'], pr: ['T', 's'], f: null, s: ['T', 's'], n: [3100, 3110, 'b'] },
+    { l: '1M keys', tag: 'GA', q: CORR(1000000), base: ['T', 's'], pr: ['T', 's'], f: null, s: ['T', 's'], n: [6550, 6560, 'b'] },
+    { l: 'pk = ?, 200k keys of a 1M-row partition', tag: 'GA', q: ACP, base: [24850, 24850, 's'], pr: [25050, 25050, 's'], f: null, s: [24810, 24810, 's'], n: [1300, 1310, 'b'] },
     { g: 'pk = ?, a 1M-row partition, 8 SSTables' },
-    { l: '10k keys', tag: 'GA', q: APK(100000), base: [43.9, 47.0, 's'], pr: [44.1, 46.1, 's'], f: { exp: 'as today', plan: 's', note: 'not run; uncapped, so runs as today' }, s: [42.7, 46.5, 's'] },
-    { l: '100k keys', tag: 'GA', q: APK(1000000), base: [9.5, 9.8, 's'], pr: [9.4, 9.8, 's'], f: { exp: 'as today', plan: 's', note: 'not run; uncapped, so runs as today' }, s: [9.5, 9.8, 's'] },
-    { l: '200k keys', tag: 'GA', q: APK(2000000), base: [7.0, 7.5, 's'], pr: [7.0, 7.2, 's'], f: { exp: 'as today', plan: 's', note: 'not run; uncapped, so runs as today' }, s: [7.0, 7.3, 's'] },
+    { l: '10k keys', tag: 'GA', q: APK(100000), base: [43.9, 47.0, 's'], pr: [44.1, 46.1, 's'], f: { exp: 'as today', plan: 's', note: 'not run; uncapped, so runs as today' }, s: [42.7, 46.5, 's'], n: [39.2, 40.5, 's', null, 39.0] },
+    { l: '100k keys', tag: 'GA', q: APK(1000000), base: [9.5, 9.8, 's'], pr: [9.4, 9.8, 's'], f: { exp: 'as today', plan: 's', note: 'not run; uncapped, so runs as today' }, s: [9.5, 9.8, 's'], n: [9.1, 9.5, 's', null, 9.0] },
+    { l: '200k keys', tag: 'GA', q: APK(2000000), base: [7.0, 7.5, 's'], pr: [7.0, 7.2, 's'], f: { exp: 'as today', plan: 's', note: 'not run; uncapped, so runs as today' }, s: [7.0, 7.3, 's'], n: [6.5, 7.0, 's', null, 6.5] },
     { g: 'BM25, 8 SSTables and a memtable' },
-    { l: '10k keys', tag: 'GA', q: BM25(10000), base: [258, 263, 'f'], pr: [288, 299, 'f'], f: { same: [1.03, 1.07], plan: 'f' }, s: [198, 201, 'f'] },
-    { l: '100k keys', tag: 'GA', q: BM25(100000), base: [5170, 5200, 'f'], pr: [1360, 1400, 'w', 'about 2 GB live, other rows'], f: { same: [0.98, 1.01], plan: 'w', note: 'about 2 GB live, other rows' }, s: [3940, 4020, 'f', '2 MB live'] },
-    { l: '1M keys', tag: 'GA', q: BM25(1000000), base: [1230, 1240, 's'], pr: [1250, 1260, 's'], f: { same: [0.97, 1.01], plan: 's' }, s: [1300, 1310, 's'] },
+    { l: '10k keys', tag: 'GA', q: BM25(10000), base: [258, 263, 'f'], pr: [288, 299, 'f'], f: { same: [1.03, 1.07], plan: 'f' }, s: [198, 201, 'f'], n: [197, 200, 'f', null, 195] },
+    { l: '100k keys', tag: 'GA', q: BM25(100000), base: [5170, 5200, 'f'], pr: [1360, 1400, 'w', 'about 2 GB live, other rows'], f: { same: [0.98, 1.01], plan: 'w', note: 'about 2 GB live, other rows' }, s: [3940, 4020, 'f', '2 MB live'], n: [465, 470, 's', '3 MB live; the ordered scan’s rows, the same as PR 2849’s switch', 3970] },
+    { l: '1M keys', tag: 'GA', q: BM25(1000000), base: [1230, 1240, 's'], pr: [1250, 1260, 's'], f: { same: [0.97, 1.01], plan: 's' }, s: [1300, 1310, 's'], n: [454, 458, 's', '3 MB live, against about 2 GB on the others', 1260] },
+    { g: 'BM25, 8 SSTables and a memtable, EC indexes' },
+    { l: '30k keys', q: BM25(30000), base: [2720, 2740, 'f'], pr: [2610, 2660, 'f'], f: null, s: [1310, 1460, 'f'], n: [1270, 1400, 'f'] },
+    { l: '100k keys', q: BM25(100000), base: [4870, 4900, 'f'], pr: [1390, 1410, 'w', 'about 2 GB live, other rows'], f: null, s: [3990, 4010, 'f', '2 MB live'], n: [459, 466, 's', '3 MB live; the ordered scan’s rows, the same as PR 2849’s switch'] },
+    { l: '1M keys', q: BM25(1000000), base: [1250, 1280, 's'], pr: [1250, 1280, 's'], f: null, s: [1280, 1300, 's'], n: [438, 444, 's'] },
+    { l: 'No filter: ordered scan of every document', q: "SELECT pk, ck, doc FROM bench.t8 ORDER BY doc BM25 OF 'common' LIMIT 10", base: [1240, 1270, 's', 'about 2 GB live'], pr: [1250, 1280, 's', 'about 2 GB live'], f: null, s: [1280, 1310, 's', 'about 2 GB live'], n: [436, 440, 's', '3 MB live'] },
     { g: 'ANN, 2M rows, 1 SSTable' },
-    { l: '3k keys', q: ANNQ(3000), base: [6.0, 6.2, 'f'], pr: [9.4, 11.7, 'f'], f: [9.1, 12.3, 'f'], s: [8.6, 10.2, 'f'] },
-    { l: '100k keys', q: ANNQ(100000), base: [12.9, 13.9, 'f'], pr: [16.7, 20.4, 'f'], f: [15.8, 18.3, 'f'], s: [16.8, 22.5, 'f'] },
-    { l: '100k keys, LIMIT 100', q: ANNQ(100000, 100), base: [22.6, 24.2, 'f'], pr: [27.7, 31.2, 'f'], f: [25.3, 28.7, 'f'], s: [25.6, 30.3, 'f'] },
-    { l: '300k keys', q: ANNQ(300000), base: [5.0, 5.6, 's'], pr: [7.3, 9.2, 's'], f: [6.1, 6.8, 's'], s: [7.5, 12.0, 's'] },
-    { l: '300k keys, LIMIT 100', q: ANNQ(300000, 100), base: [24.8, 25.4, 'f'], pr: [20.2, 24.7, 's'], f: [20.1, 22.0, 'w'], s: [26.3, 30.7, 'f'] },
-    { l: '1M keys', q: ANNQ(1000000), base: [4.4, 4.7, 's'], pr: [5.4, 7.4, 's'], f: [5.0, 5.5, 's'], s: [5.6, 6.3, 's'] },
-    { l: '1M keys, LIMIT 100', q: ANNQ(1000000, 100), base: [7.7, 8.0, 's'], pr: [9.4, 13.0, 's'], f: [9.7, 10.6, 's'], s: [10.1, 12.8, 's'] }
+    { l: '3k keys', q: ANNQ(3000), base: [6.0, 6.2, 'f'], pr: [9.4, 11.7, 'f'], f: [9.1, 12.3, 'f'], s: [8.6, 10.2, 'f'], n: [7.6, 8.3, 'f', null, 7.1] },
+    { l: '100k keys', q: ANNQ(100000), base: [12.9, 13.9, 'f'], pr: [16.7, 20.4, 'f'], f: [15.8, 18.3, 'f'], s: [16.8, 22.5, 'f'], n: [13.5, 14.0, 'f', null, 13.3] },
+    { l: '100k keys, LIMIT 100', q: ANNQ(100000, 100), base: [22.6, 24.2, 'f'], pr: [27.7, 31.2, 'f'], f: [25.3, 28.7, 'f'], s: [25.6, 30.3, 'f'], n: [22.8, 23.4, 'f', null, 22.3] },
+    { l: '300k keys', q: ANNQ(300000), base: [5.0, 5.6, 's'], pr: [7.3, 9.2, 's'], f: [6.1, 6.8, 's'], s: [7.5, 12.0, 's'], n: [5.5, 5.7, 's', null, 5.5] },
+    { l: '300k keys, LIMIT 100', q: ANNQ(300000, 100), base: [24.8, 25.4, 'f'], pr: [20.2, 24.7, 's'], f: [20.1, 22.0, 'w'], s: [26.3, 30.7, 'f'], n: [24.1, 24.7, 'f', null, 23.6] },
+    { l: '1M keys', q: ANNQ(1000000), base: [4.4, 4.7, 's'], pr: [5.4, 7.4, 's'], f: [5.0, 5.5, 's'], s: [5.6, 6.3, 's'], n: [4.6, 4.9, 's', null, 4.5] },
+    { l: '1M keys, LIMIT 100', q: ANNQ(1000000, 100), base: [7.7, 8.0, 's'], pr: [9.4, 13.0, 's'], f: [9.7, 10.6, 's'], s: [10.1, 12.8, 's'], n: [7.9, 8.2, 's', null, 7.9] },
+    { g: 'ANN, 2M rows in 4 overlapping SSTables and a memtable' },
+    { l: '3k keys', q: ANN4(3000), base: [25.9, 31.4, 'f'], pr: [26.1, 31.6, 'f'], f: null, s: [26.4, 33.5, 'f'], n: [26.7, 33.3, 'f'] },
+    { l: '100k keys', q: ANN4(100000), base: [15.6, 17.1, 's'], pr: [16.1, 17.9, 's'], f: null, s: [15.5, 17.1, 's'], n: [15.5, 17.0, 's'] },
+    { l: '100k keys, LIMIT 100', q: ANN4(100000, 100), base: [441, 446, 'f', '33 MB live'], pr: [447, 454, 'f'], f: null, s: [397, 406, 'f', '7 MB live'], n: [115, 118, 'g', '5 MB live'] },
+    { l: '300k keys', q: ANN4(300000), base: [8.5, 8.7, 's'], pr: [8.4, 8.8, 's'], f: null, s: [8.4, 8.7, 's'], n: [8.4, 8.6, 's'] },
+    { l: '300k keys, LIMIT 100', q: ANN4(300000, 100), base: [1030, 1040, 'f', '96 MB live'], pr: [79.8, 80.7, 'w', '30 MB live'], f: null, s: [898, 906, 'f', '7 MB live'], n: [73.3, 74.2, 'g', '5 MB live; 99 of the 100 rows today returns'] },
+    { l: '1M keys', q: ANN4(1000000), base: [7.5, 7.9, 's'], pr: [7.5, 7.7, 's'], f: null, s: [7.4, 7.8, 's'], n: [7.5, 7.8, 's'] },
+    { l: '1M keys, LIMIT 100', q: ANN4(1000000, 100), base: [13.6, 14.1, 's'], pr: [13.5, 14.0, 's'], f: null, s: [13.7, 14.4, 's'], n: [13.9, 14.6, 's'] },
+    { l: 'r AND r2 (equal), 100k keys', q: ANN4(100000, 10, 1), base: [428, 432, 'f'], pr: [436, 439, 'f'], f: null, s: [388, 394, 'f'], n: [92.4, 94.6, 'g'] },
+    { l: 'r AND r2, 100k keys, LIMIT 100', q: ANN4(100000, 100, 1), base: [441, 446, 'f'], pr: [448, 453, 'f'], f: null, s: [402, 409, 'f'], n: [395, 402, 'f'] },
+    { l: 'r AND r2, 300k keys', q: ANN4(300000, 10, 1), base: [12.1, 12.4, 's'], pr: [12.1, 12.4, 's'], f: null, s: [12.1, 12.3, 's'], n: [12.0, 12.4, 's'] },
+    { l: 'r AND r2, 300k keys, LIMIT 100', q: ANN4(300000, 100, 1), base: [1050, 1060, 'f', '96 MB live'], pr: [83.6, 84.6, 'w', '30 MB live'], f: null, s: [914, 920, 'f', '6 MB live'], n: [88.4, 89.3, 'g', '5 MB live'] },
+    { l: '100k keys, LIMIT 100, forced sort-then-filter', q: ANN4(100000, 100) + STF_OPT, base: [51.1, 51.9, 's'], pr: [51.8, 52.6, 's'], f: null, s: [50.9, 51.6, 's'], n: [51.6, 52.0, 's'] },
+    { l: '300k keys, LIMIT 100, forced sort-then-filter', q: ANN4(300000, 100) + STF_OPT, base: [23.4, 24.2, 's'], pr: [23.3, 23.9, 's', '99 of the 100 rows today returns, in one of two passes'], f: null, s: [23.1, 23.8, 's'], n: [23.3, 23.9, 's'] }
   ];
   (function () {
     var el = document.getElementById('auto');
     var h = '<thead><tr><th>Case</th>' + V.map(function (v) { return '<th><span class="mk ' + v.k + '"></span>' + v.name + '</th>'; }).join('') + '</tr></thead><tbody>';
     AUTO.forEach(function (row) {
-      if (row.g) { h += '<tr class="grp"><td colspan="5">' + row.g + '</td></tr>'; return; }
+      if (row.g) { h += '<tr class="grp"><td colspan="' + (V.length + 1) + '">' + row.g + '</td></tr>'; return; }
       var cells = V.map(function (v) {
         var x = row[v.k];
+        if (x == null) return { na: 1 };
         if (!Array.isArray(x) && x.same) {
           var p = row.pr;
           return { v: p[0], approx: x.same, plan: x.plan, note: x.note };
         }
         if (!Array.isArray(x)) return { exp: x.exp, plan: x.plan, note: x.note };
         if (x[0] === 'T') return { t: 1, plan: x[1] };
-        return { v: x[0], p95: x[1], plan: x[2], note: x[3] };
+        var sr = v.k === 'n' ? sameRun(row.s, x[4]) : '';
+        return { v: x[0], p95: x[1], plan: x[2], note: x[3] && sr ? x[3] + '; ' + sr : x[3] || sr };
       });
       var min = Math.min.apply(null, cells.filter(function (c) { return c.v != null; }).map(function (c) { return c.v; }));
       h += '<tr><td>' + row.l + '<span class="tag">' + (row.tag || 'EC') + '</span><code class="q">' + row.q.replace(/</g, '&lt;') + '</code></td>';
       cells.forEach(function (c) {
+        if (c.na) { h += '<td class="num"><span class="sub">not run</span></td>'; return; }
         var cls = c.t ? ' bad' : (c.v != null && c.v >= 1.5 * min && c.v - min >= 5 ? ' slow' : '');
         if (c.approx) cls += ' exp';
         var val = c.t ? 'timeout' : c.exp ? (c.exp === 'timeout' ? 'timeout' : 'as today') : c.approx ? '≈ PR 2849' : fmtPair({ v: c.v, p95: c.p95 });
@@ -620,10 +778,12 @@ CREATE CUSTOM INDEX ON bench.tv (vec)
   // the same cases as charts
   function autoCell(row, k) {
     var x = row[k], c;
-    if (Array.isArray(x)) c = x[0] === 'T' ? { v: T, plan: x[1] } : { v: [x[0], x[1]], plan: x[2], note: x[3] };
+    if (x == null) return null;
+    if (Array.isArray(x)) c = x[0] === 'T' ? { v: T, plan: x[1] } : { v: [x[0], x[1]], plan: x[2], note: x[3], s9: x[4] };
     else if (x.same) c = { same: x.same[0], same95: x.same[1], plan: x.plan, note: x.note };
     else if (x.exp === 'timeout') c = { v: T, inf: 1, plan: x.plan, note: 'Not run; #1198 plans this as PR 2849 does' };
     else c = { v: row.base.slice(0, 2), inf: 1, plan: x.plan, note: "Not run; #1198 doesn't cap restricted queries, so this runs as today's code" };
+    if (k === 'n') { var sr = sameRun(row.s, c.s9); if (sr) c.note = c.note ? c.note + '; ' + sr : sr; delete c.s9; }
     if (c.plan === 'w') c.sw = 1;
     c.pl = PLAN[c.plan];
     c.note = PLAN[c.plan] + (c.note ? '; ' + c.note : '');
@@ -634,26 +794,32 @@ CREATE CUSTOM INDEX ON bench.tv (vec)
       if (row.g) return row;
       var o = { l: row.l, tag: row.tag, q: row.q };
       V.forEach(function (v) { o[v.k] = autoCell(row, v.k); });
-      var plans = V.map(function (v) { return o[v.k].plan; });
+      var cells = V.map(function (v) { return o[v.k]; }).filter(function (c) { return c; });
+      var plans = cells.map(function (c) { return c.plan; });
       var same = plans.every(function (p) { return p === plans[0]; });
-      var timeout = V.some(function (v) { return o[v.k].v === T; });
+      var timeout = cells.some(function (c) { return c.v === T; });
       o.ap = !same ? 'px' : plans[0] === 'f' ? 'pf' : timeout ? 'pt' : 'ps';
       return o;
     });
   }
   var annAt = AUTO.findIndex(function (r) { return r.g && r.g.indexOf('ANN') === 0; });
-  plot(document.getElementById('plot-auto-generic'), autoRows(AUTO.slice(0, annAt)), { min: 5, max: 10000, ticks: [10, 100, 1000, 10000], timeout: true });
-  plot(document.getElementById('plot-auto-ann'), autoRows(AUTO.slice(annAt)), { min: 3, max: 40, ticks: [5, 10, 20] });
+  var ann4At = AUTO.findIndex(function (r) { return r.g && r.g.indexOf('ANN, 2M rows in 4') === 0; });
+  plot(document.getElementById('plot-auto-generic'), autoRows(AUTO.slice(0, annAt)), { min: 5, max: 30000, ticks: [10, 100, 1000, 10000], timeout: true });
+  plot(document.getElementById('plot-auto-ann'), autoRows(AUTO.slice(annAt, ann4At)), { min: 3, max: 40, ticks: [5, 10, 20] });
+  plot(document.getElementById('plot-auto-ann4'), autoRows(AUTO.slice(ann4At)), { min: 5, max: 2000, ticks: [10, 100, 1000] });
 
   // memory table: peak live MB, null = not measured, string = text
   var MEM = [
-    { l: 'Generic, 8 SSTables, 100k keys', q: FTS_T8(100000), base: 50, pr: [32, 'switch, after collecting 100k keys'], f: 30, s: 2 },
-    { l: 'Generic, 8 SSTables, 1M keys', q: FTS_T8(1000000), base: [352, 'and times out'], pr: [32, 'switch; 0–32 across runs'], f: [0, 'switch'], s: [1, 'and times out'] },
-    { l: 'Generic, 1 SSTable, 1M keys (GA)', q: FTS_T1(1000000), base: 461, pr: null, f: null, s: 2 },
-    { l: 'Generic, 9M keys, 120 s timeout', q: 'SELECT pk, ck, o_int FROM bench.t1 (or bench.t8) WHERE r < 9000000 ORDER BY o_int ASC LIMIT 10', base: [4000, '1 SSTable; out of the 16 GB heap in 2 of 3 runs, and on 8 SSTables'], pr: null, f: null, s: [5, 'at most; 8 SSTables, finished in 68 s'] },
-    { l: 'BM25, 8 SSTables, 100k keys', q: BM25(100000), base: 57, pr: [2030, 'the BM25 ordered scan keeps every document'], f: 2030, s: 2 },
-    { l: 'ANN, 300k keys', q: ANNQ(300000), base: 15, pr: [4, 'switch'], f: [2, 'switch'], s: 3 },
-    { l: 'ANN, 1M keys', q: ANNQ(1000000), base: 50, pr: [2, 'switch'], f: [2, 'switch'], s: 3 }
+    { l: 'Generic, 8 SSTables, 100k keys', q: FTS_T8(100000), base: 50, pr: [32, 'switch, after collecting 100k keys'], f: 30, s: 2, n: 1 },
+    { l: 'Generic, 8 SSTables, 1M keys', q: FTS_T8(1000000), base: [352, 'and times out'], pr: [32, 'switch; 0–32 across runs'], f: [0, 'switch'], s: [1, 'and times out'], n: [null, 'not sampled: finished in 70 ms'] },
+    { l: 'Generic, 1 SSTable, 1M keys (GA)', q: FTS_T1(1000000), base: 461, pr: null, f: null, s: 2, n: [null, 'not sampled: finished in 11 ms'] },
+    { l: 'Generic, 9M keys, 120 s timeout', q: 'SELECT pk, ck, o_int FROM bench.t1 (or bench.t8) WHERE r < 9000000 ORDER BY o_int ASC LIMIT 10', base: [4000, '1 SSTable; out of the 16 GB heap in 2 of 3 runs, and on 8 SSTables'], pr: null, f: null, s: [5, 'at most; 8 SSTables, finished in 68 s'], n: null },
+    { l: 'BM25, 8 SSTables, 100k keys', q: BM25(100000), base: 57, pr: [2030, 'the BM25 ordered scan keeps every document'], f: 2030, s: 2, n: [5, 'forced; as planned it takes the ordered scan, 3 MB'] },
+    { l: 'BM25, 8 SSTables, 1M keys', q: BM25(1000000), base: [254, 'and times out'], pr: [2028, 'switch'], f: null, s: [2, 'and times out'], n: [2, 'and times out'] },
+    { l: 'BM25, 8 SSTables, no filter (ordered scan)', q: "SELECT pk, ck, doc FROM bench.t8 ORDER BY doc BM25 OF 'common' LIMIT 10", base: 2028, pr: 2028, f: null, s: 2000, n: [3, 'keeps the best documents of each segment'] },
+    { l: 'ANN, 300k keys', q: ANNQ(300000), base: 15, pr: [4, 'switch'], f: [2, 'switch'], s: 3, n: 0.9 },
+    { l: 'ANN, 1M keys', q: ANNQ(1000000), base: 50, pr: [2, 'switch'], f: [2, 'switch'], s: 3, n: 1 },
+    { l: 'ANN, 4 SSTables and a memtable, 1M keys', q: ANN4(1000000), base: 196, pr: [31, 'switch'], f: null, s: 6, n: 6 }
   ];
   var mem = document.getElementById('mem');
   var lmin = 0, lmax = Math.log10(4000);
@@ -663,6 +829,7 @@ CREATE CUSTOM INDEX ON bench.tv (vec)
     V.forEach(function (v) {
       var x = row[v.k];
       if (x == null) { h += '<td class="num"><span class="sub">not measured</span></td>'; return; }
+      if (Array.isArray(x) && x[0] == null) { h += '<td class="num">–<span class="sub">' + x[1] + '</span></td>'; return; }
       var val = Array.isArray(x) ? x[0] : x, note = Array.isArray(x) ? x[1] : '';
       var w = Math.max(1.5, (Math.log10(Math.max(val, 1)) - lmin) / (lmax - lmin) * 100);
       var txt = val < 1 ? 'under 1 MB' : val >= 1000 ? (val / 1000).toFixed(val >= 3000 ? 0 : 1) + ' GB' : val + ' MB';
@@ -678,37 +845,50 @@ CREATE CUSTOM INDEX ON bench.tv (vec)
       base: ['no', 'Works 0.3–15 s past it; up to 61 s at 9M keys'],
       pr: ['part', 'Generic sort lookups stop within 7 ms. No checks in ANN filter-then-sort or the BM25 ordered scan'],
       f: ['ok', 'Adds the BM25 and ANN checks'],
-      s: ['ok', 'Server work ends within 6 ms of the timeout'] },
+      s: ['ok', 'Server work ends within 6 ms of the timeout'],
+      n: ['ok', 'As #1220; the ANN collectors check every 1024 keys, the BM25 scans every 1024 documents'] },
     { l: 'Memory bound at any number of matching keys',
       base: ['no', 'Grows with keys × overlapping sources'],
       pr: ['part', 'Bounded by the 100k cap, except BM25 above it (about 2 GB)'],
       f: ['part', 'As PR 2849; partition- and range-restricted queries are uncapped, as today'],
-      s: ['ok', 'LIMIT rows plus one partition batch; ANN batches of 16,384 keys'] },
+      s: ['ok', 'LIMIT rows plus one partition batch; ANN batches of 16,384 keys'],
+      n: ['ok', 'As #1220; the BM25 ordered scan keeps max(4 × LIMIT, 1024) documents per segment (3 MB instead of 2 GB)'] },
     { l: 'Completes correlated, large-LIMIT and restricted queries',
       base: ['ok', 'Slowly: 3–8 s'],
       pr: ['no', 'Times out after the switch'],
       f: ['part', 'Restricted queries complete; whole-ring correlated and LIMIT 1000 queries are expected to time out'],
-      s: ['ok', 'Faster than today'] },
+      s: ['ok', 'Faster than today'],
+      n: ['ok', 'Faster than #1220; planned correlated queries fall back to filter-then-sort and finish'] },
     { l: 'Returns the same rows as today',
       base: ['na', 'Reference'],
       pr: ['part', 'Above the cap: BM25 returns other rows; ANN 9 of 10 at 1M keys'],
       f: ['part', 'As PR 2849 for BM25; documented in the cap’s javadoc'],
-      s: ['ok', 'BM25 on indexes before ED changes ranking once, to table-wide statistics'] },
+      s: ['ok', 'BM25 on indexes before ED changes ranking once, to table-wide statistics'],
+      n: ['part', 'As #1220, except where it picks another plan: BM25 at 100k keys takes the ordered scan (its rows, as PR 2849); the whole-graph search returned 99 of 100 rows in one case'] },
     { l: 'Failed switch releases SSTable indexes twice',
       base: ['na', 'No switch'],
       pr: ['no', 'Closes the source again'],
       f: ['ok', 'Fixed'],
-      s: ['ok', 'Fixed'] },
+      s: ['ok', 'Fixed'],
+      n: ['ok', 'As #1220'] },
     { l: 'BM25 iterators closed on failure',
       base: ['no', 'Leak when no document matches or a read throws'],
       pr: ['no', 'Same as today'],
       f: ['ok', 'Fixed'],
-      s: ['ok', 'Fixed'] },
+      s: ['ok', 'Fixed'],
+      n: ['ok', 'As #1220'] },
     { l: 'Intersections over SSTable indexes before and after GA (#430)',
       base: ['no', 'Assertion error or missing rows'],
       pr: ['no', 'Same as today'],
       f: ['no', 'Not in scope'],
-      s: ['ok', 'Fixed, as in #1195 and #1196'] }
+      s: ['ok', 'Fixed, as in #1195 and #1196'],
+      n: ['ok', 'As #1220'] },
+    { l: 'ORDER BY a static vector column returns every row of the partition (#1202)',
+      base: ['no', 'One row per partition'],
+      pr: ['no', 'Same as today'],
+      f: ['no', 'Same as today'],
+      s: ['no', 'Same as today'],
+      n: ['ok', 'Fixed; with PER PARTITION LIMIT, the best rows of each partition'] }
   ];
   var LBL = { ok: 'Yes', part: 'Partly', no: 'No', na: 'n/a' };
   var mx = document.getElementById('matrix');
