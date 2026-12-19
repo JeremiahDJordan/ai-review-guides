@@ -1,0 +1,1030 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SAI Lazy Posting List Merge — Review Guide &amp; Visualization</title>
+<meta name="description" content="Architecture, commit walkthrough, and benchmark visualization for JeremiahDJordan/cassandra#2259 (issue #2258): cutting latency, memory, and cancellation costs of SAI lazy posting list merges.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --fg: #141923;
+  --fg-2: #465061;
+  --muted: #667084;
+  --line: #dce2ea;
+  --accent: #1d6fa5;
+  --accent-soft: #e3f0f8;
+  --good: #18794e;
+  --good-soft: #e3f5ec;
+  --warn: #a16207;
+  --warn-soft: #fef3c7;
+  --bad: #c0392b;
+  --bad-soft: #fde8e6;
+  --c-base: #8a94a6;
+  --c-final: #1d6fa5;
+  --c-eager: #8b5cf6;
+  --c-hcd: #d97706;
+  --c-refill: #d97706;
+  --c-mem: #18794e;
+  --radius: 10px;
+  --font-head: "Space Grotesk", "IBM Plex Sans", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1318;
+    --surface: #171c23;
+    --surface-2: #202731;
+    --fg: #ebf0f6;
+    --fg-2: #b4becd;
+    --muted: #8b95a7;
+    --line: #2a3340;
+    --accent: #56b4e9;
+    --accent-soft: #172e3e;
+    --good: #4cc38a;
+    --good-soft: #142f23;
+    --warn: #eab308;
+    --warn-soft: #332910;
+    --bad: #f2746b;
+    --bad-soft: #391a18;
+    --c-base: #7c8799;
+    --c-final: #56b4e9;
+    --c-eager: #a78bfa;
+    --c-hcd: #f59e0b;
+    --c-refill: #f59e0b;
+    --c-mem: #4cc38a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1318;
+  --surface: #171c23;
+  --surface-2: #202731;
+  --fg: #ebf0f6;
+  --fg-2: #b4becd;
+  --muted: #8b95a7;
+  --line: #2a3340;
+  --accent: #56b4e9;
+  --accent-soft: #172e3e;
+  --good: #4cc38a;
+  --good-soft: #142f23;
+  --warn: #eab308;
+  --warn-soft: #332910;
+  --bad: #f2746b;
+  --bad-soft: #391a18;
+  --c-base: #7c8799;
+  --c-final: #56b4e9;
+  --c-eager: #a78bfa;
+  --c-hcd: #f59e0b;
+  --c-refill: #f59e0b;
+  --c-mem: #4cc38a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14.5px/1.6 var(--font-body);
+  padding: 24px 16px 56px;
+}
+.page {
+  max-width: 1020px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+a { color: var(--accent); text-underline-offset: 2px; }
+code, .mono { font-family: var(--font-mono); font-size: 0.88em; }
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.topbar a { text-decoration: none; font-weight: 500; }
+.topbar a:hover { text-decoration: underline; }
+.theme-btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg-2);
+  font: 500 12px/1 var(--font-body);
+  padding: 6px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.theme-btn:hover { color: var(--fg); border-color: var(--accent); }
+
+header.hero {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+h1 {
+  font: 700 clamp(1.6rem, 3.2vw, 2.25rem)/1.15 var(--font-head);
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+.lede {
+  color: var(--fg-2);
+  max-width: 78ch;
+  margin: 0;
+}
+.meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--fg-2);
+  text-decoration: none;
+}
+.pill.ok {
+  border-color: color-mix(in srgb, var(--good) 45%, var(--line));
+  color: var(--good);
+}
+.dot-ok {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--good);
+  display: inline-block;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 720px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.kpi {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.kpi-label { font-size: 11.5px; color: var(--muted); font-weight: 500; }
+.kpi-val {
+  font: 700 22px/1.2 var(--font-head);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-val.c1 { color: var(--c-final); }
+.kpi-val.c2 { color: var(--c-eager); }
+.kpi-val.c3 { color: var(--c-hcd); }
+.kpi-val.c4 { color: var(--good); }
+.kpi-sub { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.card-head h2 {
+  font: 600 17px/1.25 var(--font-head);
+  margin: 0;
+}
+.card-sub {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 2px 0 0;
+}
+
+.tab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: var(--surface-2);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.tab-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: 500 12.5px/1 var(--font-body);
+  padding: 7px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.tab-btn:hover { color: var(--fg); }
+.tab-btn.active {
+  background: var(--surface);
+  color: var(--fg);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.panel { display: none; }
+.panel.active { display: flex; flex-direction: column; gap: 16px; }
+
+.arch-wrap { width: 100%; overflow-x: auto; }
+.arch-svg { display: block; width: 100%; min-width: 680px; height: auto; }
+
+.two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 720px) {
+  .two-col { grid-template-columns: 1fr; }
+}
+.chart-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.chart-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--muted);
+  align-items: center;
+}
+.legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+.bar-row {
+  display: grid;
+  grid-template-columns: 195px minmax(0, 1fr) 82px;
+  gap: 10px;
+  align-items: center;
+}
+.bar-row.compact {
+  grid-template-columns: 152px minmax(0, 1fr) 62px;
+}
+@media (max-width: 560px) {
+  .bar-row, .bar-row.compact { grid-template-columns: 1fr; gap: 4px; }
+  .bar-badge { text-align: left !important; }
+}
+.bar-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar-label small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.bar-tracks { display: flex; flex-direction: column; gap: 4px; }
+.track-line { display: flex; align-items: center; gap: 8px; height: 13px; }
+.track-bg {
+  flex: 1;
+  height: 8px;
+  background: var(--surface-2);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.track-fill { height: 100%; border-radius: 3px; min-width: 2px; }
+.track-num {
+  width: 62px;
+  text-align: right;
+  font: 11.5px/1 var(--font-mono);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.track-num.strong { color: var(--fg); font-weight: 600; }
+.bar-badge {
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--good);
+  white-space: nowrap;
+}
+.bar-badge.neutral { color: var(--muted); }
+.bar-badge.warn { color: var(--warn); }
+
+.sub-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.sub-btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: 500 12px/1 var(--font-body);
+  padding: 6px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.sub-btn:hover { color: var(--fg); }
+.sub-btn.active {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+.sub-panel { display: none; }
+.sub-panel.active { display: flex; flex-direction: column; gap: 12px; }
+
+.table-wrap { width: 100%; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th {
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+td {
+  padding: 8px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
+  vertical-align: middle;
+}
+tr:last-child td { border-bottom: none; }
+.tag {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--fg-2);
+  white-space: nowrap;
+}
+.diff-track {
+  width: 120px;
+  height: 7px;
+  background: var(--surface-2);
+  border-radius: 3px;
+  overflow: hidden;
+  display: flex;
+}
+.diff-add { background: var(--good); height: 100%; }
+.diff-del { background: var(--bad); height: 100%; }
+.num-add { color: var(--good); font-variant-numeric: tabular-nums; }
+.num-del { color: var(--bad); font-variant-numeric: tabular-nums; }
+
+.notes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 720px) {
+  .notes-grid { grid-template-columns: 1fr; }
+}
+.note-box {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-size: 12.5px;
+}
+.note-box strong { display: block; margin-bottom: 4px; color: var(--fg); }
+.note-box p { margin: 0; color: var(--fg-2); }
+
+footer {
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="topbar">
+    <div><a href="../">&larr; AI Review Guides</a> / SAI Lazy Posting List Merge</div>
+    <button class="theme-btn" id="theme-toggle" type="button">Toggle theme</button>
+  </div>
+
+  <header class="hero">
+    <h1>SAI Lazy Posting List Merge</h1>
+    <p class="lede">
+      Six commits on top of the single-walk SAI literal range merge stack
+      (<code>cec788ea41a</code> &rarr; <code>d752c9e791e</code>) that replace the refill tier with sequential
+      windowed reads, size initial open lists by query row limit, bound retained closed-list records, serve sparse
+      spans from a sorted array, eliminate quadratic work on tied heads, and check for abort during open-list reads
+      and skips.
+    </p>
+    <div class="meta-pills">
+      <a class="pill" href="https://github.com/JeremiahDJordan/cassandra/issues/2258">Issue #2258</a>
+      <a class="pill" href="https://github.com/JeremiahDJordan/cassandra/pull/2259">PR #2259</a>
+      <span class="pill">8 files &middot; <span class="num-add">+1,309</span> / <span class="num-del">-269</span></span>
+      <span class="pill ok"><span class="dot-ok"></span>test &amp; test-latest: 582/582</span>
+      <span class="pill ok"><span class="dot-ok"></span>lint: PASS</span>
+    </div>
+  </header>
+
+  <section class="kpi-grid">
+    <div class="kpi">
+      <span class="kpi-label">Short Reads (50k&times;100, 100k)</span>
+      <span class="kpi-val c1">5.1&times; faster</span>
+      <span class="kpi-sub">69.5 &rarr; 13.7 ms (eager 21.4)</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-label">Tied Heads (10k&times;10k)</span>
+      <span class="kpi-val c2">4,465&times; faster</span>
+      <span class="kpi-sub">2,277 &rarr; 0.51 ms &middot; O(M+N)</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-label">8-Seg Heap (LIMIT 10)</span>
+      <span class="kpi-val c4">2,213&times; smaller</span>
+      <span class="kpi-sub">132.8 &rarr; 0.06 MB (160 open)</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-label">Sparse Alloc (1B Span)</span>
+      <span class="kpi-val c3">52&times;&ndash;176&times; less</span>
+      <span class="kpi-sub">182.1 &rarr; 3.5 MB (sorted int[])</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2 id="section-title">Architecture &amp; Data Flow</h2>
+        <p class="card-sub" id="section-sub">Before and after pipeline across walk, open queue, windowed reader, and collector</p>
+      </div>
+      <div class="tab-bar" role="tablist">
+        <button class="tab-btn active" data-tab="arch" role="tab">Architecture</button>
+        <button class="tab-btn" data-tab="latency" role="tab">Latency &amp; CQL</button>
+        <button class="tab-btn" data-tab="memory" role="tab">Memory &amp; Opens</button>
+        <button class="tab-btn" data-tab="commits" role="tab">Commits &amp; Files</button>
+      </div>
+    </div>
+
+    <!-- TAB 1: ARCHITECTURE -->
+    <div class="panel active" id="panel-arch">
+      <div class="arch-wrap">
+        <svg class="arch-svg" viewBox="0 0 696 318" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0,1 L9,5 L0,9 z" fill="var(--muted)"/>
+            </marker>
+            <marker id="arr-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0,1 L9,5 L0,9 z" fill="var(--c-final)"/>
+            </marker>
+            <marker id="arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0,1 L9,5 L0,9 z" fill="var(--good)"/>
+            </marker>
+          </defs>
+
+          <!-- BEFORE -->
+          <rect x="2" y="4" width="692" height="122" rx="8" fill="var(--surface-2)" fill-opacity="0.55" stroke="var(--line)" stroke-dasharray="4 3"/>
+          <text x="14" y="23" font-size="11" font-weight="700" fill="var(--bad)" letter-spacing="0.03em">BEFORE &middot; Base (cec788ea41a)</text>
+          <text x="195" y="23" font-size="10.5" fill="var(--muted)">Refill tier + heapified closed lists + full-segment BitSet</text>
+
+          <rect x="14" y="34" width="154" height="78" rx="6" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="23" y="51" font-size="11.2" font-weight="650" fill="var(--fg)">1. Fixed-Cap Walk</text>
+          <text x="23" y="67" font-size="9.8" fill="var(--muted)">Always opens 8,192 lists</text>
+          <text x="23" y="81" font-size="9.8" fill="var(--muted)">Records all displaced lists</text>
+          <text x="23" y="97" font-size="9.5" font-weight="600" fill="var(--bad)">133 MB heap on 8&times;1M</text>
+
+          <line x1="168" y1="73" x2="184" y2="73" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arr-muted)"/>
+
+          <rect x="188" y="34" width="156" height="78" rx="6" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="197" y="51" font-size="11.2" font-weight="650" fill="var(--fg)">2. Queue + Closed Heap</text>
+          <text x="197" y="67" font-size="9.8" fill="var(--muted)">No abort check in open reads</text>
+          <text x="197" y="81" font-size="9.8" fill="var(--muted)">ClosedLists.consume() on ties</text>
+          <text x="197" y="97" font-size="9.5" font-weight="600" fill="var(--bad)">O(M&middot;N) 2.3s stall on ties</text>
+
+          <line x1="344" y1="73" x2="360" y2="73" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arr-muted)"/>
+
+          <rect x="364" y="34" width="148" height="78" rx="6" fill="var(--surface)" stroke="var(--bad)" stroke-opacity="0.6"/>
+          <text x="373" y="51" font-size="11.2" font-weight="650" fill="var(--fg)">3. Refill Tier (Cut)</text>
+          <text x="373" y="67" font-size="9.8" fill="var(--muted)">Heapify breaks disk order</text>
+          <text x="373" y="81" font-size="9.8" fill="var(--muted)">Reopens dead lists on jump</text>
+          <text x="373" y="97" font-size="9.5" font-weight="600" fill="var(--bad)">69ms cliff on 100k read</text>
+
+          <line x1="512" y1="73" x2="528" y2="73" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arr-muted)"/>
+
+          <rect x="532" y="34" width="150" height="78" rx="6" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="541" y="51" font-size="11.2" font-weight="650" fill="var(--fg)">4. Full readRest()</text>
+          <text x="541" y="67" font-size="9.8" fill="var(--muted)">Decodes whole segment</text>
+          <text x="541" y="81" font-size="9.8" fill="var(--muted)">BitSet sized to full span</text>
+          <text x="541" y="97" font-size="9.5" font-weight="600" fill="var(--bad)">182 MB on sparse 1B span</text>
+
+          <!-- AFTER -->
+          <rect x="2" y="140" width="692" height="174" rx="8" fill="var(--accent-soft)" fill-opacity="0.35" stroke="var(--c-final)" stroke-opacity="0.55"/>
+          <text x="14" y="159" font-size="11" font-weight="700" fill="var(--good)" letter-spacing="0.03em">AFTER &middot; PR #2259 (d752c9e791e)</text>
+          <text x="220" y="159" font-size="10.5" fill="var(--muted)">Limit-sized walk + bounded compact records + sequential windowed collector</text>
+
+          <rect x="14" y="170" width="160" height="130" rx="6" fill="var(--surface)" stroke="var(--c-final)" stroke-width="1.25"/>
+          <text x="23" y="187" font-size="11.2" font-weight="650" fill="var(--fg)">1. Limit-Sized Walk</text>
+          <text x="23" y="203" font-size="9.6" fill="var(--muted)">initCap = clamp(2&times;lim, 16, cap)</text>
+          <text x="23" y="218" font-size="9.8" fill="var(--muted)">&bull; Small limit: 0 B records,</text>
+          <text x="30" y="231" font-size="9.8" fill="var(--muted)">resetWalk() if exceeded</text>
+          <text x="23" y="246" font-size="9.8" fill="var(--muted)">&bull; Full cap: 4 MiB record cap</text>
+          <text x="23" y="261" font-size="9.8" fill="var(--muted)">&bull; Singletons &rarr; 4 B int[]</text>
+          <text x="23" y="276" font-size="9.8" fill="var(--muted)">&bull; Multi-row &rarr; start + endRow</text>
+          <text x="23" y="292" font-size="9.6" font-weight="600" fill="var(--good)">0.06 MB heap &middot; 20 open</text>
+
+          <line x1="174" y1="235" x2="192" y2="235" stroke="var(--c-final)" stroke-width="1.6" marker-end="url(#arr-accent)"/>
+
+          <rect x="196" y="170" width="152" height="130" rx="6" fill="var(--surface)" stroke="var(--c-eager)" stroke-width="1.25"/>
+          <text x="205" y="187" font-size="11.2" font-weight="650" fill="var(--fg)">2. Open Queue</text>
+          <text x="205" y="203" font-size="9.8" fill="var(--muted)">Kept open across windows</text>
+          <text x="205" y="218" font-size="9.8" fill="var(--muted)">O(1) effectiveClosedBound:</text>
+          <text x="212" y="231" font-size="9.8" fill="var(--fg)" font-family="var(--font-mono)">max(bound, last+1)</text>
+          <text x="205" y="247" font-size="9.8" fill="var(--muted)">checkpoint() every 64 moves</text>
+          <text x="205" y="261" font-size="9.8" fill="var(--muted)">&amp; per open-list skip</text>
+          <text x="205" y="276" font-size="9.8" fill="var(--muted)">Refill tier &amp; heap removed</text>
+          <text x="205" y="292" font-size="9.6" font-weight="600" fill="var(--good)">0.51 ms on 10k tied heads</text>
+
+          <line x1="348" y1="235" x2="366" y2="235" stroke="var(--c-final)" stroke-width="1.6" marker-end="url(#arr-accent)"/>
+
+          <rect x="370" y="170" width="150" height="130" rx="6" fill="var(--surface)" stroke="var(--c-hcd)" stroke-width="1.25"/>
+          <text x="379" y="187" font-size="11.2" font-weight="650" fill="var(--fg)">3. readWindow()</text>
+          <text x="379" y="203" font-size="9.8" fill="var(--muted)">W1: max(64k, 12&times;cap) rows</text>
+          <text x="379" y="218" font-size="9.8" fill="var(--muted)">Grows 16&times;; snaps at &ge;50%</text>
+          <text x="379" y="233" font-size="9.8" fill="var(--muted)">Sequential disk walk order</text>
+          <text x="379" y="248" font-size="9.8" fill="var(--muted)">Skips endRow &lt; from</text>
+          <text x="379" y="263" font-size="9.8" fill="var(--muted)">Drains Singletons w/ 0 opens</text>
+          <text x="379" y="278" font-size="9.8" fill="var(--muted)">Re-walks once if uncapped</text>
+          <text x="379" y="292" font-size="9.6" font-weight="600" fill="var(--good)">13.7 ms on 50k&times;100 100k</text>
+
+          <line x1="520" y1="235" x2="538" y2="235" stroke="var(--good)" stroke-width="1.6" marker-end="url(#arr-ok)"/>
+
+          <rect x="542" y="170" width="140" height="130" rx="6" fill="var(--surface)" stroke="var(--good)" stroke-width="1.25"/>
+          <text x="551" y="187" font-size="11.2" font-weight="650" fill="var(--fg)">4. RestCollector</text>
+          <text x="551" y="203" font-size="9.8" fill="var(--muted)">Auto-selects backing:</text>
+          <text x="551" y="218" font-size="9.8" fill="var(--fg)" font-weight="600">&bull; Dense &rarr; BitSet</text>
+          <text x="558" y="231" font-size="9.6" fill="var(--muted)">grows via BitSet.set</text>
+          <text x="551" y="246" font-size="9.8" fill="var(--fg)" font-weight="600">&bull; Sparse &rarr; int[]</text>
+          <text x="558" y="259" font-size="9.6" fill="var(--muted)">span &gt; 64&times;postings</text>
+          <text x="551" y="274" font-size="9.8" fill="var(--muted)">Per-posting checkpoint()</text>
+          <text x="551" y="292" font-size="9.6" font-weight="600" fill="var(--good)">3.5 MB on 1B sparse span</text>
+        </svg>
+      </div>
+
+      <div class="two-col">
+        <div class="chart-block">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <strong style="font-size:12.5px;">Key Latency Wins (per-row scale)</strong>
+            <span class="legend" style="gap:8px;font-size:11px;">
+              <span class="legend-item"><span class="swatch" style="background:var(--c-base)"></span>Base</span>
+              <span class="legend-item"><span class="swatch" style="background:var(--c-final)"></span>PR #2259</span>
+            </span>
+          </div>
+          <div class="chart-rows" id="snap-latency"></div>
+        </div>
+        <div class="chart-block">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <strong style="font-size:12.5px;">Key Memory Wins (per-row scale)</strong>
+            <span class="legend" style="gap:8px;font-size:11px;">
+              <span class="legend-item"><span class="swatch" style="background:var(--bad)"></span>Base</span>
+              <span class="legend-item"><span class="swatch" style="background:var(--c-mem)"></span>PR #2259</span>
+            </span>
+          </div>
+          <div class="chart-rows" id="snap-memory"></div>
+        </div>
+      </div>
+
+      <div class="notes-grid">
+        <div class="note-box">
+          <strong>Why the refill tier was cut</strong>
+          <p>Refills existed to avoid decoding the whole segment at once, but required heapifying closed lists (destroying sequential disk order and thrashing the 64 KiB reader buffer). Geometrically growing sequential windows avoid full-segment decodes directly and outperformed refills across almost every shape.</p>
+        </div>
+        <div class="note-box">
+          <strong>Key invariants to check during review</strong>
+          <p><code>QueryContext.rowLimit()</code> uses <code>limits().rows()</code> (not <code>count()</code>) and returns <code>MAX_VALUE</code> for <code>DISTINCT</code> and top-K queries; <code>RangePostingLists.close()</code> still reports total opens including any post-reset reopens to <code>triePostingListsOpened</code>.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: LATENCY & CQL -->
+    <div class="panel" id="panel-latency">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+        <div class="sub-tabs">
+          <button class="sub-btn active" data-sub="short">Short Reads &amp; Regressions</button>
+          <button class="sub-btn" data-sub="limit">LIMIT &amp; CQL End-to-End</button>
+          <button class="sub-btn" data-sub="refill">Refill Tier A/B</button>
+          <button class="sub-btn" data-sub="jumps">Contiguous Jumps &amp; Tied Heads</button>
+        </div>
+        <div class="legend" id="lat-legend"></div>
+      </div>
+
+      <div class="sub-panel active" id="sub-short">
+        <div class="chart-rows" id="chart-short"></div>
+      </div>
+      <div class="sub-panel" id="sub-limit">
+        <div class="two-col">
+          <div class="chart-block">
+            <strong style="font-size:12.5px;">Merge microbench: 100k&times;5 terms (ms)</strong>
+            <div class="chart-rows" id="chart-limit-micro"></div>
+          </div>
+          <div class="chart-block">
+            <strong style="font-size:12.5px;">CQL end-to-end: 500k rows / 100k terms (ms)</strong>
+            <div class="chart-rows" id="chart-limit-cql"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sub-panel" id="sub-refill">
+        <div class="chart-rows" id="chart-refill"></div>
+      </div>
+      <div class="sub-panel" id="sub-jumps">
+        <div class="two-col">
+          <div class="chart-block">
+            <strong style="font-size:12.5px;">Contiguous jumps without firstRow (ms &amp; opens)</strong>
+            <div class="chart-rows" id="chart-jumps"></div>
+          </div>
+          <div class="chart-block">
+            <strong style="font-size:12.5px;">Tied recorded heads (log scale, ms)</strong>
+            <div class="chart-rows" id="chart-ties"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: MEMORY & OPENS -->
+    <div class="panel" id="panel-memory">
+      <div class="two-col">
+        <div class="chart-block">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <strong style="font-size:13px;">Retained Live Heap Before Row #1</strong>
+            <span style="font-size:11.5px;color:var(--muted);">1M single-row terms/segment</span>
+          </div>
+          <div class="chart-rows" id="chart-heap"></div>
+        </div>
+        <div class="chart-block">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <strong style="font-size:13px;">Sparse Span Allocations</strong>
+            <span style="font-size:11.5px;color:var(--muted);">BitSet &rarr; Sorted int[]</span>
+          </div>
+          <div class="chart-rows" id="chart-sparse"></div>
+        </div>
+      </div>
+      <div class="legend">
+        <span class="legend-item"><span class="swatch" style="background:var(--bad)"></span>Base Lazy</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--c-mem)"></span>PR #2259 Lazy</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--c-eager)"></span>Eager Merge</span>
+      </div>
+    </div>
+
+    <!-- TAB 4: COMMITS & FILES -->
+    <div class="panel" id="panel-commits">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Commit</th>
+              <th>Focus</th>
+              <th>Summary</th>
+              <th style="text-align:right;">Delta</th>
+            </tr>
+          </thead>
+          <tbody id="commits-tbody"></tbody>
+        </table>
+      </div>
+      <div style="border-top:1px solid var(--line);padding-top:12px;">
+        <strong style="font-size:12.5px;display:block;margin-bottom:8px;">Files Changed (cec788ea41a..d752c9e791e)</strong>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>File</th>
+                <th>Scope</th>
+                <th>Change Profile</th>
+                <th style="text-align:right;">Lines</th>
+              </tr>
+            </thead>
+            <tbody id="files-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>JDK 11 &middot; medians of 7 runs (CQL: 5 runs) &middot; max_lazy_posting_lists = 8,192</span>
+    <span><a href="https://github.com/JeremiahDJordan/cassandra/pull/2259">JeremiahDJordan/cassandra#2259</a> &middot; <a href="https://github.com/JeremiahDJordan/ai-review-guides">ai-review-guides</a></span>
+  </footer>
+</div>
+
+<script>
+  const COLORS = {
+    base: 'var(--c-base)',
+    baseWarn: 'var(--bad)',
+    final: 'var(--c-final)',
+    finalMem: 'var(--c-mem)',
+    eager: 'var(--c-eager)',
+    hcd: 'var(--c-hcd)',
+    refill: 'var(--c-refill)'
+  };
+
+  function renderBars(containerId, items, opts = {}) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    const globalMax = opts.maxVal || Math.max(...items.flatMap(it => it.series.map(s => s.v)));
+    const compact = !!opts.compact;
+    const useLog = !!opts.log;
+    const perRow = !!opts.perRow;
+    const unit = opts.unit ?? ' ms';
+
+    const scale = (v, rowMax) => {
+      if (v <= 0) return 0;
+      const m = perRow ? rowMax : globalMax;
+      if (useLog) {
+        const minL = Math.log10(0.2);
+        const maxL = Math.log10(m * 1.15);
+        return Math.max(3, Math.min(100, ((Math.log10(Math.max(0.2, v)) - minL) / (maxL - minL)) * 100));
+      }
+      return Math.max(1.8, Math.min(100, (v / m) * 100));
+    };
+
+    el.innerHTML = items.map(it => {
+      const rowMax = Math.max(...it.series.map(s => s.v));
+      const tracks = it.series.map(s => `
+        <div class="track-line">
+          <div class="track-bg"><div class="track-fill" style="width:${scale(s.v, rowMax).toFixed(1)}%;background:${s.color};"></div></div>
+          <span class="track-num ${s.strong ? 'strong' : ''}">${s.v.toFixed(s.v < 10 ? 2 : 1)}${unit}</span>
+        </div>
+      `).join('');
+      return `
+        <div class="bar-row ${compact ? 'compact' : ''}">
+          <div class="bar-label" title="${it.label}">${it.label}${it.sub ? `<small>${it.sub}</small>` : ''}</div>
+          <div class="bar-tracks">${tracks}</div>
+          <div class="bar-badge ${it.badgeClass || ''}">${it.badge || ''}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  renderBars('snap-latency', [
+    { label: '50k×100 first-100k', sub: 'Windowed · eager 21.4ms', badge: '5.1×',
+      series: [{ v: 69.47, color: COLORS.base }, { v: 13.73, color: COLORS.final, strong: true }] },
+    { label: '50k×100 isect-1/10k', sub: 'Selective · peak 21', badge: '7.2×',
+      series: [{ v: 62.71, color: COLORS.base }, { v: 8.65, color: COLORS.final, strong: true }] },
+    { label: '100k×10c jump-mid', sub: 'End-row · 192k→110k opens', badge: '1.8×',
+      series: [{ v: 17.64, color: COLORS.base }, { v: 9.56, color: COLORS.final, strong: true }] },
+    { label: '100k×5 limit-10', sub: 'Limit cap · peak 8193→21', badge: '1.3×',
+      series: [{ v: 9.34, color: COLORS.base }, { v: 7.20, color: COLORS.final, strong: true }] },
+    { label: '10k×1000 full', sub: 'Full scan · eager 1130ms', badge: '1.4×',
+      series: [{ v: 161.48, color: COLORS.base }, { v: 117.67, color: COLORS.final, strong: true }] }
+  ], { compact: true, perRow: true });
+
+  renderBars('snap-memory', [
+    { label: 'DISK 9k×2 in 1B', sub: 'Sparse sorted int[]', badge: '52×',
+      series: [{ v: 182.14, color: COLORS.baseWarn }, { v: 3.48, color: COLORS.finalMem, strong: true }] },
+    { label: 'ARRAY 9k×2 in 1B', sub: 'No endRow · sparse int[]', badge: '176×',
+      series: [{ v: 179.67, color: COLORS.baseWarn }, { v: 1.02, color: COLORS.finalMem, strong: true }] },
+    { label: '8×1M retained LIM10', sub: '65,536 → 160 open', badge: '2,213×',
+      series: [{ v: 132.75, color: COLORS.baseWarn }, { v: 0.06, color: COLORS.finalMem, strong: true }] },
+    { label: '8×1M retained unlim', sub: '4 MiB cap → 0 B records', badge: '6.2×',
+      series: [{ v: 132.75, color: COLORS.baseWarn }, { v: 21.26, color: COLORS.finalMem, strong: true }] },
+    { label: '20k singletons 100M', sub: 'Flat int[] · 0 reopens', badge: '8.1×',
+      series: [{ v: 13.65, color: COLORS.baseWarn }, { v: 1.69, color: COLORS.finalMem, strong: true }] }
+  ], { compact: true, unit: ' MB', perRow: true });
+
+  renderBars('chart-short', [
+    { label: '50k×100 first-100000', sub: 'Short read past open window', badge: '5.1× vs base',
+      series: [{ v: 69.47, color: COLORS.base }, { v: 13.73, color: COLORS.final, strong: true }, { v: 21.38, color: COLORS.eager }] },
+    { label: '50k×100 isect-1/10k-lim10', sub: 'Selective intersection', badge: '7.2× vs base',
+      series: [{ v: 62.71, color: COLORS.base }, { v: 8.65, color: COLORS.final, strong: true }, { v: 12.49, color: COLORS.eager }] },
+    { label: '50k×100 first-25pct', sub: 'Partial scan', badge: '1.8× vs base',
+      series: [{ v: 61.30, color: COLORS.base }, { v: 34.51, color: COLORS.final, strong: true }, { v: 203.55, color: COLORS.eager }] },
+    { label: '20k×100 first-100000', sub: '20k random terms', badge: '3.2× vs base',
+      series: [{ v: 23.01, color: COLORS.base }, { v: 7.11, color: COLORS.final, strong: true }, { v: 11.97, color: COLORS.eager }] },
+    { label: '9k×200 first-100000', sub: 'Just over cap', badge: '4.6× vs base',
+      series: [{ v: 21.69, color: COLORS.base }, { v: 4.70, color: COLORS.final, strong: true }, { v: 8.78, color: COLORS.eager }] },
+    { label: '200k×5 first-100000', sub: 'Many short lists', badge: '1.4× vs base',
+      series: [{ v: 40.39, color: COLORS.base }, { v: 28.25, color: COLORS.final, strong: true }, { v: 45.14, color: COLORS.eager }] },
+    { label: '8300×1000 full', sub: 'Full scan · eager 841ms', badge: '1.3× vs base',
+      series: [{ v: 131.34, color: COLORS.base }, { v: 100.64, color: COLORS.final, strong: true }] },
+    { label: '10k×1000 full', sub: 'Full scan · eager 1130ms', badge: '1.4× vs base',
+      series: [{ v: 161.48, color: COLORS.base }, { v: 117.67, color: COLORS.final, strong: true }] },
+    { label: '50k×100 full', sub: 'Full scan · eager 788ms', badge: '9.7× vs eager', badgeClass: 'neutral',
+      series: [{ v: 78.95, color: COLORS.base }, { v: 80.84, color: COLORS.final, strong: true }] }
+  ], { maxVal: 205 });
+
+  renderBars('chart-limit-micro', [
+    { label: 'limit-10', sub: 'peak 8193 → 21', badge: '1.3×',
+      series: [{ v: 9.34, color: COLORS.base }, { v: 7.43, color: COLORS.hcd }, { v: 7.20, color: COLORS.final, strong: true }] },
+    { label: 'limit-100', sub: 'peak 8193 → 201', badge: '1.3×',
+      series: [{ v: 9.44, color: COLORS.base }, { v: 7.64, color: COLORS.hcd }, { v: 7.31, color: COLORS.final, strong: true }] },
+    { label: 'limit-1000', sub: 'peak 8193 → 2001', badge: '1.2×',
+      series: [{ v: 9.74, color: COLORS.base }, { v: 9.04, color: COLORS.hcd }, { v: 8.13, color: COLORS.final, strong: true }] },
+    { label: 'limit-10-read-1000', sub: 'post-filter past limit', badge: '3.1× vs HCD',
+      series: [{ v: 45.76, color: COLORS.hcd }, { v: 14.98, color: COLORS.final, strong: true }] },
+    { label: 'token>0-limit-10', sub: 'token-bounded read', badge: '2.1× vs HCD',
+      series: [{ v: 10.34, color: COLORS.base }, { v: 17.97, color: COLORS.hcd }, { v: 8.53, color: COLORS.final, strong: true }] }
+  ], { compact: true, maxVal: 48 });
+
+  renderBars('chart-limit-cql', [
+    { label: "LIKE 'a%' LIM 10", sub: '0.45× eager', badge: '2.2×',
+      series: [{ v: 32.12, color: COLORS.eager }, { v: 14.35, color: COLORS.final, strong: true }] },
+    { label: 'token>0 LIM 10', sub: '0.48× eager', badge: '2.1×',
+      series: [{ v: 31.31, color: COLORS.eager }, { v: 14.92, color: COLORS.final, strong: true }] },
+    { label: 'token 1% (2,476r)', sub: '0.47× eager', badge: '2.1×',
+      series: [{ v: 54.20, color: COLORS.eager }, { v: 25.41, color: COLORS.final, strong: true }] },
+    { label: "LIKE 'a%' LIM 1000", sub: '0.53× eager', badge: '1.9×',
+      series: [{ v: 31.54, color: COLORS.eager }, { v: 16.83, color: COLORS.final, strong: true }] },
+    { label: 'LIKE & o=7 LIM 10', sub: '0.45× eager', badge: '2.2×',
+      series: [{ v: 28.13, color: COLORS.eager }, { v: 12.70, color: COLORS.final, strong: true }] }
+  ], { compact: true, maxVal: 56 });
+
+  renderBars('chart-refill', [
+    { label: '50k×100 first-100000', sub: 'Refills heapify vs Windowed', badge: '−36%',
+      series: [{ v: 18.40, color: COLORS.refill }, { v: 11.72, color: COLORS.final, strong: true }, { v: 16.44, color: COLORS.eager }] },
+    { label: '50k×100 isect-1/10k-lim10', sub: 'Selective intersection', badge: '−55%',
+      series: [{ v: 17.82, color: COLORS.refill }, { v: 8.09, color: COLORS.final, strong: true }, { v: 9.89, color: COLORS.eager }] },
+    { label: '50k×100 first-25pct', sub: 'Partial scan', badge: '−48%',
+      series: [{ v: 61.20, color: COLORS.refill }, { v: 31.53, color: COLORS.final, strong: true }] },
+    { label: '200k×5 first-40960 (5×)', sub: 'Short lists 5× window', badge: '−48%',
+      series: [{ v: 57.36, color: COLORS.refill }, { v: 29.77, color: COLORS.final, strong: true }, { v: 41.54, color: COLORS.eager }] },
+    { label: '200k×5 first-16384 (2×)', sub: 'Only refill win (still < eager)', badge: '+16%', badgeClass: 'warn',
+      series: [{ v: 25.48, color: COLORS.refill }, { v: 29.57, color: COLORS.final, strong: true }, { v: 33.77, color: COLORS.eager }] },
+    { label: '200k×2 page-20000', sub: 'COUNT(*)-style page', badge: '−41%',
+      series: [{ v: 47.25, color: COLORS.refill }, { v: 27.91, color: COLORS.final, strong: true }, { v: 33.82, color: COLORS.eager }] },
+    { label: '200k×2 full', sub: 'Full scan (eager 119ms)', badge: '−21%',
+      series: [{ v: 48.01, color: COLORS.refill }, { v: 38.07, color: COLORS.final, strong: true }] }
+  ], { maxVal: 64 });
+
+  renderBars('chart-jumps', [
+    { label: '50k×100c jump-mid', sub: '75k → 51k opens', badge: '1.2×',
+      series: [{ v: 6.87, color: COLORS.base }, { v: 5.82, color: COLORS.final, strong: true }] },
+    { label: '50k×100c jump-90%', sub: '92k → 51k opens', badge: '1.6×',
+      series: [{ v: 8.79, color: COLORS.base }, { v: 5.47, color: COLORS.final, strong: true }] },
+    { label: '50k×20c jump-mid', sub: '92k → 55k opens', badge: '1.9×',
+      series: [{ v: 10.33, color: COLORS.base }, { v: 5.38, color: COLORS.final, strong: true }] },
+    { label: '100k×10c jump-mid', sub: '192k → 110k opens', badge: '1.8×',
+      series: [{ v: 17.64, color: COLORS.base }, { v: 9.56, color: COLORS.final, strong: true }] },
+    { label: '100k×10c jump-90%', sub: '192k → 110k opens', badge: '1.5×',
+      series: [{ v: 15.61, color: COLORS.base }, { v: 10.37, color: COLORS.final, strong: true }] }
+  ], { compact: true, maxVal: 19 });
+
+  renderBars('chart-ties', [
+    { label: 'M=2k, N=10k, cap=1', sub: 'O(M·N) → O(M+N)', badge: '683×',
+      series: [{ v: 245.78, color: COLORS.baseWarn }, { v: 0.36, color: COLORS.finalMem, strong: true }] },
+    { label: 'M=10k, N=10k, cap=1', sub: '2,376 → 0.89 ms', badge: '2,669×',
+      series: [{ v: 2375.71, color: COLORS.baseWarn }, { v: 0.89, color: COLORS.finalMem, strong: true }] },
+    { label: 'M=10k, N=10k, cap=64', sub: '2,277 → 0.51 ms', badge: '4,465×',
+      series: [{ v: 2277.12, color: COLORS.baseWarn }, { v: 0.51, color: COLORS.finalMem, strong: true }] }
+  ], { compact: true, log: true, maxVal: 2500 });
+
+  renderBars('chart-heap', [
+    { label: '1 seg · LIMIT 10', sub: '8,192 → 20 open', badge: '1,659×',
+      series: [{ v: 16.59, color: COLORS.baseWarn }, { v: 0.01, color: COLORS.finalMem, strong: true }] },
+    { label: '1 seg · LIMIT 100', sub: '8,192 → 200 open', badge: '277×',
+      series: [{ v: 16.59, color: COLORS.baseWarn }, { v: 0.06, color: COLORS.finalMem, strong: true }] },
+    { label: '1 seg · unlimited', sub: '0 B closed records', badge: '6.3×',
+      series: [{ v: 16.59, color: COLORS.baseWarn }, { v: 2.65, color: COLORS.finalMem, strong: true }] },
+    { label: '8 segs · LIMIT 10', sub: '65,536 → 160 open', badge: '2,213×',
+      series: [{ v: 132.75, color: COLORS.baseWarn }, { v: 0.06, color: COLORS.finalMem, strong: true }] },
+    { label: '8 segs · LIMIT 100', sub: '65,536 → 1,600 open', badge: '255×',
+      series: [{ v: 132.75, color: COLORS.baseWarn }, { v: 0.52, color: COLORS.finalMem, strong: true }] },
+    { label: '8 segs · unlimited', sub: '0 B closed records', badge: '6.2×',
+      series: [{ v: 132.75, color: COLORS.baseWarn }, { v: 21.26, color: COLORS.finalMem, strong: true }] }
+  ], { compact: true, unit: ' MB', maxVal: 136 });
+
+  renderBars('chart-sparse', [
+    { label: 'DISK 9k×2 in 100M', sub: '1.97 → 1.99 ms', badge: '6.1× less',
+      series: [{ v: 21.23, color: COLORS.baseWarn }, { v: 3.48, color: COLORS.finalMem, strong: true }, { v: 2.64, color: COLORS.eager }] },
+    { label: 'DISK 9k×2 in 1B', sub: '6.49 → 1.72 ms', badge: '52× less',
+      series: [{ v: 182.14, color: COLORS.baseWarn }, { v: 3.48, color: COLORS.finalMem, strong: true }, { v: 2.64, color: COLORS.eager }] },
+    { label: 'DISK 9k×1 in 1B', sub: '2.40 → 1.26 ms', badge: '12× less',
+      series: [{ v: 38.25, color: COLORS.baseWarn }, { v: 3.19, color: COLORS.finalMem, strong: true }, { v: 2.64, color: COLORS.eager }] },
+    { label: 'ARRAY 9k×2 in 1B', sub: '6.79 → 1.71 ms', badge: '176× less',
+      series: [{ v: 179.67, color: COLORS.baseWarn }, { v: 1.02, color: COLORS.finalMem, strong: true }, { v: 0.38, color: COLORS.eager }] },
+    { label: '20k singletons 100M', sub: '0 reopens', badge: '8.1× less',
+      series: [{ v: 13.65, color: COLORS.baseWarn }, { v: 1.69, color: COLORS.finalMem, strong: true }, { v: 0.69, color: COLORS.eager }] }
+  ], { compact: true, unit: ' MB', maxVal: 186 });
+
+  const COMMITS = [
+    { sha: '3f4e376414f', focus: 'Cancellation', title: 'Check for abort while reading and skipping open posting lists', add: 52, del: 4 },
+    { sha: 'd2983cadd53', focus: 'Dead-list skip', title: "Record each closed posting list's end row to skip dead lists on advance", add: 211, del: 46 },
+    { sha: 'bd7cc4bea8c', focus: 'Sparse spans', title: 'Serve sparse reads past open posting lists from a sorted array', add: 179, del: 16 },
+    { sha: 'fd1e9447ffb', focus: 'Windowed reads', title: 'Replace lazy merge refills with windowed bit-set reads', add: 396, del: 327 },
+    { sha: '0d90a3b171b', focus: 'Singletons', title: 'Store displaced single-row posting lists in a compact int array', add: 144, del: 30 },
+    { sha: 'd752c9e791e', focus: 'Limit & heap cap', title: 'Size initial lazy merge window by row limit and bound retained records', add: 510, del: 29 }
+  ];
+  document.getElementById('commits-tbody').innerHTML = COMMITS.map(c => `
+    <tr>
+      <td class="mono"><a href="https://github.com/JeremiahDJordan/cassandra/commit/${c.sha}">${c.sha}</a></td>
+      <td><span class="tag">${c.focus}</span></td>
+      <td>${c.title}</td>
+      <td class="mono" style="text-align:right;white-space:nowrap;">
+        <span class="num-add">+${c.add}</span> <span class="num-del">-${c.del}</span>
+      </td>
+    </tr>
+  `).join('');
+
+  const FILES = [
+    { name: 'LazyMergePostingList.java', scope: 'prod', add: 661, del: 246 },
+    { name: 'LazyMergePostingListTest.java', scope: 'test', add: 498, del: 12 },
+    { name: 'LiteralRangeFewOpenPostingListsQueryTest.java', scope: 'test', add: 63, del: 0 },
+    { name: 'TermsReader.java', scope: 'prod', add: 46, del: 11 },
+    { name: 'QueryContext.java', scope: 'prod', add: 15, del: 0 },
+    { name: 'PostingList.java', scope: 'prod', add: 14, del: 0 },
+    { name: 'PostingsReader.java', scope: 'prod', add: 6, del: 0 },
+    { name: 'IntArrayPostingList.java', scope: 'prod', add: 6, del: 0 }
+  ];
+  const maxLines = 907;
+  document.getElementById('files-tbody').innerHTML = FILES.map(f => `
+    <tr>
+      <td class="mono">${f.name}</td>
+      <td><span class="tag">${f.scope}</span></td>
+      <td>
+        <div class="diff-track">
+          <div class="diff-add" style="width:${((f.add / maxLines) * 100).toFixed(1)}%"></div>
+          <div class="diff-del" style="width:${((f.del / maxLines) * 100).toFixed(1)}%"></div>
+        </div>
+      </td>
+      <td class="mono" style="text-align:right;white-space:nowrap;">
+        <span class="num-add">+${f.add}</span>${f.del ? ` <span class="num-del">-${f.del}</span>` : ''}
+      </td>
+    </tr>
+  `).join('');
+
+  const LAT_LEGENDS = {
+    short: [['Base Lazy', COLORS.base], ['PR #2259 Lazy', COLORS.final], ['Eager', COLORS.eager]],
+    limit: [['Base Lazy', COLORS.base], ['HCD-642', COLORS.hcd], ['Eager', COLORS.eager], ['PR #2259 Lazy', COLORS.final]],
+    refill: [['With Refills', COLORS.refill], ['Cut Refills (Windowed)', COLORS.final], ['Eager', COLORS.eager]],
+    jumps: [['Base Lazy', COLORS.base], ['PR #2259 (Jumps)', COLORS.final], ['PR #2259 (Ties)', COLORS.finalMem]]
+  };
+  function setLatLegend(key) {
+    document.getElementById('lat-legend').innerHTML = LAT_LEGENDS[key].map(([lbl, col]) =>
+      `<span class="legend-item"><span class="swatch" style="background:${col}"></span>${lbl}</span>`
+    ).join('');
+  }
+  setLatLegend('short');
+
+  const TITLES = {
+    arch: ['Architecture & Data Flow', 'Before and after pipeline across walk, open queue, windowed reader, and collector'],
+    latency: ['Latency & CQL Speedups', 'JDK 11 medians of 7 runs (CQL: 5 runs) · Base cec788ea41a vs PR #2259'],
+    memory: ['Retained Heap & Allocation Reductions', 'Live heap before row #1 across 8×1M segments and sparse 1B-row spans'],
+    commits: ['Commit Stack & Diff Breakdown', '6 commits in JeremiahDJordan/cassandra#2259 (base cec788ea41a → d752c9e791e)']
+  };
+
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.tab;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tab));
+      document.getElementById('section-title').textContent = TITLES[tab][0];
+      document.getElementById('section-sub').textContent = TITLES[tab][1];
+    });
+  });
+
+  document.querySelectorAll('.sub-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const sub = btn.dataset.sub;
+      document.querySelectorAll('.sub-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.sub-panel').forEach(p => p.classList.toggle('active', p.id === 'sub-' + sub));
+      setLatLegend(sub);
+    });
+  });
+
+  document.getElementById('theme-toggle').addEventListener('click', () => {
+    const root = document.documentElement;
+    const isDark = root.dataset.theme === 'dark' ||
+      (!root.dataset.theme && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    root.dataset.theme = isDark ? 'light' : 'dark';
+  });
+</script>
+</body>
+</html>
