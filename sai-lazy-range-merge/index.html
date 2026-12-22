@@ -445,39 +445,40 @@ footer {
   <header class="hero">
     <h1>SAI Lazy Posting List Merge</h1>
     <p class="lede">
-      Two commits on top of the SAI literal range merge that walks its terms once (<code>cec788ea41a</code>).
-      Reads past the open posting lists go through windows of rows instead of reopened lists and one bit set of the
-      whole segment, and queries with a row limit over many terms keep only a few lists open.
+      Two commits on top of <a href="https://github.com/JeremiahDJordan/cassandra/pull/2445">PR #2445</a>, which merges
+      the posting lists of a range in one walk of its terms. Reads past the open posting lists go through windows of
+      rows instead of refills, and queries with a row limit over many terms keep only a few lists open.
     </p>
     <div class="meta-pills">
       <a class="pill" href="https://github.com/JeremiahDJordan/cassandra/issues/2258">Issue #2258</a>
       <a class="pill" href="https://github.com/JeremiahDJordan/cassandra/pull/2259">PR #2259</a>
-      <span class="pill">10 files &middot; <span class="num-add">+629</span> / <span class="num-del">-458</span></span>
-      <span class="pill ok"><span class="dot-ok"></span>test &amp; test-latest: 577/577</span>
+      <a class="pill" href="https://github.com/JeremiahDJordan/cassandra/pull/2445">Stacked on #2445</a>
+      <span class="pill">11 files &middot; <span class="num-add">+578</span> / <span class="num-del">-554</span></span>
+      <span class="pill ok"><span class="dot-ok"></span>test &amp; test-latest: 619/619</span>
       <span class="pill ok"><span class="dot-ok"></span>lint: PASS</span>
     </div>
   </header>
 
   <section class="kpi-grid">
     <div class="kpi">
-      <span class="kpi-label">Short Reads (50k&times;100, 100k)</span>
-      <span class="kpi-val c1">5.2&times; faster</span>
-      <span class="kpi-sub">89.3 &rarr; 17.3 ms (eager 30.8)</span>
+      <span class="kpi-label">First 100,000 rows (50k&times;100)</span>
+      <span class="kpi-val c1">3.4&times; faster</span>
+      <span class="kpi-sub">102 &rarr; 30 ms</span>
     </div>
     <div class="kpi">
-      <span class="kpi-label">Tied Heads (10k&times;10k)</span>
-      <span class="kpi-val c2">4,500&times; faster</span>
-      <span class="kpi-sub">2,519 &rarr; 0.56 ms &middot; O(M+N)</span>
+      <span class="kpi-label">LIMIT 10 (200k&times;5)</span>
+      <span class="kpi-val c1">3.2&times; faster</span>
+      <span class="kpi-sub">49 &rarr; 15 ms</span>
     </div>
     <div class="kpi">
-      <span class="kpi-label">8-Seg Heap (LIMIT 10)</span>
-      <span class="kpi-val c4">2,213&times; smaller</span>
-      <span class="kpi-sub">132.8 &rarr; 0.06 MB (160 open)</span>
+      <span class="kpi-label">Heap, LIMIT 10 (8 segments, 100k)</span>
+      <span class="kpi-val c4">45 &rarr; 0.09 MB</span>
+      <span class="kpi-sub">65,536 &rarr; 160 lists open</span>
     </div>
     <div class="kpi">
-      <span class="kpi-label">Sparse Alloc (1B Span)</span>
-      <span class="kpi-val c3">36&times; less</span>
-      <span class="kpi-sub">182.1 &rarr; 5.1 MB (sparse bit set)</span>
+      <span class="kpi-label">All rows (200k&times;5)</span>
+      <span class="kpi-val c3">1.5&times; slower</span>
+      <span class="kpi-sub">40 &rarr; 58 ms (every list open: 395)</span>
     </div>
   </section>
 
@@ -513,38 +514,32 @@ footer {
 
           <!-- BEFORE -->
           <rect x="2" y="4" width="692" height="122" rx="8" fill="var(--surface-2)" fill-opacity="0.55" stroke="var(--line)" stroke-dasharray="4 3"/>
-          <text x="14" y="23" font-size="11" font-weight="700" fill="var(--bad)" letter-spacing="0.03em">BEFORE &middot; Base (cec788ea41a)</text>
-          <text x="195" y="23" font-size="10.5" fill="var(--muted)">Closed lists opened again one by one, then one bit set for all rows</text>
+          <text x="14" y="23" font-size="11" font-weight="700" fill="var(--bad)" letter-spacing="0.03em">BEFORE &middot; PR #2445</text>
+          <text x="165" y="23" font-size="10.5" fill="var(--muted)">Refills of the open lists, then one set of all the remaining rows</text>
 
           <rect x="14" y="34" width="154" height="78" rx="6" fill="var(--surface)" stroke="var(--line)"/>
-          <text x="23" y="51" font-size="11.2" font-weight="650" fill="var(--fg)">1. Fixed-Cap Walk</text>
+          <text x="23" y="51" font-size="11.2" font-weight="650" fill="var(--fg)">1. Walk the Terms</text>
           <text x="23" y="67" font-size="9.8" fill="var(--muted)">Keeps 8,192 lists open</text>
-          <text x="23" y="81" font-size="9.8" fill="var(--muted)">Records all displaced lists</text>
-          <text x="23" y="97" font-size="9.5" font-weight="600" fill="var(--bad)">133 MB heap on 8&times;1M</text>
-
+          <text x="23" y="81" font-size="9.8" fill="var(--muted)">Records 16 per open list</text>
+          <text x="23" y="97" font-size="9.5" font-weight="600" fill="var(--bad)">45 MB for LIMIT 10</text>
           <line x1="168" y1="73" x2="184" y2="73" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arr-muted)"/>
-
           <rect x="188" y="34" width="156" height="78" rx="6" fill="var(--surface)" stroke="var(--line)"/>
-          <text x="197" y="51" font-size="11.2" font-weight="650" fill="var(--fg)">2. Queue + Closed Heap</text>
-          <text x="197" y="67" font-size="9.8" fill="var(--muted)">No abort check in open reads</text>
-          <text x="197" y="81" font-size="9.8" fill="var(--muted)">ClosedLists.consume() on ties</text>
-          <text x="197" y="97" font-size="9.5" font-weight="600" fill="var(--bad)">O(M&middot;N) 2.5 s stall on ties</text>
-
+          <text x="197" y="51" font-size="11.2" font-weight="650" fill="var(--fg)">2. Open Lists</text>
+          <text x="197" y="67" font-size="9.8" fill="var(--muted)">Serve rows up to the</text>
+          <text x="197" y="81" font-size="9.8" fill="var(--muted)">smallest recorded row</text>
+          <text x="197" y="97" font-size="9.5" font-weight="600" fill="var(--bad)">No abort check</text>
           <line x1="344" y1="73" x2="360" y2="73" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arr-muted)"/>
-
-          <rect x="364" y="34" width="148" height="78" rx="6" fill="var(--surface)" stroke="var(--bad)" stroke-opacity="0.6"/>
-          <text x="373" y="51" font-size="11.2" font-weight="650" fill="var(--fg)">3. Reopen Closed Lists</text>
-          <text x="373" y="67" font-size="9.8" fill="var(--muted)">Heapify breaks disk order</text>
-          <text x="373" y="81" font-size="9.8" fill="var(--muted)">Reopens dead lists on jump</text>
-          <text x="373" y="97" font-size="9.5" font-weight="600" fill="var(--bad)">89 ms for 100k rows</text>
-
+          <rect x="364" y="34" width="148" height="78" rx="6" fill="var(--surface)" stroke="var(--line)"/>
+          <text x="373" y="51" font-size="11.2" font-weight="650" fill="var(--fg)">3. Refills</text>
+          <text x="373" y="67" font-size="9.8" fill="var(--muted)">Reopen closed lists</text>
+          <text x="373" y="81" font-size="9.8" fill="var(--muted)">Until they cost too much</text>
+          <text x="373" y="97" font-size="9.5" font-weight="600" fill="var(--bad)">Also reopen ended lists</text>
           <line x1="512" y1="73" x2="528" y2="73" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arr-muted)"/>
-
           <rect x="532" y="34" width="150" height="78" rx="6" fill="var(--surface)" stroke="var(--line)"/>
-          <text x="541" y="51" font-size="11.2" font-weight="650" fill="var(--fg)">4. Full readRest()</text>
-          <text x="541" y="67" font-size="9.8" fill="var(--muted)">Decodes whole segment</text>
-          <text x="541" y="81" font-size="9.8" fill="var(--muted)">BitSet sized to full span</text>
-          <text x="541" y="97" font-size="9.5" font-weight="600" fill="var(--bad)">182 MB on sparse 1B span</text>
+          <text x="541" y="51" font-size="11.2" font-weight="650" fill="var(--fg)">4. Read the Rest</text>
+          <text x="541" y="67" font-size="9.8" fill="var(--muted)">All rows up to the last</text>
+          <text x="541" y="81" font-size="9.8" fill="var(--muted)">Sorted rows or a bit set</text>
+          <text x="541" y="97" font-size="9.5" font-weight="600" fill="var(--bad)">102 ms for 100k rows</text>
 
           <!-- AFTER -->
           <rect x="2" y="140" width="692" height="174" rx="8" fill="var(--accent-soft)" fill-opacity="0.35" stroke="var(--c-final)" stroke-opacity="0.55"/>
@@ -558,7 +553,7 @@ footer {
           <text x="23" y="234" font-size="9.8" fill="var(--muted)">(at least 16)</text>
           <text x="23" y="249" font-size="9.8" fill="var(--muted)">Records: next, last, id</text>
           <text x="23" y="264" font-size="9.8" fill="var(--muted)">At most 32 per open list</text>
-          <text x="23" y="292" font-size="9.6" font-weight="600" fill="var(--good)">0.06 MB heap &middot; 20 open</text>
+          <text x="23" y="292" font-size="9.6" font-weight="600" fill="var(--good)">0.09 MB for LIMIT 10</text>
           <line x1="174" y1="235" x2="192" y2="235" stroke="var(--c-final)" stroke-width="1.6" marker-end="url(#arr-accent)"/>
           <rect x="196" y="170" width="152" height="130" rx="6" fill="var(--surface)" stroke="var(--c-eager)" stroke-width="1.25"/>
           <text x="205" y="187" font-size="11.2" font-weight="650" fill="var(--fg)">2. Open Lists</text>
@@ -566,8 +561,8 @@ footer {
           <text x="205" y="219" font-size="9.8" fill="var(--muted)">smallest recorded row</text>
           <text x="205" y="234" font-size="9.8" fill="var(--muted)">Abort check per posting</text>
           <text x="205" y="249" font-size="9.8" fill="var(--muted)">and per skipped list</text>
-          <text x="205" y="264" font-size="9.8" fill="var(--muted)">Tied records cost nothing</text>
-          <text x="205" y="292" font-size="9.6" font-weight="600" fill="var(--good)">0.56 ms on 10k tied lists</text>
+          <text x="205" y="264" font-size="9.8" fill="var(--muted)"></text>
+          <text x="205" y="292" font-size="9.6" font-weight="600" fill="var(--good)">Cancels during open reads</text>
           <line x1="348" y1="235" x2="366" y2="235" stroke="var(--c-final)" stroke-width="1.6" marker-end="url(#arr-accent)"/>
           <rect x="370" y="170" width="150" height="130" rx="6" fill="var(--surface)" stroke="var(--c-hcd)" stroke-width="1.25"/>
           <text x="379" y="187" font-size="11.2" font-weight="650" fill="var(--fg)">3. Window of Rows</text>
@@ -576,7 +571,7 @@ footer {
           <text x="379" y="234" font-size="9.8" fill="var(--muted)">Skips lists that ended</text>
           <text x="379" y="249" font-size="9.8" fill="var(--muted)">Last posting: no reopen</text>
           <text x="379" y="264" font-size="9.8" fill="var(--muted)">Records dropped: re-walk</text>
-          <text x="379" y="292" font-size="9.6" font-weight="600" fill="var(--good)">17.3 ms on 50k&times;100 100k</text>
+          <text x="379" y="292" font-size="9.6" font-weight="600" fill="var(--good)">30 ms for 100k rows</text>
           <line x1="520" y1="235" x2="538" y2="235" stroke="var(--c-final)" stroke-width="1.6" marker-end="url(#arr-accent)"/>
           <rect x="542" y="170" width="140" height="130" rx="6" fill="var(--surface)" stroke="var(--good)" stroke-width="1.25"/>
           <text x="551" y="187" font-size="11.2" font-weight="650" fill="var(--fg)">4. Bit Set</text>
@@ -585,16 +580,16 @@ footer {
           <text x="551" y="234" font-size="9.8" fill="var(--muted)">Above 64 rows per</text>
           <text x="551" y="249" font-size="9.8" fill="var(--muted)">posting:</text>
           <text x="551" y="264" font-size="9.8" fill="var(--muted)">SparseFixedBitSet</text>
-          <text x="551" y="292" font-size="9.6" font-weight="600" fill="var(--good)">5.1 MB on 1B sparse span</text>
+          <text x="551" y="292" font-size="9.6" font-weight="600" fill="var(--good)">Bounded by the window</text>
         </svg>
       </div>
 
       <div class="two-col">
         <div class="chart-block">
           <div style="display:flex;justify-content:space-between;align-items:baseline;">
-            <strong style="font-size:12.5px;">Key Latency Wins (per-row scale)</strong>
+            <strong style="font-size:12.5px;">What gets faster (per-row scale)</strong>
             <span class="legend" style="gap:8px;font-size:11px;">
-              <span class="legend-item"><span class="swatch" style="background:var(--c-base)"></span>Base</span>
+              <span class="legend-item"><span class="swatch" style="background:var(--c-base)"></span>#2445</span>
               <span class="legend-item"><span class="swatch" style="background:var(--c-final)"></span>PR #2259</span>
             </span>
           </div>
@@ -602,20 +597,20 @@ footer {
         </div>
         <div class="chart-block">
           <div style="display:flex;justify-content:space-between;align-items:baseline;">
-            <strong style="font-size:12.5px;">Key Memory Wins (per-row scale)</strong>
+            <strong style="font-size:12.5px;">What gets slower (per-row scale)</strong>
             <span class="legend" style="gap:8px;font-size:11px;">
-              <span class="legend-item"><span class="swatch" style="background:var(--bad)"></span>Base</span>
-              <span class="legend-item"><span class="swatch" style="background:var(--c-mem)"></span>PR #2259</span>
+              <span class="legend-item"><span class="swatch" style="background:var(--c-base)"></span>#2445</span>
+              <span class="legend-item"><span class="swatch" style="background:var(--c-final)"></span>PR #2259</span>
             </span>
           </div>
-          <div class="chart-rows" id="snap-memory"></div>
+          <div class="chart-rows" id="snap-slower"></div>
         </div>
       </div>
 
       <div class="notes-grid">
         <div class="note-box">
           <strong>Why closed lists are read in windows</strong>
-          <p>The merge used to open some closed lists again when a read passed the open ones. That read the postings file out of order. Windows of rows read the closed lists in the order they were closed, and were faster on almost every shape measured.</p>
+          <p>A refill opens closed lists again to keep the next rows in the open lists, and may open the same list several times. A window reads the closed lists in the order they were closed and opens each at most once. It is an extra pass, which is why full reads of very many short lists get slower.</p>
         </div>
         <div class="note-box">
           <strong>What to check in review</strong>
@@ -630,7 +625,7 @@ footer {
         <div class="sub-tabs">
           <button class="sub-btn active" data-sub="short">Short Reads &amp; Regressions</button>
           <button class="sub-btn" data-sub="limit">LIMIT &amp; CQL End-to-End</button>
-          <button class="sub-btn" data-sub="jumps">Contiguous Jumps &amp; Tied Heads</button>
+          <button class="sub-btn" data-sub="jumps">Contiguous Jumps</button>
         </div>
         <div class="legend" id="lat-legend"></div>
       </div>
@@ -641,7 +636,7 @@ footer {
       <div class="sub-panel" id="sub-limit">
         <div class="two-col">
           <div class="chart-block">
-            <strong style="font-size:12.5px;">Merge microbench: 100k&times;5 terms (ms)</strong>
+            <strong style="font-size:12.5px;">Merge benchmark: 100k&times;5 terms (ms)</strong>
             <div class="chart-rows" id="chart-limit-micro"></div>
           </div>
           <div class="chart-block">
@@ -651,41 +646,26 @@ footer {
         </div>
       </div>
       <div class="sub-panel" id="sub-jumps">
-        <div class="two-col">
-          <div class="chart-block">
-            <strong style="font-size:12.5px;">Contiguous jumps without firstRow (ms &amp; opens)</strong>
-            <div class="chart-rows" id="chart-jumps"></div>
-          </div>
-          <div class="chart-block">
-            <strong style="font-size:12.5px;">Tied recorded heads (log scale, ms)</strong>
-            <div class="chart-rows" id="chart-ties"></div>
-          </div>
+        <div class="chart-block">
+          <strong style="font-size:12.5px;">Jump into contiguous lists, then read 10 rows (ms &amp; opens)</strong>
+          <div class="chart-rows" id="chart-jumps"></div>
         </div>
       </div>
     </div>
 
     <!-- TAB 3: MEMORY & OPENS -->
     <div class="panel" id="panel-memory">
-      <div class="two-col">
-        <div class="chart-block">
-          <div style="display:flex;justify-content:space-between;align-items:baseline;">
-            <strong style="font-size:13px;">Retained Live Heap Before Row #1</strong>
-            <span style="font-size:11.5px;color:var(--muted);">1M single-row terms/segment</span>
-          </div>
-          <div class="chart-rows" id="chart-heap"></div>
+      <div class="chart-block">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;">
+          <strong style="font-size:13px;">Heap held before the first row</strong>
+          <span style="font-size:11.5px;color:var(--muted);">8 segments of one-row terms</span>
         </div>
-        <div class="chart-block">
-          <div style="display:flex;justify-content:space-between;align-items:baseline;">
-            <strong style="font-size:13px;">Sparse Span Allocations</strong>
-            <span style="font-size:11.5px;color:var(--muted);">One bit per row &rarr; sparse bit set</span>
-          </div>
-          <div class="chart-rows" id="chart-sparse"></div>
-        </div>
+        <div class="chart-rows" id="chart-heap"></div>
       </div>
+      <p class="card-sub">At a million terms #2445 is above its bound of recorded lists: it reads all the postings before the first row and holds only the rows. This PR keeps the usual 8,192 lists open per segment there.</p>
       <div class="legend">
-        <span class="legend-item"><span class="swatch" style="background:var(--bad)"></span>Base Lazy</span>
-        <span class="legend-item"><span class="swatch" style="background:var(--c-mem)"></span>PR #2259 Lazy</span>
-        <span class="legend-item"><span class="swatch" style="background:var(--c-eager)"></span>Eager Merge</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--c-base)"></span>#2445</span>
+        <span class="legend-item"><span class="swatch" style="background:var(--c-final)"></span>PR #2259</span>
       </div>
     </div>
 
@@ -705,7 +685,7 @@ footer {
         </table>
       </div>
       <div style="border-top:1px solid var(--line);padding-top:12px;">
-        <strong style="font-size:12.5px;display:block;margin-bottom:8px;">Files Changed</strong>
+        <strong style="font-size:12.5px;display:block;margin-bottom:8px;">Files changed</strong>
         <div class="table-wrap">
           <table>
             <thead>
@@ -724,7 +704,7 @@ footer {
   </section>
 
   <footer>
-    <span>JDK 11 &middot; medians of 7 runs (CQL: 5 runs) &middot; max_lazy_posting_lists = 8,192</span>
+    <span>JDK 11 &middot; medians of three runs, each the median of 7 reads (CQL: 5) &middot; max_lazy_posting_lists = 8,192</span>
     <span><a href="https://github.com/JeremiahDJordan/cassandra/pull/2259">JeremiahDJordan/cassandra#2259</a> &middot; <a href="https://github.com/JeremiahDJordan/ai-review-guides">ai-review-guides</a></span>
   </footer>
 </div>
@@ -779,125 +759,101 @@ footer {
   }
 
   renderBars('snap-latency', [
-    { label: "50k×100 first-100k", sub: "Eager 30.8 ms", badge: "5.2× vs base",
-      series: [{ v: 89.25, color: COLORS.base }, { v: 17.29, color: COLORS.final, strong: true }] },
-    { label: "50k×100 isect-1/10k", sub: "LIMIT 10 · peak 21", badge: "8.3× vs base",
-      series: [{ v: 79.86, color: COLORS.base }, { v: 9.65, color: COLORS.final, strong: true }] },
-    { label: "100k×10c jump-mid", sub: "192k→113k opens", badge: "2.7× vs base",
-      series: [{ v: 26.84, color: COLORS.base }, { v: 9.84, color: COLORS.final, strong: true }] },
-    { label: "100k×5 limit-10", sub: "8,193→20 lists kept", badge: "2.1× vs base",
-      series: [{ v: 16.34, color: COLORS.base }, { v: 7.95, color: COLORS.final, strong: true }] },
-    { label: "10k×1000 full", sub: "Eager 1,009 ms", badge: "1.4× vs base",
-      series: [{ v: 202.3, color: COLORS.base }, { v: 142.26, color: COLORS.final, strong: true }] }
+    { label: "50k×100 first 100k rows", sub: "", badge: "3.4× faster",
+      series: [{ v: 102.12, color: COLORS.base }, { v: 29.63, color: COLORS.final, strong: true }] },
+    { label: "50k×100 1 in 10,000", sub: "LIMIT 10", badge: "8.4× faster",
+      series: [{ v: 93.19, color: COLORS.base }, { v: 11.10, color: COLORS.final, strong: true }] },
+    { label: "200k×5 LIMIT 10", sub: "", badge: "3.2× faster",
+      series: [{ v: 49.10, color: COLORS.base }, { v: 15.29, color: COLORS.final, strong: true }] },
+    { label: "100k×10c jump to middle", sub: "", badge: "2.3× faster",
+      series: [{ v: 24.26, color: COLORS.base }, { v: 10.50, color: COLORS.final, strong: true }] },
+    { label: "10k×1000 all rows", sub: "", badge: "1.2× faster",
+      series: [{ v: 203.91, color: COLORS.base }, { v: 165.40, color: COLORS.final, strong: true }] }
   ], { compact: true, perRow: true });
 
-  renderBars('snap-memory', [
-    { label: "9k×2 in 1B rows", sub: "Allocation", badge: "36×",
-      series: [{ v: 182.14, color: COLORS.baseWarn }, { v: 5.09, color: COLORS.finalMem, strong: true }] },
-    { label: "9k×2 in 100M rows", sub: "Allocation", badge: "5.7×",
-      series: [{ v: 21.23, color: COLORS.baseWarn }, { v: 3.72, color: COLORS.finalMem, strong: true }] },
-    { label: "8×1M held LIM 10", sub: "65,536 → 160 open", badge: "2,212×",
-      series: [{ v: 132.75, color: COLORS.baseWarn }, { v: 0.06, color: COLORS.finalMem, strong: true }] },
-    { label: "8×1M held no limit", sub: "No records held", badge: "6.4×",
-      series: [{ v: 132.75, color: COLORS.baseWarn }, { v: 20.75, color: COLORS.finalMem, strong: true }] },
-    { label: "20k one-row, 100M", sub: "Allocation", badge: "6.4×",
-      series: [{ v: 13.65, color: COLORS.baseWarn }, { v: 2.12, color: COLORS.finalMem, strong: true }] }
-  ], { compact: true, unit: ' MB', perRow: true });
+  renderBars('snap-slower', [
+    { label: "200k×5 all rows", sub: "", badge: "1.5× slower", badgeClass: 'warn',
+      series: [{ v: 40.08, color: COLORS.base }, { v: 58.27, color: COLORS.final, strong: true }] },
+    { label: "100k×5 all rows", sub: "", badge: "1.5× slower", badgeClass: 'warn',
+      series: [{ v: 32.77, color: COLORS.base }, { v: 48.28, color: COLORS.final, strong: true }] },
+    { label: "50k×100 first 20k rows", sub: "", badge: "1.4× slower", badgeClass: 'warn',
+      series: [{ v: 28.82, color: COLORS.base }, { v: 40.33, color: COLORS.final, strong: true }] },
+    { label: "50k×100c 1 in 1,000", sub: "all matches", badge: "1.4× slower", badgeClass: 'warn',
+      series: [{ v: 29.76, color: COLORS.base }, { v: 42.07, color: COLORS.final, strong: true }] },
+    { label: "100k×5 LIMIT 10", sub: "reads 1,000 rows", badge: "1.5× slower", badgeClass: 'warn',
+      series: [{ v: 15.12, color: COLORS.base }, { v: 23.28, color: COLORS.final, strong: true }] }
+  ], { compact: true, perRow: true });
 
   renderBars('chart-short', [
-    { label: "50k×100 first-100000", sub: "Short read past the open lists", badge: "5.2× vs base",
-      series: [{ v: 89.25, color: COLORS.base }, { v: 17.29, color: COLORS.final, strong: true }, { v: 30.83, color: COLORS.eager }] },
-    { label: "50k×100 isect-1/10k-lim10", sub: "Selective intersection", badge: "8.3× vs base",
-      series: [{ v: 79.86, color: COLORS.base }, { v: 9.65, color: COLORS.final, strong: true }, { v: 16.53, color: COLORS.eager }] },
-    { label: "50k×100 first-25pct", sub: "Partial scan · eager 281 ms", badge: "1.6× vs base",
-      series: [{ v: 78.08, color: COLORS.base }, { v: 48.78, color: COLORS.final, strong: true }] },
-    { label: "20k×100 first-100000", sub: "", badge: "3.9× vs base",
-      series: [{ v: 35.58, color: COLORS.base }, { v: 9.18, color: COLORS.final, strong: true }, { v: 16.56, color: COLORS.eager }] },
-    { label: "8300×1000 full", sub: "Eager 782 ms", badge: "1.5× vs base",
-      series: [{ v: 157.23, color: COLORS.base }, { v: 107.02, color: COLORS.final, strong: true }] },
-    { label: "10k×1000 full", sub: "Eager 1,009 ms", badge: "1.4× vs base",
-      series: [{ v: 202.3, color: COLORS.base }, { v: 142.26, color: COLORS.final, strong: true }] },
-    { label: "50k×100 full", sub: "Eager 1,044 ms", badge: "slower (7%)", badgeClass: 'warn',
-      series: [{ v: 98.04, color: COLORS.base }, { v: 105.19, color: COLORS.final, strong: true }] },
-    { label: "200k×5 full", sub: "Eager 247 ms", badge: "slower (17%)", badgeClass: 'warn',
-      series: [{ v: 47.55, color: COLORS.base }, { v: 55.54, color: COLORS.final, strong: true }] }
-  ], { maxVal: 220 });
+    { label: "50k×100 first 100,000", sub: "every list open: 46 ms", badge: "3.4× faster",
+      series: [{ v: 102.12, color: COLORS.base }, { v: 29.63, color: COLORS.final, strong: true }] },
+    { label: "50k×100 1 in 10,000, LIMIT 10", sub: "every list open: 28 ms", badge: "8.4× faster",
+      series: [{ v: 93.19, color: COLORS.base }, { v: 11.10, color: COLORS.final, strong: true }] },
+    { label: "50k×100 first 25%", sub: "every list open: 369 ms", badge: "1.8× faster",
+      series: [{ v: 95.85, color: COLORS.base }, { v: 52.77, color: COLORS.final, strong: true }] },
+    { label: "20k×100 first 100,000", sub: "every list open: 19 ms", badge: "2.9× faster",
+      series: [{ v: 30.16, color: COLORS.base }, { v: 10.31, color: COLORS.final, strong: true }] },
+    { label: "8300×1000 all rows", sub: "every list open: 1,304 ms", badge: "1.2× faster",
+      series: [{ v: 175.28, color: COLORS.base }, { v: 149.61, color: COLORS.final, strong: true }] },
+    { label: "10k×1000 all rows", sub: "every list open: 1,385 ms", badge: "1.2× faster",
+      series: [{ v: 203.91, color: COLORS.base }, { v: 165.40, color: COLORS.final, strong: true }] },
+    { label: "50k×100 all rows", sub: "every list open: 1,375 ms", badge: "same",
+      series: [{ v: 103.39, color: COLORS.base }, { v: 104.28, color: COLORS.final, strong: true }] },
+    { label: "200k×5 all rows", sub: "every list open: 395 ms", badge: "1.5× slower", badgeClass: 'warn',
+      series: [{ v: 40.08, color: COLORS.base }, { v: 58.27, color: COLORS.final, strong: true }] }
+  ], { });
 
   renderBars('chart-limit-micro', [
-    { label: "limit-10", sub: "keeps 20 lists", badge: "2.1× vs base",
-      series: [{ v: 16.34, color: COLORS.base }, { v: 7.95, color: COLORS.final, strong: true }, { v: 17.9, color: COLORS.eager }] },
-    { label: "limit-100", sub: "keeps 200", badge: "2.1× vs base",
-      series: [{ v: 15.62, color: COLORS.base }, { v: 7.35, color: COLORS.final, strong: true }, { v: 16.67, color: COLORS.eager }] },
-    { label: "limit-1000", sub: "keeps 2,000", badge: "1.9× vs base",
-      series: [{ v: 16.09, color: COLORS.base }, { v: 8.63, color: COLORS.final, strong: true }, { v: 16.96, color: COLORS.eager }] },
-    { label: "limit-10-read-1000", sub: "filters past the limit", badge: "1.1× vs base",
-      series: [{ v: 16.77, color: COLORS.base }, { v: 14.72, color: COLORS.final, strong: true }, { v: 16.77, color: COLORS.eager }] },
-    { label: "token>0-limit-10", sub: "token range", badge: "2.1× vs base",
-      series: [{ v: 18.91, color: COLORS.base }, { v: 9.09, color: COLORS.final, strong: true }, { v: 21.79, color: COLORS.eager }] }
-  ], { compact: true, maxVal: 24 });
+    { label: "LIMIT 10", sub: "keeps 20 lists", badge: "same",
+      series: [{ v: 23.08, color: COLORS.base }, { v: 21.56, color: COLORS.final, strong: true }, { v: 18.23, color: COLORS.eager }] },
+    { label: "LIMIT 100", sub: "keeps 200", badge: "2.3× faster",
+      series: [{ v: 30.37, color: COLORS.base }, { v: 13.37, color: COLORS.final, strong: true }, { v: 16.60, color: COLORS.eager }] },
+    { label: "LIMIT 1000", sub: "keeps 2,000", badge: "1.2× faster",
+      series: [{ v: 15.06, color: COLORS.base }, { v: 12.51, color: COLORS.final, strong: true }, { v: 14.55, color: COLORS.eager }] },
+    { label: "LIMIT 10", sub: "reads 1,000 rows", badge: "1.5× slower", badgeClass: 'warn',
+      series: [{ v: 15.12, color: COLORS.base }, { v: 23.28, color: COLORS.final, strong: true }, { v: 16.60, color: COLORS.eager }] },
+    { label: "LIMIT 10", sub: "token range", badge: "2.1× faster",
+      series: [{ v: 23.52, color: COLORS.base }, { v: 11.03, color: COLORS.final, strong: true }, { v: 19.02, color: COLORS.eager }] }
+  ], { compact: true });
 
   renderBars('chart-limit-cql', [
-    { label: "LIKE 'a%' LIM 10", sub: "", badge: "1.4× vs base",
-      series: [{ v: 21.26, color: COLORS.base }, { v: 15.64, color: COLORS.final, strong: true }, { v: 35.85, color: COLORS.eager }] },
-    { label: "token>0 LIM 10", sub: "", badge: "1.6× vs base",
-      series: [{ v: 23.08, color: COLORS.base }, { v: 14.64, color: COLORS.final, strong: true }, { v: 34.26, color: COLORS.eager }] },
-    { label: "token 1% (2,476r)", sub: "", badge: "1.3× vs base",
-      series: [{ v: 30.31, color: COLORS.base }, { v: 24.0, color: COLORS.final, strong: true }, { v: 55.9, color: COLORS.eager }] },
-    { label: "LIKE 'a%' LIM 1000", sub: "", badge: "1.3× vs base",
-      series: [{ v: 21.6, color: COLORS.base }, { v: 16.22, color: COLORS.final, strong: true }, { v: 33.1, color: COLORS.eager }] },
-    { label: "LIKE & o=7 LIM 10", sub: "", badge: "1.6× vs base",
-      series: [{ v: 18.64, color: COLORS.base }, { v: 11.7, color: COLORS.final, strong: true }, { v: 28.85, color: COLORS.eager }] }
-  ], { compact: true, maxVal: 58 });
+    { label: "LIKE 'a%' LIMIT 10", sub: "", badge: "1.5× faster",
+      series: [{ v: 23.87, color: COLORS.base }, { v: 15.79, color: COLORS.final, strong: true }] },
+    { label: "token>0 LIMIT 10", sub: "", badge: "1.6× faster",
+      series: [{ v: 26.38, color: COLORS.base }, { v: 16.62, color: COLORS.final, strong: true }] },
+    { label: "token 1%", sub: "2,476 rows", badge: "1.3× faster",
+      series: [{ v: 35.62, color: COLORS.base }, { v: 26.74, color: COLORS.final, strong: true }] },
+    { label: "LIKE 'a%' LIMIT 1000", sub: "", badge: "1.1× faster",
+      series: [{ v: 19.97, color: COLORS.base }, { v: 18.03, color: COLORS.final, strong: true }] },
+    { label: "LIKE and o=7 LIMIT 10", sub: "", badge: "1.4× faster",
+      series: [{ v: 16.72, color: COLORS.base }, { v: 11.67, color: COLORS.final, strong: true }] }
+  ], { compact: true });
 
   renderBars('chart-jumps', [
-    { label: "50k×100c jump-mid", sub: "75k → 51k opens", badge: "1.8× vs base",
-      series: [{ v: 11.99, color: COLORS.base }, { v: 6.63, color: COLORS.final, strong: true }] },
-    { label: "50k×100c jump-90%", sub: "92k → 51k opens", badge: "2.3× vs base",
-      series: [{ v: 13.86, color: COLORS.base }, { v: 6.13, color: COLORS.final, strong: true }] },
-    { label: "50k×20c jump-mid", sub: "92k → 57k opens", badge: "2.8× vs base",
-      series: [{ v: 16.03, color: COLORS.base }, { v: 5.65, color: COLORS.final, strong: true }] },
-    { label: "100k×10c jump-mid", sub: "192k → 113k opens", badge: "2.7× vs base",
-      series: [{ v: 26.84, color: COLORS.base }, { v: 9.84, color: COLORS.final, strong: true }] },
-    { label: "100k×10c jump-90%", sub: "192k → 110k opens", badge: "2.5× vs base",
-      series: [{ v: 23.54, color: COLORS.base }, { v: 9.32, color: COLORS.final, strong: true }] }
-  ], { compact: true, maxVal: 29 });
-
-  renderBars('chart-ties', [
-    { label: "M=2k, N=10k, cap=1", sub: "", badge: "317×",
-      series: [{ v: 225.29, color: COLORS.baseWarn }, { v: 0.71, color: COLORS.finalMem, strong: true }] },
-    { label: "M=10k, N=10k, cap=1", sub: "", badge: "1,846×",
-      series: [{ v: 2492.53, color: COLORS.baseWarn }, { v: 1.35, color: COLORS.finalMem, strong: true }] },
-    { label: "M=10k, N=10k, cap=64", sub: "", badge: "4,498×",
-      series: [{ v: 2518.65, color: COLORS.baseWarn }, { v: 0.56, color: COLORS.finalMem, strong: true }] }
-  ], { compact: true, log: true, maxVal: 2600 });
+    { label: "50k×100 to 90%", sub: "92k → 51k opens", badge: "2.1× faster",
+      series: [{ v: 14.16, color: COLORS.base }, { v: 6.73, color: COLORS.final, strong: true }] },
+    { label: "50k×20 to middle", sub: "92k → 57k opens", badge: "2.2× faster",
+      series: [{ v: 14.65, color: COLORS.base }, { v: 6.63, color: COLORS.final, strong: true }] },
+    { label: "50k×20 to 90%", sub: "92k → 55k opens", badge: "1.7× faster",
+      series: [{ v: 10.91, color: COLORS.base }, { v: 6.34, color: COLORS.final, strong: true }] },
+    { label: "100k×10 to middle", sub: "192k → 113k opens", badge: "2.3× faster",
+      series: [{ v: 24.26, color: COLORS.base }, { v: 10.50, color: COLORS.final, strong: true }] },
+    { label: "100k×10 to 90%", sub: "192k → 110k opens", badge: "1.9× faster",
+      series: [{ v: 21.39, color: COLORS.base }, { v: 11.33, color: COLORS.final, strong: true }] }
+  ], { compact: true });
 
   renderBars('chart-heap', [
-    { label: "1 seg · LIMIT 10", sub: "8,192 → 20 open", badge: "1,659×",
-      series: [{ v: 16.59, color: COLORS.baseWarn }, { v: 0.01, color: COLORS.finalMem, strong: true }] },
-    { label: "1 seg · LIMIT 100", sub: "8,192 → 200 open", badge: "237×",
-      series: [{ v: 16.59, color: COLORS.baseWarn }, { v: 0.07, color: COLORS.finalMem, strong: true }] },
-    { label: "1 seg · no limit", sub: "No records held", badge: "6.4×",
-      series: [{ v: 16.59, color: COLORS.baseWarn }, { v: 2.59, color: COLORS.finalMem, strong: true }] },
-    { label: "8 segs · LIMIT 10", sub: "65,536 → 160 open", badge: "2,212×",
-      series: [{ v: 132.75, color: COLORS.baseWarn }, { v: 0.06, color: COLORS.finalMem, strong: true }] },
-    { label: "8 segs · LIMIT 100", sub: "65,536 → 1,600 open", badge: "260×",
-      series: [{ v: 132.75, color: COLORS.baseWarn }, { v: 0.51, color: COLORS.finalMem, strong: true }] },
-    { label: "8 segs · no limit", sub: "No records held", badge: "6.4×",
-      series: [{ v: 132.75, color: COLORS.baseWarn }, { v: 20.75, color: COLORS.finalMem, strong: true }] }
-  ], { compact: true, unit: ' MB', maxVal: 136 });
+    { label: "100k terms, LIMIT 10", sub: "65,536 → 160 open", badge: "505× less",
+      series: [{ v: 45.48, color: COLORS.base }, { v: 0.09, color: COLORS.final, strong: true }] },
+    { label: "100k terms, no limit", sub: "65,536 open", badge: "1.2× more", badgeClass: 'warn',
+      series: [{ v: 44.75, color: COLORS.base }, { v: 53.25, color: COLORS.final, strong: true }] },
+    { label: "1M terms, LIMIT 10", sub: "0 → 160 open", badge: "24× less",
+      series: [{ v: 1.19, color: COLORS.base }, { v: 0.05, color: COLORS.final, strong: true }] },
+    { label: "1M terms, no limit", sub: "0 → 65,536 open", badge: "17.1× more", badgeClass: 'warn',
+      series: [{ v: 1.21, color: COLORS.base }, { v: 20.75, color: COLORS.final, strong: true }] }
+  ], { compact: true, unit: ' MB' });
 
-  renderBars('chart-sparse', [
-    { label: "9k×2 in 100M", sub: "2.79 → 1.82 ms", badge: "5.7×",
-      series: [{ v: 21.23, color: COLORS.baseWarn }, { v: 3.72, color: COLORS.finalMem, strong: true }, { v: 2.64, color: COLORS.eager }] },
-    { label: "9k×2 in 1B", sub: "16.19 → 1.87 ms", badge: "36×",
-      series: [{ v: 182.14, color: COLORS.baseWarn }, { v: 5.09, color: COLORS.finalMem, strong: true }, { v: 2.64, color: COLORS.eager }] },
-    { label: "9k×1 in 1B", sub: "2.51 → 1.41 ms", badge: "11×",
-      series: [{ v: 38.25, color: COLORS.baseWarn }, { v: 3.38, color: COLORS.finalMem, strong: true }, { v: 2.64, color: COLORS.eager }] },
-    { label: "20k one-row, 100M", sub: "No list reopened", badge: "6.4×",
-      series: [{ v: 13.65, color: COLORS.baseWarn }, { v: 2.12, color: COLORS.finalMem, strong: true }] }
-  ], { compact: true, unit: ' MB', maxVal: 186 });
-
-  const COMMITS = [{"sha": "384445f876c", "focus": "Windows of rows", "title": "Read the posting lists of a range past the open ones in windows of rows", "add": 411, "del": 444}, {"sha": "18bb7a89aab", "focus": "Row limit", "title": "Keep fewer posting lists open for range queries with a row limit", "add": 227, "del": 23}];
+  const COMMITS = [{"sha": "c6ca05087c8", "focus": "Windows of rows", "title": "Read the posting lists of a range past the open ones in windows of rows", "add": 458, "del": 550}, {"sha": "c3d83f93d74", "focus": "Row limit", "title": "Keep fewer posting lists open for range queries with a row limit", "add": 123, "del": 7}];
   document.getElementById('commits-tbody').innerHTML = COMMITS.map(c => `
     <tr>
       <td class="mono"><a href="https://github.com/JeremiahDJordan/cassandra/commit/${c.sha}">${c.sha}</a></td>
@@ -909,8 +865,8 @@ footer {
     </tr>
   `).join('');
 
-  const FILES = [{"name": "LazyMergePostingList.java", "scope": "prod", "add": 273, "del": 370}, {"name": "LazyMergePostingListTest.java", "scope": "test", "add": 221, "del": 55}, {"name": "LiteralRangeFewOpenPostingListsQueryTest.java", "scope": "test", "add": 61, "del": 0}, {"name": "TermsReader.java", "scope": "prod", "add": 33, "del": 18}, {"name": "PostingList.java", "scope": "prod", "add": 14, "del": 0}, {"name": "QueryContext.java", "scope": "prod", "add": 11, "del": 0}, {"name": "InvertedIndexSearcher.java", "scope": "prod", "add": 2, "del": 8}, {"name": "TermsReaderTest.java", "scope": "test", "add": 1, "del": 7}, {"name": "PostingsReader.java", "scope": "prod", "add": 7, "del": 0}, {"name": "IntArrayPostingList.java", "scope": "prod", "add": 6, "del": 0}];
-  const maxLines = 643;
+  const FILES = [{"name": "LazyMergePostingList.java", "scope": "prod", "add": 272, "del": 439}, {"name": "LazyMergePostingListTest.java", "scope": "test", "add": 170, "del": 81}, {"name": "LiteralRangeFewOpenPostingListsQueryTest.java", "scope": "test", "add": 61, "del": 0}, {"name": "TermsReader.java", "scope": "prod", "add": 32, "del": 16}, {"name": "PostingList.java", "scope": "prod", "add": 14, "del": 0}, {"name": "QueryContext.java", "scope": "prod", "add": 11, "del": 0}, {"name": "InvertedIndexSearcher.java", "scope": "prod", "add": 2, "del": 8}, {"name": "TermsReaderTest.java", "scope": "test", "add": 1, "del": 7}, {"name": "PostingsReader.java", "scope": "prod", "add": 7, "del": 0}, {"name": "IntArrayPostingList.java", "scope": "prod", "add": 6, "del": 0}, {"name": "CassandraRelevantProperties.java", "scope": "prod", "add": 2, "del": 3}];
+  const maxLines = 711;
   document.getElementById('files-tbody').innerHTML = FILES.map(f => `
     <tr>
       <td class="mono">${f.name}</td>
@@ -928,9 +884,9 @@ footer {
   `).join('');
 
   const LAT_LEGENDS = {
-    short: [['Base Lazy', COLORS.base], ['PR #2259 Lazy', COLORS.final], ['Eager', COLORS.eager]],
-    limit: [['Base Lazy', COLORS.base], ['Eager', COLORS.eager], ['PR #2259 Lazy', COLORS.final]],
-    jumps: [['Base Lazy', COLORS.base], ['PR #2259 (Jumps)', COLORS.final], ['PR #2259 (Ties)', COLORS.finalMem]]
+    short: [['#2445', COLORS.base], ['PR #2259', COLORS.final]],
+    limit: [['#2445', COLORS.base], ['PR #2259', COLORS.final], ['Every list open', COLORS.eager]],
+    jumps: [['#2445', COLORS.base], ['PR #2259', COLORS.final]]
   };
   function setLatLegend(key) {
     document.getElementById('lat-legend').innerHTML = LAT_LEGENDS[key].map(([lbl, col]) =>
@@ -941,9 +897,9 @@ footer {
 
   const TITLES = {
     arch: ['Architecture & Data Flow', 'How a read moves from the open lists to windows of rows'],
-    latency: ['Latency & CQL Speedups', 'JDK 11 medians of 7 runs (CQL: 5 runs) · Base cec788ea41a vs PR #2259'],
-    memory: ['Retained Heap & Allocation Reductions', 'Live heap before row #1 across 8×1M segments and sparse 1B-row spans'],
-    commits: ['Commit Stack & Diff Breakdown', '2 commits in JeremiahDJordan/cassandra#2259 (base cec788ea41a)']
+    latency: ['Latency & CQL', 'JDK 11 · PR #2445 vs PR #2259'],
+    memory: ['Memory & Open Lists', 'Live heap before the first row of 8 segments'],
+    commits: ['Commits & Files', '2 commits on top of #2445 (84da2356d7e)']
   };
 
   document.querySelectorAll('.tab-btn').forEach(btn => {
