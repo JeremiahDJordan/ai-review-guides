@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JSON index proposal</title>
+<meta name="description" content="Proposes a JSON document index for Cassandra with one Lucene segment per sstable, owned by SAI, and the prototype that has to prove it.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap">
+<style>:root{color-scheme:light}body{margin:0}
+/* Layout: one reading column; figures and tables use the full measure. Node squares carry the colour, everything else is quiet. */
+:root{--bg:#f5f7f8;--panel:#ffffff;--ink:#182329;--soft:#55646d;--line:#cfd8dc;--search:#1f63b5;--proof:#e0a526;--row:#0f8a74;--idle:#d5dde1;--newbg:#e3edf9;--rec:#eaf2fb;
+--head:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#11181c;--panel:#182126;--ink:#e3eaed;--soft:#9fb0b9;--line:#33424a;--search:#6aa9f2;--proof:#e9b949;--row:#3fbfa5;--idle:#2d3a41;--newbg:#1c3146;--rec:#1a2b3b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#11181c;--panel:#182126;--ink:#e3eaed;--soft:#9fb0b9;--line:#33424a;--search:#6aa9f2;--proof:#e9b949;--row:#3fbfa5;--idle:#2d3a41;--newbg:#1c3146;--rec:#1a2b3b;color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body)}
+main{max-width:1000px;margin:0 auto;padding-block:40px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--head);font-weight:600;text-wrap:balance;line-height:1.2;margin:0}
+h1{font-size:2.3rem;margin-bottom:12px}h2{font-size:1.55rem;margin:56px 0 12px}h3{font-size:1.15rem;margin-bottom:6px}main>h3{margin-top:26px}details{margin:0 0 20px}
+p,ul,ol{max-width:68ch;margin:0 0 14px}li{margin-bottom:6px}.lead{font-size:1.15rem}
+a{color:var(--search)}a:focus-visible{outline:2px solid var(--search);outline-offset:2px}
+.answer{background:var(--rec);padding:20px 22px;margin:22px 0}.answer p:last-child,.answer ul:last-child{margin-bottom:0}
+figure{margin:20px 0 26px;min-width:0}figcaption{color:var(--soft);font-size:.92rem;max-width:72ch;margin-top:8px}
+.scroll{overflow-x:auto}figure svg{display:block;width:100%;height:auto;min-width:760px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:18px;margin:18px 0}
+article{background:var(--panel);border:1px solid var(--line);padding:16px;min-width:0}article svg{width:100%;height:auto;display:block;margin:8px 0}
+article p{margin:0 0 8px;font-size:.95rem}.sub{color:var(--soft)}
+dl{margin:0;font-size:.95rem}dt{font-weight:600;margin-top:8px}dd{margin:0}
+table{border-collapse:collapse;width:100%;font-size:.92rem;background:var(--panel)}th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+thead th{font-weight:600;white-space:nowrap}tbody th{font-weight:500}.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.goals{min-width:930px}tbody th small{display:block;color:var(--soft);font-weight:400;max-width:34ch}.goals td{white-space:nowrap}.rec{background:var(--rec)}
+.wide{min-width:760px}.m.x,.m.p{color:var(--soft)}.m.y{font-weight:600}
+.m i{display:inline-block;width:10px;height:10px;border:1.5px solid var(--ink);border-radius:50%;margin-right:6px;vertical-align:-1px}.m.y i{background:var(--ink)}.m.p i{background:linear-gradient(90deg,var(--ink) 50%,transparent 50%)}
+.scroll+p,.scroll+h3,ol+h3,p+h3{margin-top:18px}
+code{font-size:.9em}td small{color:var(--soft)}.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.92rem;margin:0 0 10px;max-width:none}.key i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.t{fill:var(--ink);font:12.5px var(--body)}.s{fill:var(--soft);font-size:11.5px}.b{font-weight:600}.h{font-weight:600;font-size:14px}
+.n rect{}rect.n{fill:var(--idle)}rect.f{fill:var(--search)}rect.p{fill:var(--bg);stroke:var(--proof);stroke-width:1.6}rect.d{fill:var(--row)}
+rect.ex{fill:none;stroke:var(--soft);stroke-width:1}rect.nw{fill:var(--newbg);stroke:var(--search);stroke-width:1.4}rect.sd{fill:none;stroke:var(--search);stroke-width:1.4;stroke-dasharray:5 4}rect.gt{fill:none;stroke:var(--proof);stroke-width:1.6}
+.ar{fill:none;stroke:var(--ink);stroke-width:1.4}.grid{stroke:var(--line);stroke-width:1}
+.l1,.l2,.l3{fill:none;stroke-width:2.4}.l1{stroke:var(--row);stroke-dasharray:2 4}.l2{stroke:var(--search)}.l3{stroke:var(--proof);stroke-dasharray:8 4}.l1d{fill:var(--row)}.l2d{fill:var(--search)}.l3d{fill:var(--proof)}
+nav{font-size:.95rem;margin:0 0 8px;display:flex;flex-wrap:wrap;gap:4px 14px}nav a{white-space:nowrap}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--ink)"/></marker></defs></svg>
+<main>
+<p><a href="../json-index-alternatives/">Comparison of the five proposals</a></p>
+<h1>JSON index: put Lucene segments inside SAI, and prove it with a prototype</h1>
+<p class="lead">This proposal picks one direction for the JSON document index (HCD-740) from the <a href="../json-index-alternatives/">five alternatives</a> and the <a href="https://github.com/eolivelli/cassandra/pull/280">existing design</a>. It is planned for nodes with 5 TB of documents, ideally 10 to 20 TB, measured as compressed sstables without the index. AI agents wrote it, and other AI models reviewed it. The prototype has been started; nothing else is built.</p>
+<div class="answer">
+<p><strong>Proposal.</strong> Keep the existing design’s document semantics, query language and encodings. Change where the index lives: one Lucene segment per sstable, owned by SAI, instead of a separate Lucene index with its own journal and merges.</p>
+<ul>
+<li>The main gain is one lifecycle. The index follows its sstable through flush, compaction, snapshots and crashes, and there is no journal or second set of builds to keep right.</li>
+<li>Two more changes would be possible in either design, and are part of this one: a write is searchable when it is acknowledged, and sorted queries search as many replicas as the consistency level asks for.</li>
+<li>The price is that compaction must also merge the index. That can sink the plan, so a prototype measures it first, before anything is built into Cassandra.</li>
+<li>The existing design recommends at most 1 billion documents per node, 1 to 2.5 TB in its examples, if every kind of query is to work; above that it keeps selective filters. The target here is 5 to 20 billion documents, and neither design has shown that it can do it. The prototype can also end with “neither”.</li>
+</ul>
+</div>
+
+<h2>What comes from where</h2>
+<div class="scroll"><table class="wide"><thead><tr><th>Source</th><th>Taken</th><th>Left out, and why</th></tr></thead><tbody>
+<tr><th scope="row">Existing design</th><td>Document model, limits, query language, matcher and the encodings of values. In the <a href="https://github.com/eolivelli/cassandra/pull/281">current implementation</a> the parsing, query and matcher classes don’t depend on where the index lives. The classes that build Lucene documents do, and need a second version. Its engine is the baseline for indexing and merging</td><td>Shards beside the sstables, journal, refresh delay</td></tr>
+<tr><th scope="row"><a href="../json-index-alternatives/1-evolve-sai.html">1 Evolve SAI</a></th><td>Row numbers of the sstable as document numbers, reading again only where replicas disagree. Sorting on any path, as a goal</td><td>A segment format of our own. Lucene has the columns, skipping and merging already. It stays an option if Lucene’s merge is too slow</td></tr>
+<tr><th scope="row"><a href="../json-index-alternatives/2-document-storage.html">2 Document storage</a></th><td>Starting unsorted pages at a random token, comparing sums of versions for strict totals, changing one field on the server</td><td>A new CQL type, which could never be taken back</td></tr>
+<tr><th scope="row"><a href="../json-index-alternatives/3-distributed-index.html">3 Distributed index</a></th><td>Tables sorted by value for a few declared paths, as a later addition</td><td>As the main index: every write would wait for another quorum</td></tr>
+<tr><th scope="row"><a href="../json-index-alternatives/4-search-engine.html">4 Lucene in SAI</a></th><td>The core: a Lucene segment per sstable, merged by compaction with a map of row numbers, and the rule for merging two replicas’ sorted lists</td><td>OpenSearch and Solr code, as that proposal says too</td></tr>
+<tr><th scope="row"><a href="../json-index-alternatives/5-blank-sheet.html">5 Tidemark</a></th><td>The aim of one search for a quorum answer, if the release has Apache’s mutation tracking (CEP-45)</td><td>A replication log of our own</td></tr>
+</tbody></table></div>
+
+<h2>How it works</h2>
+<figure><div class="scroll"><svg viewBox="0 0 1000 470" role="img" aria-label="Architecture: client, coordinator, two of three replicas, each with a memtable segment and sstables that carry a Lucene segment">
+<text x="20" y="24" class="t s">Blue is new. Grey exists today.</text>
+<rect x="20" y="180" width="120" height="70" rx="4" class="ex"/><text x="80" y="210" class="t" text-anchor="middle">Client</text><text x="80" y="230" class="t s" text-anchor="middle">expr(idx, '{…}')</text>
+<rect x="200" y="120" width="220" height="190" rx="4" class="ex"/><text x="310" y="144" class="t h" text-anchor="middle">Coordinator</text>
+<rect x="215" y="158" width="190" height="60" rx="4" class="nw"/><text x="310" y="184" class="t" text-anchor="middle">merge sorted hits of</text><text x="310" y="202" class="t" text-anchor="middle">the level’s replicas</text>
+<rect x="215" y="232" width="190" height="60" rx="4" class="nw"/><text x="310" y="258" class="t" text-anchor="middle">read a row again where</text><text x="310" y="276" class="t" text-anchor="middle">the replicas disagree</text>
+<path d="M140 215H196" class="ar" marker-end="url(#a)"/>
+<path d="M420 180C450 180 450 120 476 120" class="ar" marker-end="url(#a)"/><path d="M420 240C450 240 450 340 476 340" class="ar" marker-end="url(#a)"/>
+<g><rect x="480" y="40" width="500" height="180" rx="4" class="ex"/><text x="496" y="62" class="t h">Replica 1</text>
+<rect x="496" y="76" width="130" height="60" class="ex"/><text x="561" y="111" class="t" text-anchor="middle">memtable</text>
+<rect x="496" y="142" width="130" height="60" rx="4" class="nw"/><text x="561" y="168" class="t" text-anchor="middle">segment in</text><text x="561" y="186" class="t" text-anchor="middle">memory</text>
+<rect x="650" y="76" width="90" height="60" class="ex"/><text x="695" y="103" class="t" text-anchor="middle">sstable</text><text x="695" y="121" class="t s" text-anchor="middle">rows 0–n</text>
+<rect x="650" y="142" width="90" height="60" rx="4" class="nw"/><text x="695" y="168" class="t" text-anchor="middle">Lucene</text><text x="695" y="186" class="t s" text-anchor="middle">docs 0–n</text>
+<rect x="752" y="76" width="90" height="60" class="ex"/><text x="797" y="103" class="t" text-anchor="middle">sstable</text><text x="797" y="121" class="t s" text-anchor="middle">rows 0–m</text>
+<rect x="752" y="142" width="90" height="60" rx="4" class="nw"/><text x="797" y="168" class="t" text-anchor="middle">Lucene</text><text x="797" y="186" class="t s" text-anchor="middle">docs 0–m</text>
+<rect x="866" y="90" width="100" height="98" rx="4" class="nw"/><text x="916" y="120" class="t" text-anchor="middle">compaction</text><text x="916" y="138" class="t" text-anchor="middle">merges the</text><text x="916" y="156" class="t" text-anchor="middle">segments too</text><path d="M842 139H862" class="ar" marker-end="url(#a)"/></g>
+<rect x="480" y="260" width="500" height="80" rx="4" class="ex"/><text x="496" y="284" class="t h">Replica 2</text><text x="496" y="308" class="t">the same, from its own rows</text><text x="496" y="326" class="t s">Replicas don’t talk to each other about the index.</text>
+<rect x="480" y="370" width="500" height="60" rx="4" class="sd"/><text x="496" y="396" class="t h">Replica 3</text><text x="496" y="416" class="t s">not asked at LOCAL_QUORUM, unless one of the others is slow or down</text>
+</svg></div><figcaption>The index of a replica is a function of its own rows. The strength of the answer comes from the coordinator, which asks as many replicas as the consistency level needs.</figcaption></figure>
+
+<h3>On disk</h3>
+<p>The table has one row per partition. SAI already numbers the rows of an sstable, and row 7 becomes document 7 of its Lucene segment. So Lucene stores no keys, and conditions combine as sets of numbers. A numbered row without a document gets an empty one.</p>
+<p>Every path can be filtered on. A path that is declared for sorting also has a column of values in every segment, as in the existing design. Declaring one later builds the segments again, one sstable at a time. Sorting on any path without declaring it is a goal and not a promise: segments that lack the column would have to get it at a merge without parsing documents. The prototype looks at that, but doesn’t depend on it.</p>
+
+<h3>Write, flush and compaction</h3>
+<p>Lucene shows new documents only after a refresh, which is too slow for every write. So a query searches small segments in memory, made every tenth of a second or so, and checks the few rows that came after them directly. Flush writes the segment of the new sstable from its rows. Compaction does not parse JSON again:</p>
+<figure><div class="scroll"><svg viewBox="0 0 1000 250" role="img" aria-label="Compaction merges two segments with a map from old row numbers to new ones">
+<g><text x="30" y="24" class="t h">sstable A</text><rect x="30" y="34" width="200" height="30" class="ex"/><text x="42" y="54" class="t">0 anna, written at 10</text><rect x="30" y="64" width="200" height="30" class="ex"/><text x="42" y="84" class="t s">1 carl, written at 11</text></g>
+<g><text x="30" y="134" class="t h">sstable B</text><rect x="30" y="144" width="200" height="30" class="ex"/><text x="42" y="164" class="t">0 bea, written at 20</text><rect x="30" y="174" width="200" height="30" class="ex"/><text x="42" y="194" class="t">1 carl, written at 21</text></g>
+<rect x="330" y="60" width="250" height="118" rx="4" class="nw"/><text x="455" y="84" class="t h" text-anchor="middle">map of row numbers</text><text x="455" y="108" class="t" text-anchor="middle">A0 → 0</text><text x="455" y="126" class="t" text-anchor="middle">B0 → 1</text><text x="455" y="144" class="t" text-anchor="middle">B1 → 2</text><text x="455" y="164" class="t s" text-anchor="middle">A1 is gone: B1 is newer</text>
+<path d="M230 64C280 64 280 100 326 100" class="ar" marker-end="url(#a)"/><path d="M230 174C280 174 280 140 326 140" class="ar" marker-end="url(#a)"/>
+<path d="M580 119H676" class="ar" marker-end="url(#a)"/><text x="628" y="108" class="t s" text-anchor="middle">Lucene merge</text>
+<g><text x="680" y="54" class="t h">new sstable and its segment</text><rect x="680" y="64" width="290" height="30" class="nw"/><text x="692" y="84" class="t">0 anna</text><rect x="680" y="94" width="290" height="30" class="nw"/><text x="692" y="114" class="t">1 bea</text><rect x="680" y="124" width="290" height="30" class="nw"/><text x="692" y="144" class="t">2 carl, written at 21</text></g>
+<text x="30" y="236" class="t s">The map follows the document, not the row: other columns of a row can come from another sstable.</text>
+</svg></div><figcaption>SAI indexes every row again today, and compaction doesn’t tell it where a row came from: that is new code. In proposal 4’s tests, with small segments in memory and a newer Lucene, one core merged 15,000 to 88,000 documents a second, depending on the number of paths.</figcaption></figure>
+
+<h3>Read</h3>
+<ul>
+<li><strong>Unsorted filter:</strong> the segments give row numbers in token order, and SAI’s range read returns the rows. The matcher then has to judge the reconciled rows on the coordinator, which SAI doesn’t do for such expressions today.</li>
+<li><strong>Sort:</strong> each replica walks its segments in sort order, reads its own row for every hit and judges it: does the row match, and does it still belong at this place? If not, it skips the hit. When that is because of a newer document, it remembers in memory that the entry is dead, for as long as that newer document is there. It returns the rest in batches: sort values and row.</li>
+<li><strong>Coordinator:</strong> it merges the batches. Where both replicas list the same row, nothing more is read. Otherwise it reads the key on the other replica, reconciles the two as any read does, and judges the result in the same way. Each key counts once, at the place of its reconciled row, and is left out if that place is before the start of the page.</li>
+<li><strong>Next page:</strong> starts after the last row’s sort values, token and key. Nothing is remembered between pages.</li>
+<li><strong>Text by relevance:</strong> replicas would score the same row differently, so the coordinator first collects the statistics and sends the same ones to all. The result is one list of at most 1,000 rows, as for SAI’s ORDER BY today.</li>
+</ul>
+<figure><div class="scroll"><svg viewBox="0 0 1000 300" role="img" aria-label="Example of a sort by price at LOCAL_QUORUM where one replica missed an update">
+<text x="20" y="24" class="t h">Cheapest two products at LOCAL_QUORUM. Replica 2 missed an update of p1 from 10 to 50.</text>
+<rect x="20" y="44" width="250" height="100" rx="4" class="ex"/><text x="34" y="66" class="t b">Replica 1 returns</text><text x="34" y="90" class="t">p2 at 15, p3 at 20</text><text x="34" y="112" class="t s">it has p1 at 50, further back</text>
+<rect x="20" y="164" width="250" height="100" rx="4" class="ex"/><text x="34" y="186" class="t b">Replica 2 returns</text><text x="34" y="210" class="t">p1 at 10, p2 at 15</text><text x="34" y="232" class="t s">it can’t know that p1 changed</text>
+<rect x="350" y="66" width="290" height="176" rx="4" class="nw"/><text x="364" y="90" class="t b">Coordinator</text><text x="364" y="114" class="t">p1: only replica 2 lists it at 10</text><text x="364" y="132" class="t s">read it on replica 1: it belongs at 50</text><text x="364" y="158" class="t">p2: both list the same document</text><text x="364" y="176" class="t s">return it, no further read</text><text x="364" y="202" class="t">p3: replica 2’s list ends at 15</text><text x="364" y="220" class="t s">ask it for more first, then return p3</text>
+<path d="M270 94C316 94 316 126 346 126" class="ar" marker-end="url(#a)"/><path d="M270 214C316 214 316 184 346 184" class="ar" marker-end="url(#a)"/>
+<path d="M640 155H716" class="ar" marker-end="url(#a)"/><rect x="720" y="105" width="250" height="100" rx="4" class="ex"/><text x="734" y="130" class="t b">Page</text><text x="734" y="154" class="t">p2 at 15</text><text x="734" y="176" class="t">p3 at 20</text>
+</svg></div><figcaption>A document acknowledged before the query is on at least one of the two replicas, listed at its right place. A row is returned only when every list has passed that place, so it can’t be missed.</figcaption></figure>
+<p>Judging the row that was read, and not comparing timestamps, matters: two writes can carry the same timestamp, and a document can change without moving in the order.</p>
+<p><strong>Queues</strong> are the hard case. When items change from pending to done and the oldest pending one is wanted, the entries of all finished items sit in front of it until compaction removes them, which can take days in large sstables. Remembering dead entries makes each cost one read per replica, not one per page. After a restart that memory is empty and fills again. A replica that missed many updates can’t know its entries are dead. The coordinator then reads up to a limit, tries the third replica, and fails with an error if that doesn’t help.</p>
+<p><strong>Totals</strong> need more. An old row can be skipped in a list but not subtracted from a sum, so each replica must know at once which copy of a row is newest. That means finding the older copy on every update: two to three disk reads each at 10 TB per node, by the comparison’s estimate. It is the largest cost of the second release, and the prototype measures it too.</p>
+
+<h2>The case against attaching</h2>
+<p>The existing design <a href="https://github.com/eolivelli/cassandra/blob/42c54614eab/docs/json-index/01-ARCHITECTURE.md">gives its reasons</a> for keeping the index apart from the sstables. They are serious, and this proposal stands or falls with the answers.</p>
+<div class="scroll"><table class="wide"><thead><tr><th>Reason</th><th>Answer</th><th>What is left of it</th></tr></thead><tbody>
+<tr><th scope="row">Every compaction builds the index again, although the content of the table doesn’t change</th><td>True of SAI today. Here compaction merges the segments: terms and columns are copied, and no document is parsed. The existing design’s own merges do the same</td><td>How often. An attached index is merged at every level a row passes, and by cleanup, scrub and anticompaction. A detached one merges on its own schedule, up to 5 GiB. Stage 1 compares the whole cost of both</td></tr>
+<tr><th scope="row">Vector graphs have to be built again</th><td>None. Merging graphs is not solved here</td><td>All of it, for tables with many vectors. Graphs kept apart from the sstables are the way out, as in the existing design</td></tr>
+<tr><th scope="row">A detached index keeps one version of each document</th><td>Here old entries stay until compaction. Replicas skip the ones they know</td><td>Queues, and totals. A detached index pays for it with a lookup on every write</td></tr>
+<tr><th scope="row">The table can use any compaction strategy</th><td>Here the strategy decides how many segments a query reads</td><td>Tables with this index need large sstables</td></tr>
+</tbody></table></div>
+<p>In return the attached index needs no journal, no separate builds after streaming, and no refresh, which the existing design names as its own costs.</p>
+
+<h2>What a query can rely on</h2>
+<p>With three replicas in the datacenter and writes and queries at LOCAL_QUORUM:</p>
+<div class="scroll"><table class="wide"><thead><tr><th>Query</th><th>Finds every acknowledged row, no old or deleted one</th><th>Limits</th></tr></thead><tbody>
+<tr><th scope="row">Filter and sort on the document</th><td>yes</td><td>Pages are not a snapshot. A row that moves in the order between two reads can be skipped or seen twice, and one that expires during the query can be missing</td></tr>
+<tr><th scope="row">With a condition on another column</th><td>refused above ONE</td><td>One replica can lack the new document and the other the new column. Then neither lists a row that matches</td></tr>
+<tr><th scope="row">Text by relevance</th><td>yes, up to 1,000 rows</td><td>No pages beyond that</td></tr>
+<tr><th scope="row">Vector</th><td>approximate</td><td>SAI’s present graphs, which every compaction builds again</td></tr>
+<tr><th scope="row">Totals</th><td>release 2: of one replica. Release 3: yes</td><td>Release 3 refuses when every pair of replicas is too far apart</td></tr>
+</tbody></table></div>
+<p>As for a read by key, a replica rebuilt from one that missed the write, or a power loss before the commit log is synced, can lose an acknowledged write until repair.</p>
+
+<h2>At 5 to 20 TB per node</h2>
+<p>These are estimates from the <a href="../json-index-alternatives/">comparison</a>, for documents of 2 KB with 50 paths, stored in half that size.</p>
+<ul>
+<li><strong>Fewer, larger sstables.</strong> A lookup of a rare value reads the disk about once or twice in every segment. A target size of 20 GiB gives a 10 TB node about 160 segments, against 1,250 with today’s defaults and one data directory. The largest sstables are then 70 to 140 GB plus their index.</li>
+<li><strong>A few thousand such lookups a second for a whole cluster</strong>, whatever its size, if a node can read 500,000 blocks a second.</li>
+<li><strong>The index is read from disk.</strong> It is about as large as the data, or up to twice as large.</li>
+<li><strong>Compaction and streaming limits must be raised.</strong> The defaults of 64 and 24 MiB/s, and two compaction threads with one data directory, are far too low. Large sstables are streamed in parts and indexed again on arrival.</li>
+<li><strong>What stays expensive:</strong> totals over most of a node, filtered sorts where neither side is selective, and a vector in every document. Spreading the same data over more nodes helps.</li>
+</ul>
+
+<h2>Order of work</h2>
+<figure><div class="scroll"><svg viewBox="0 0 1000 300" role="img" aria-label="Prototype, then a decision, then three releases and two optional additions">
+<rect x="20" y="70" width="190" height="130" rx="4" class="gt"/><text x="115" y="96" class="t h" text-anchor="middle">Prototype</text><text x="115" y="122" class="t" text-anchor="middle">1: Lucene alone</text><text x="115" y="140" class="t" text-anchor="middle">2: a thin slice</text><text x="115" y="158" class="t" text-anchor="middle">inside Cassandra</text>
+<path d="M210 135H246" class="ar" marker-end="url(#a)"/>
+<rect x="250" y="70" width="150" height="130" rx="4" class="gt"/><text x="325" y="96" class="t h" text-anchor="middle">Decision</text><text x="325" y="122" class="t" text-anchor="middle">attached, detached,</text><text x="325" y="140" class="t" text-anchor="middle">or neither</text>
+<path d="M400 135H436" class="ar" marker-end="url(#a)"/>
+<rect x="440" y="70" width="170" height="130" rx="4" class="nw"/><text x="525" y="96" class="t h" text-anchor="middle">Release 1</text><text x="525" y="120" class="t" text-anchor="middle">filters, sorts, text,</text><text x="525" y="138" class="t" text-anchor="middle">SAI’s vectors,</text><text x="525" y="156" class="t" text-anchor="middle">at the query’s level</text>
+<path d="M610 135H636" class="ar" marker-end="url(#a)"/>
+<rect x="640" y="70" width="160" height="130" rx="4" class="nw"/><text x="720" y="96" class="t h" text-anchor="middle">Release 2</text><text x="720" y="120" class="t" text-anchor="middle">totals from one</text><text x="720" y="138" class="t" text-anchor="middle">replica; one bit per</text><text x="720" y="156" class="t" text-anchor="middle">row: is it newest?</text>
+<path d="M800 135H826" class="ar" marker-end="url(#a)"/>
+<rect x="830" y="70" width="150" height="130" rx="4" class="nw"/><text x="905" y="96" class="t h" text-anchor="middle">Release 3</text><text x="905" y="120" class="t" text-anchor="middle">totals at the</text><text x="905" y="138" class="t" text-anchor="middle">query’s level</text>
+<rect x="440" y="226" width="540" height="54" rx="4" class="sd"/><text x="710" y="248" class="t" text-anchor="middle">Only if real use asks for it: tables sorted by value for a few declared paths,</text><text x="710" y="268" class="t" text-anchor="middle">and vector graphs kept apart from the sstables</text>
+<text x="20" y="40" class="t s">Amber: before we commit to it.</text>
+</svg></div><figcaption>Release 1 replaces today’s shredded columns for filters, sorts, text and vectors. Changing one field on the server, which rewrites the document in a conditional write, can come at any time.</figcaption></figure>
+
+<h2>The prototype</h2>
+<p>It has two stages. The first needs no change in Cassandra and answers the questions that can sink the plan. The second is built only if the first passes. Its base is the DataStax Cassandra 5.0 line with the Lucene it has, 9.8, and the code is thrown away or rewritten afterwards.</p>
+
+<h3>Stage 1: Lucene alone</h3>
+<div class="scroll"><table class="wide"><thead><tr><th>Question</th><th>Measured</th><th>Go</th></tr></thead><tbody>
+<tr><th scope="row">Can compaction carry the index?</th><td>CPU per document for everything: indexing in memory and searching what is not in a segment yet, flush, and every merge on the way to the last level of a 10 TB node, about six. With 50 and 200 paths, outputs split as real compactions split them, and paths that differ between the inputs. Also time, memory and extra disk space of the largest merge, and the existing engine on the same documents</td><td>At most 850 µs per document at 50 paths. That is about half of a 32-core node at 20,000 writes a second, a budget we chose. Merges of the largest size keep up with the writes</td></tr>
+<tr><th scope="row">Are lookups and sorts fast enough from disk?</th><td>A few segments of their real size, 70 to 140 GB of data, with little memory for the page cache. A rare value, two conditions, a sorted page, and a filtered sort whose filter and order are linked. Memory for an open segment</td><td>Rare value: at most two reads per segment and condition, and 5 ms of CPU for 160 segments. Sorted page: 15 ms of CPU, with its disk reads reported. All open segments: at most 4 GB of heap. The linked case has no limit; its cost is reported</td></tr>
+<tr><th scope="row">Is the rule for sorted queries right?</th><td>A model of three replicas with missed writes and deletions, equal timestamps and sort values, expiry, paging, and writes during the query, compared with a sort of the reconciled rows</td><td>No difference beyond the limits stated above</td></tr>
+<tr><th scope="row">What does knowing the newest copy cost?</th><td>Disk reads and CPU to find the older copy of a row, at the density of a 10 TB node</td><td>No limit yet. It decides how release 2 is built</td></tr>
+</tbody></table></div>
+
+<h3>Stage 2: a thin slice inside Cassandra</h3>
+<ul>
+<li>CREATE INDEX on a JSON column, segments written at flush and merged by real compactions, a restart.</li>
+<li>One kind of filter and a sort on one path with paging, found as soon as the write is acknowledged.</li>
+<li>The sorted query over two of three replicas, with missed writes and a replica down.</li>
+<li>A queue with a million finished items in large sstables and 100 more finished every second. Go: 99% of pages of 20 take under 100 ms once the dead entries are known. The first page after a restart is measured apart. With 50,000 updates missed by one replica, a page is right or fails with a clear error.</li>
+<li>A long run at a steady write rate. Go: the backlog of compactions doesn’t grow.</li>
+<li>A randomised comparison with a plain scan of the table, on one node and with two of three replicas.</li>
+</ul>
+<p>Left out: vectors, totals, streaming of index files, several datacenters, upgrades, and most of the query language. Before we promise a density, the winner has to run at that density.</p>
+<p><strong>If stage 1 fails</strong> on merging at 50 paths, attaching Lucene segments is the wrong choice at this write rate. The existing design is next, but it has to pass the same lookups at this density, which it doesn’t aim for today. If it fails only at 200 paths, fewer paths get columns.</p>
+
+<h2>Decisions still needed</h2>
+<ol>
+<li><strong>Working with the existing implementation.</strong> Document semantics, query language, matcher and encodings can be the same in both plans. Agreeing on them now saves doing them twice, wherever the index ends up.</li>
+<li><strong>Kind of writes.</strong> Changing one small field rewrites the document and all its index entries in every design. If most writes do that, those fields belong in columns of their own, but then they can’t be combined with the document in one strict query.</li>
+<li><strong>Lookup rate.</strong> If a few thousand cold lookups a second for a whole cluster are not enough, the tables sorted by value move forward.</li>
+<li><strong>Vectors.</strong> How many documents have one, and whether those are often changed in other fields.</li>
+<li><strong>Release line.</strong> On a line with mutation tracking, one search could give a quorum answer. On 5.0 it takes two.</li>
+</ol>
+</main>
+</body></html>
