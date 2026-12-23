@@ -447,13 +447,13 @@ footer {
     <p class="lede">
       Two commits on top of <a href="https://github.com/JeremiahDJordan/cassandra/pull/2445">PR #2445</a>, which merges
       the posting lists of a range in one walk of its terms. Above 8,192 terms, the merge keeps no list open after the
-      walk. It reads the lists in windows of rows, the first one during the walk, so short lists are opened once.
+      walk. It reads the lists in windows of rows, the first one during the walk, so most short lists are opened once.
     </p>
     <div class="meta-pills">
       <a class="pill" href="https://github.com/JeremiahDJordan/cassandra/issues/2258">Issue #2258</a>
       <a class="pill" href="https://github.com/JeremiahDJordan/cassandra/pull/2259">PR #2259</a>
       <a class="pill" href="https://github.com/JeremiahDJordan/cassandra/pull/2445">Stacked on #2445</a>
-      <span class="pill">13 files &middot; <span class="num-add">+645</span> / <span class="num-del">-796</span></span>
+      <span class="pill">13 files &middot; <span class="num-add">+666</span> / <span class="num-del">-797</span></span>
       <span class="pill ok"><span class="dot-ok"></span>test &amp; test-latest: 0 failures</span>
       <span class="pill ok"><span class="dot-ok"></span>lint: PASS</span>
     </div>
@@ -558,10 +558,10 @@ footer {
           <rect x="196" y="170" width="152" height="130" rx="6" fill="var(--surface)" stroke="var(--c-eager)" stroke-width="1.25"/>
           <text x="205" y="187" font-size="11.2" font-weight="650" fill="var(--fg)">2. First Window</text>
           <text x="205" y="204" font-size="9.8" fill="var(--muted)">16 postings per list</text>
-          <text x="205" y="219" font-size="9.8" fill="var(--muted)">Small LIMIT: 1 per 4 lists</text>
-          <text x="205" y="234" font-size="9.8" fill="var(--muted)">Cut if later lists are</text>
-          <text x="205" y="249" font-size="9.8" fill="var(--muted)">much longer</text>
-          <text x="205" y="292" font-size="9.6" font-weight="600" fill="var(--good)">Short lists: opened once</text>
+          <text x="205" y="219" font-size="9.8" fill="var(--muted)">Small LIMIT or page: 1 per 4</text>
+          <text x="205" y="234" font-size="9.8" fill="var(--muted)">Cut if it has far more</text>
+          <text x="205" y="249" font-size="9.8" fill="var(--muted)">postings than expected</text>
+          <text x="205" y="292" font-size="9.6" font-weight="600" fill="var(--good)">Short lists: mostly once</text>
           <line x1="348" y1="235" x2="366" y2="235" stroke="var(--c-final)" stroke-width="1.6" marker-end="url(#arr-accent)"/>
           <rect x="370" y="170" width="150" height="130" rx="6" fill="var(--surface)" stroke="var(--c-hcd)" stroke-width="1.25"/>
           <text x="379" y="187" font-size="11.2" font-weight="650" fill="var(--fg)">3. Next Windows</text>
@@ -854,7 +854,7 @@ footer {
       series: [{ v: 1.21, color: COLORS.base }, { v: 0.96, color: COLORS.final, strong: true }] }
   ], { compact: true, perRow: true, unit: ' MB' });
 
-  const COMMITS = [{"sha": "7eb4925b5fc", "focus": "Windows of rows", "title": "Read the posting lists of a range in windows of rows", "add": 509, "del": 793}, {"sha": "f235f28624b", "focus": "Row limit", "title": "Read a smaller first window for range queries with a row limit", "add": 140, "del": 7}];
+  const COMMITS = [{"sha": "67623642617", "focus": "Windows of rows", "title": "Read the posting lists of a range in windows of rows", "add": 530, "del": 794}, {"sha": "debd76a1801", "focus": "Row limit", "title": "Read a smaller first window for range queries with a row limit", "add": 140, "del": 7}];
   document.getElementById('commits-tbody').innerHTML = COMMITS.map(c => `
     <tr>
       <td class="mono"><a href="https://github.com/JeremiahDJordan/cassandra/commit/${c.sha}">${c.sha}</a></td>
@@ -866,7 +866,7 @@ footer {
     </tr>
   `).join('');
 
-  const FILES = [{"name": "LazyMergePostingList.java", "scope": "prod", "add": 284, "del": 646}, {"name": "LazyMergePostingListTest.java", "scope": "test", "add": 215, "del": 114}, {"name": "LiteralRangeFewOpenPostingListsQueryTest.java", "scope": "test", "add": 61, "del": 0}, {"name": "TermsReader.java", "scope": "prod", "add": 33, "del": 17}, {"name": "QueryContextTest.java", "scope": "test", "add": 16, "del": 0}, {"name": "QueryContext.java", "scope": "prod", "add": 12, "del": 0}, {"name": "InvertedIndexSearcher.java", "scope": "prod", "add": 2, "del": 8}, {"name": "TermsReaderTest.java", "scope": "test", "add": 1, "del": 7}, {"name": "PostingsReader.java", "scope": "prod", "add": 7, "del": 0}, {"name": "IntArrayPostingList.java", "scope": "prod", "add": 6, "del": 0}, {"name": "CassandraRelevantProperties.java", "scope": "prod", "add": 2, "del": 3}, {"name": "OrdinalPostingList.java", "scope": "prod", "add": 5, "del": 0}, {"name": "MergePostingList.java", "scope": "prod", "add": 1, "del": 1}];
+  const FILES = [{"name": "LazyMergePostingList.java", "scope": "prod", "add": 286, "del": 646}, {"name": "LazyMergePostingListTest.java", "scope": "test", "add": 233, "del": 113}, {"name": "LiteralRangeFewOpenPostingListsQueryTest.java", "scope": "test", "add": 61, "del": 0}, {"name": "TermsReader.java", "scope": "prod", "add": 34, "del": 19}, {"name": "QueryContextTest.java", "scope": "test", "add": 16, "del": 0}, {"name": "QueryContext.java", "scope": "prod", "add": 12, "del": 0}, {"name": "InvertedIndexSearcher.java", "scope": "prod", "add": 2, "del": 8}, {"name": "TermsReaderTest.java", "scope": "test", "add": 1, "del": 7}, {"name": "PostingsReader.java", "scope": "prod", "add": 7, "del": 0}, {"name": "IntArrayPostingList.java", "scope": "prod", "add": 6, "del": 0}, {"name": "CassandraRelevantProperties.java", "scope": "prod", "add": 2, "del": 3}, {"name": "OrdinalPostingList.java", "scope": "prod", "add": 5, "del": 0}, {"name": "MergePostingList.java", "scope": "prod", "add": 1, "del": 1}];
   const maxLines = 930;
   document.getElementById('files-tbody').innerHTML = FILES.map(f => `
     <tr>
