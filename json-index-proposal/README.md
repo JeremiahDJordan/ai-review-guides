@@ -7,7 +7,8 @@ It picks one direction for HCD-740 out of the [five alternatives](../json-index-
 language and encodings, and put one Lucene segment per sstable inside SAI instead of a separate Lucene index with its own
 journal and merges. It is planned for nodes with 5 TB of documents, ideally 10 to 20 TB.
 
-AI agents wrote it, and other AI models reviewed it. A prototype has been started; nothing else is built.
+AI agents wrote it, and other AI models reviewed it. Stage 1 of the prototype is
+done and stage 2 has started, see [progress and results](../json-index-prototypes/README.md). Nothing else is built.
 
 - **The main gain** is one lifecycle: the index follows its sstable.
 - **The price** is that compaction also merges the index. The page answers the
@@ -15,4 +16,4 @@ AI agents wrote it, and other AI models reviewed it. A prototype has been starte
   against attaching one by one, and says what is left of them.
 - **The prototype** has two stages. The first measures Lucene alone: the CPU of all merges, lookups from disk, the rule
   for sorted queries over two replicas, and the cost of finding a row's older copy. The second is a thin slice inside
-  Cassandra, built only if the first passes. "Neither design" is a possible outcome.
+  Cassandra. A second prototype does the same with SAI's own structures. "Neither design" is a possible outcome.
