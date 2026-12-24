@@ -6,8 +6,7 @@ Two prototypes of an index attached to the sstables (HCD-740), measured beside t
 [existing implementation](https://github.com/eolivelli/cassandra/pull/281), which keeps its index apart from them. AI
 agents build and measure them. State of 24 December 2026: stage 1, the structures alone, is done for both. In stage 2, a
 working slice inside Cassandra, both filter and sort on one node and over two of three replicas. More random comparisons,
-the queue and the long run are under way, and Lucene in SAI doesn't remember dead entries yet. Both use the same
-coordinator.
+the queue and the long run are under way. Both use the same coordinator.
 
 | 50 paths, a node with 10 TB of data | Lucene in SAI | SAI's own structures | Existing engine |
 |---|---|---|---|
