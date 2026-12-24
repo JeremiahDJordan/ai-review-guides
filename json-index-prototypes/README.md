@@ -4,8 +4,9 @@ Read it as a web page: <https://jeremiahdjordan.github.io/ai-review-guides/json-
 
 Two prototypes of an index attached to the sstables (HCD-740), measured beside the engine of the
 [existing implementation](https://github.com/eolivelli/cassandra/pull/281), which keeps its index apart from them. AI
-agents build and measure them. State of 24 December 2026: stage 1, the structures alone, is done for both. Stage 2, a
-working slice inside Cassandra, has started for both.
+agents build and measure them. State of 24 December 2026: stage 1, the structures alone, is done for both. In stage 2, a
+working slice inside Cassandra, SAI's own structures filter and sort on one node and pass the first runs over two of
+three replicas. The first filter with Lucene in SAI is under way.
 
 | 50 paths, a node with 10 TB of data | Lucene in SAI | SAI's own structures | Existing engine |
 |---|---|---|---|
@@ -19,10 +20,13 @@ working slice inside Cassandra, has started for both.
 - Attaching Lucene saves neither CPU nor written bytes against the existing engine with the same contents. It saves the
   index build after a bootstrap if sstables are streamed whole, most of the segments, heap, and the read before an update
   as long as totals needn't be exact.
-- When little of the index is cached, both prototypes can miss their CPU limits. Lucene in SAI holds them if a cold page
-  of 4 KB costs up to about 11 µs of CPU. SAI's own structures miss for sorted pages whose filter keeps 0.1% of the rows.
+- With 1% of its index cached and read-ahead off, Lucene in SAI holds its CPU limits for lookups and sorted pages, unless
+  wide date ranges run beside them. This is computed from the cost of a cold page of 4 KB on a quiet x86 host, 4 to 10 µs.
+  SAI's own structures miss for sorted pages whose filter keeps 0.1% of the rows, by numbers from the busy machine.
+- A first look at a queue with a million finished items, with SAI's own structures: 99% of the pages take 9.0 ms or less once
+  the dead entries are known. Learning them, as after a restart, took about 24 s, and two queries timed out.
 - Lucene in SAI holds the limits of disk reads in its recommended layout only. SAI's own structures miss them for two
   frequent values and for wide date ranges.
-- All CPU numbers come from a busy machine and will be measured again on a quiet x86 host. The CPU of SAI's own structures
+- The other CPU numbers come from a busy machine and are being measured again on the quiet x86 host. The CPU of SAI's own structures
   is that of the thread, that of the other two of the whole process. The comparison of the three designs waits for the
   repeated numbers.
