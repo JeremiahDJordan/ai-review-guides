@@ -62,3 +62,5 @@ at 50 paths with a text field on both sides, computed.
 - All sizes leave out the file with the key of each row, 44 bytes a row in the own structures and 36 in Lucene in SAI.
 - A sorted page of the own structures over a node of 2.56 billion rows holds the limit of 15 ms, except for filters that keep
   about 1 of 10,000 rows, where it takes up to 50. For Lucene in SAI a whole node wasn't measured.
+- A fault of the own structures is being corrected. Documents over a limit, nearly always 2,000 members, that were there before
+  the index was created are left out of it without an error.
