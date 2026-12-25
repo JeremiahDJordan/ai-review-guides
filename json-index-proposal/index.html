@@ -43,7 +43,7 @@ nav{font-size:.95rem;margin:0 0 8px;display:flex;flex-wrap:wrap;gap:4px 14px}nav
 <h1>JSON index: put Lucene segments inside SAI, and prove it with a prototype</h1>
 <p class="lead">This proposal picks one direction for the JSON document index (HCD-740) from the <a href="../json-index-alternatives/">five alternatives</a> and the <a href="https://github.com/eolivelli/cassandra/pull/280">existing design</a>. It is planned for nodes with 5 TB of documents, ideally 10 to 20 TB, measured as compressed sstables without the index. AI agents wrote it, and other AI models reviewed it. Both prototypes are built and measured, see <a href="../json-index-prototypes/">progress and results</a>.</p>
 <div class="answer">
-<p><strong>Note, 25 December 2026.</strong> The <a href="../json-index-prototypes/#recommendation">comparison of the prototypes</a> confirms this direction if a few declared sort paths are enough. If users must sort by nearly any path, it recommends SAI’s own structures instead. The proposal below stays as it was written.</p>
+<p><strong>Note, 25 December 2026.</strong> The <a href="../json-index-prototypes/#recommendation">comparison of the prototypes</a> recommends SAI’s own structures now, with compression. Lucene in SAI, the direction of this proposal, stays a good second choice if a few declared sort paths are enough. The decision is the owner’s. The proposal below stays as it was written.</p>
 </div>
 <div class="answer">
 <p><strong>Proposal.</strong> Keep the existing design’s document semantics, query language and encodings. Change where the index lives: one Lucene segment per sstable, owned by SAI, instead of a separate Lucene index with its own journal and merges.</p>
