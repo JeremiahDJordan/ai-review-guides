@@ -16,8 +16,9 @@ size. **Lucene in SAI is a good second choice** if a few declared sort paths are
 text, with a format that others maintain. A write costs about the same in both. The decision is the owner's. This is for a node
 with 10 TB of data and 11 billion documents. The existing design is made for about a billion documents a node.
 
-Still open are whether sorts by nearly any path are needed, [tables by tenant](../json-index-search/README.md), the users' own
-documents, and the text searches of both designs, which run on the x86 host this afternoon.
+**One condition.** The filters of the own structures have to become much faster first, and that is under way. In the
+[run of the text searches](../json-index-search/README.md) on x86 a search for words in stock took 153 ms against 26. Still open
+are whether sorts by nearly any path are needed, tables by tenant, and the users' own documents.
 
 ## The final runs
 
