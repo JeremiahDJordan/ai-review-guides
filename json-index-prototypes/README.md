@@ -16,7 +16,7 @@ is one engine for filters, sorts and text, with a format that others maintain. I
 no team owns a format, it is Lucene in SAI with a column for each path, about 12.4 TB, or no sorting by any path. This is for
 a node with 10 TB of data and 11 billion documents. The existing design is made for about a billion documents a node.
 
-One decision is open, whether sorts by any path are needed. Before a commitment one run of the final build of
+Two decisions are open, sorts by any path and [tables by tenant](../json-index-search/README.md). Before a commitment one run of the final build of
 each on x86 is needed, because no single build has all the numbers.
 
 The five checks are answered.

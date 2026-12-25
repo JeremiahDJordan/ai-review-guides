@@ -11,8 +11,9 @@ AI models reviewed the plan. State of the morning of 25 December 2026.
   Ranked text works in tests with Lucene in SAI, on one node and on three replicas, and is being joined for SAI's own structures.
   Vector search with a filter passes its tests with SAI's own structures and is being measured. Words and vectors in one answer,
   counts and boosts are planned.
-- **Questions in plain words.** 20 real questions took 17 ms of CPU in the middle and 45 at worst over 10 million rows, under
-  load. For a billion rows on a node that is 0.6 s and 3.5 to 4.5 s, computed, so a cluster of such nodes answers some 50 a second.
+- **Questions in plain words.** 20 questions took 45 ms of CPU in the middle and 183 at worst over 40 million rows, and 27 and 42
+  with a filter that keeps 1%, under load. For a billion rows on a node that is 0.4 to 0.6 s and 2.5 to 3.4 s without a filter,
+  computed, so a cluster of such nodes answers some 50 to 80 a second.
 - **What it costs.** The start of a string and typing errors take up to 2 ms of CPU in a segment of 5.9 million products. A
   wildcard in front takes 50 to 450 ms, or 0.5 to 8 with keys of three characters. Two frequent words take about 11 s on a node of
   10 billion rows, computed. Patterns were measured on a shared virtual machine under load.
