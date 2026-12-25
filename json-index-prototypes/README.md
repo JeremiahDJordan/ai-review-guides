@@ -12,11 +12,11 @@ agents build and measure them, and other AI models reviewed the comparison. Stat
 five checks are answered and nothing in them speaks against it. One is open, and one needs a decision.** Lucene in SAI stays the alternative, and "neither" stays possible. The
 existing design recommends about 1 TB a node if all kinds of queries are to work.
 
-1. The largest merges on a full node, for both prototypes. Running.
+1. The largest merges on a full node. Passed for the own structures, 163 million rows in 15.6 minutes with 135 allowed.
+   Running for Lucene in SAI.
 2. Cold lookups of both on x86 under one mix of queries. Answered, and mixed. Neither holds every limit. The own structures
    are a little cheaper for narrow queries and far cheaper for the first page of a wide range. Lucene in SAI is cheaper for
-   all rows of wide ranges, and for sorted pages beside many of them when memory is short. That is
-   shown for ranges on one path only, whose values fit into its cache completely.
+   all rows of wide ranges, far cheaper on one path and with about half the reads on eight.
 3. Ranked text, with a small Lucene segment for the analyzed paths only. It works on its own beside either prototype. What
    a search may cost is to be decided, because several frequent words take 7 to 10 s of CPU on a node of 10 billion rows,
    computed in a straight line.
