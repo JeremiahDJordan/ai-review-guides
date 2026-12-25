@@ -8,8 +8,8 @@ agents build and measure them, and other AI models reviewed the comparison. Stat
 
 ## Recommendation, provisional
 
-**SAI's own structures are the front-runner for filters and sorts on nodes with 10 TB of data. Commit to them only when
-five checks pass. Two are open, and one needs a decision.** Lucene in SAI stays the alternative, and "neither" stays possible. The
+**SAI's own structures are the front-runner for filters and sorts on nodes with 10 TB of data. Commit to them when
+five checks are answered and nothing in them speaks against it. Two are open, and one needs a decision.** Lucene in SAI stays the alternative, and "neither" stays possible. The
 existing design recommends about 1 TB a node if all kinds of queries are to work.
 
 1. The largest merges on a full node, for both prototypes. Open.
@@ -18,8 +18,8 @@ existing design recommends about 1 TB a node if all kinds of queries are to work
    a search may cost is to be decided, because several frequent words take 7 to 10 s of CPU on a node of 10 billion rows,
    computed in a straight line.
 4. Memory before a flush. Answered, a node flushes 1.4 times as often as without an index. That costs memory, hardly CPU.
-5. Ranges and two frequent values in the own structures. Held for frequent values, at the limit for narrow ranges, over it
-   with more dates.
+5. Ranges and two frequent values in the own structures. Held for frequent values, at the limit for narrow ranges. Check 2
+   measures wide ranges for both prototypes.
 
 If nobody can own a format for years, it is Lucene in SAI. Disk and ranked text weigh less for it than before. As far as is
 known, the own structures no longer need more disk than its recommended layout, and the same text segment fits both. For nodes near 1 TB it is the existing engine.
