@@ -25,15 +25,15 @@ existing design recommends about 1 TB a node if all kinds of queries are to work
 5. Ranges and two frequent values in the own structures. Answered. Held for frequent values, over the limit for some ranges.
 
 If disk is the limit of a node and a few declared sort paths are enough, or if nobody can own a format for years, it is
-Lucene in SAI. With three declared paths its index is about a third smaller. Ranked text weighs less for it than before, because the same text segment fits both.
+Lucene in SAI. With three declared paths its index is about 30% smaller. Ranked text weighs less for it than before, because the same text segment fits both.
 For nodes near 1 TB it is the existing engine.
 
 | 50 paths, a node with 10 TB of data | Lucene in SAI | SAI's own structures | Existing engine |
 |---|---|---|---|
 | Sort on any path without declaring it | no | yes | no |
 | CPU per document over its life, limit 850 µs | 163 µs, with sort columns for three paths | about 93 µs, with a column for nearly every path | 293 µs, about 360 with the splits of its shards |
-| Index on disk, sorts on three declared paths | about 4.7 TB | about 7.1 TB, it always has the other columns too | 20 TB, 15 with strings cut, also without a column for each path about 10 |
-| Index on disk, sorts on nearly any path | about 12.4 TB | about 7.1 TB | not measured |
+| Index on disk, sorts on three declared paths | about 4.7 TB | about 6.6 TB, it always has the order of the other paths too | 20 TB, 15 with strings cut, also without a column for each path about 10 |
+| Index on disk, sorts on nearly any path | about 12.4 TB | about 6.6 TB | not measured |
 | Index kept in memory outside the heap | about 9 GB in the recommended layout | about 1 GB for each path of unique values in use | not measured |
 | Memory before a flush, per document | 0.5 to 0.6 KB as files; real memory not measured | 2.0 to 2.8 KB of real memory | not measured |
 | Segments | 160 | 160 | 6,000 to 13,000 |
@@ -47,8 +47,8 @@ For nodes near 1 TB it is the existing engine.
   287 µs with Lucene in SAI and 199 with the own structures, against 34 without an index. 99% of the writes took 4.7 and
   0.74 ms or less, against 0.17. The two runs are not equal, because the build of Lucene in SAI still had the hashes.
   The own structures had 36 full garbage collections of about 0.1 s in that run, from a change that is taken back.
-- The format of the own structures can be smaller. Reviews recommend small exact savings and optional compression, together
-  410 to 424 bytes a document instead of 641, computed.
-  Real documents of GitHub and Open Library take 563 to 1,677 bytes today and 437 to 1,453 with Zstd, measured. Without the
-  empty places in sort columns, for rows that don't have a path, they would take 330 to 930, computed. That is being built.
-  Lucene in SAI needs 592 bytes for all GitHub events with three sort paths, and 1,492 to 2,410 with 611.
+- The format of the own structures got smaller. Rare paths no longer have empty places in sort columns. 2 million GitHub
+  events take 878 bytes a document instead of 1,802, books of Open Library 433 instead of 583, and the generated orders 600
+  instead of 641, all measured. Optional compression with Zstd saves 13 to 24% on real documents.
+- All sizes leave out the file with the key of each row, 44 bytes a row in the own structures and 36 in Lucene in SAI.
+- New weak spot of the own structures: a filter and an ascending sort on fields that only one kind of document has.
