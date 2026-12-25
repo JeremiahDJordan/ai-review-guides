@@ -7,11 +7,12 @@ It picks one direction for HCD-740 out of the [five alternatives](../json-index-
 language and encodings, and put one Lucene segment per sstable inside SAI instead of a separate Lucene index with its own
 journal and merges. It is planned for nodes with 5 TB of documents, ideally 10 to 20 TB.
 
-**Note, 24 December 2026.** The [comparison of the prototypes](../json-index-prototypes/README.md) now favours SAI's own
-structures over Lucene in SAI. This is provisional, because its five checks aren't finished. The proposal stays as it was written.
+**Note, 25 December 2026.** The [comparison of the prototypes](../json-index-prototypes/README.md) confirms this direction if a
+few declared sort paths are enough. If users must sort by nearly any path, it recommends SAI's own structures instead. The
+proposal stays as it was written.
 
-AI agents wrote it, and other AI models reviewed it. Stage 1 of the prototype is
-done and stage 2 has started, see [progress and results](../json-index-prototypes/README.md). Nothing else is built.
+AI agents wrote it, and other AI models reviewed it. Both prototypes are
+built and measured, see [progress and results](../json-index-prototypes/README.md).
 
 - **The main gain** is one lifecycle: the index follows its sstable.
 - **The price** is that compaction also merges the index. The page answers the

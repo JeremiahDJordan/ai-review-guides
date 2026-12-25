@@ -6,12 +6,17 @@ Two prototypes of an index attached to the sstables (HCD-740), compared with the
 [existing implementation](https://github.com/eolivelli/cassandra/pull/281), which keeps its index apart from them. AI
 agents build and measure them, and other AI models reviewed the comparison. State of 25 December 2026.
 
-## Recommendation, provisional
+## Recommendation
 
-**SAI's own structures are the front-runner for filters and sorts on nodes with 10 TB of data. Commit to them when
-five checks are answered and nothing in them speaks against it. All five are answered, one decision is open, and the final
-recommendation is being reviewed.** Lucene in SAI stays the alternative, and "neither" stays possible. The
-existing design recommends about 1 TB a node if all kinds of queries are to work.
+**If users must be able to sort by nearly any path, it is SAI's own structures**, with optional compression, provided that a
+team owns the format for years. **If a few declared sort paths are enough, it is Lucene in SAI.** It is then as small, and it
+is one engine for filters, sorts and text, with a format that others maintain. This is for a node with 10 TB of data and 11
+billion documents. The existing design is made for about a billion documents a node.
+
+Two decisions are open, sorts by any path and what a text search may cost. Before a commitment one run of the final build of
+each on x86 is needed, because no single build has all the numbers.
+
+The five checks are answered.
 
 1. The largest merges on a full node. Passed for both. 163 million rows took Lucene in SAI 26 minutes on two threads
    and the own structures 16 on one, with 135 allowed.
@@ -25,9 +30,10 @@ existing design recommends about 1 TB a node if all kinds of queries are to work
    times with a setting that takes 3.5 GB more outside the heap.
 5. Ranges and two frequent values in the own structures. Answered. Held for frequent values, over the limit for some ranges.
 
-If nobody can own a format for years, it is Lucene in SAI. Disk speaks for it only if a few declared sort paths are enough
-and the own structures aren't compressed. Ranked text weighs less for it than before, because the same text segment fits both.
-For nodes near 1 TB it is the existing engine.
+Against the own structures speak two engines if ranked text is wanted, a format that only we have, dearer lookups in some
+mixes, more memory before a flush, and damage that isn't noticed everywhere. CPU alone doesn't justify them. The proposal
+allowed an own format at up to two thirds of Lucene's cores, and they need 57% at 50 paths, about 69% at 200, and about 72%
+at 50 paths with a text field on both sides, computed.
 
 | 50 paths, a node with 10 TB of data | Lucene in SAI | SAI's own structures | Existing engine |
 |---|---|---|---|
@@ -36,9 +42,9 @@ For nodes near 1 TB it is the existing engine.
 | Index on disk, sorts on three declared paths | about 4.7 TB | about 6.6 TB, 4.5 with Zstd | 20 TB, 15 with strings cut, also without a column for each path about 10 |
 | Index on disk, sorts on nearly any path | about 12.4 TB | about 6.6 TB, 4.5 with Zstd | not measured |
 | Index kept in memory outside the heap | about 9 GB in the recommended layout | about 1 GB for each path of unique values in use | not measured |
-| Memory before a flush, per document | 0.5 to 0.6 KB as files; real memory not measured | 2.0 to 2.8 KB of real memory | not measured |
+| Memory before a flush, per document | 0.5 to 0.6 KB as files; real memory not measured | 2.1 KB of real memory, 7.1 at 200 paths | not measured |
 | Segments | 160 | 160 | 6,000 to 13,000 |
-| Ranked text | a small Lucene segment, tried on its own | the same segment beside them, tried on its own | in its design |
+| Ranked text | one engine | a second engine, a small Lucene segment beside them | in its design |
 
 - CPU per document comes from a quiet x86 host, with the same contents and the same sum for both prototypes. Most other
   measurements come from an arm64 virtual machine shared with other work.
