@@ -28,7 +28,7 @@ known, the own structures no longer need more disk than its recommended layout, 
 |---|---|---|---|
 | Sort on any path without declaring it | no | yes | no |
 | CPU per document over its life, limit 850 µs | 323 to 347 µs, tuned 237 to 242 | 139 to 162 µs | 293 µs, about 360 with the splits of its shards |
-| Index on disk, computed for 11 billion documents | 10.8 TB, 7 in the recommended layout, being measured again with the same contents | about 7.1 TB, 15.5 at the end of stage 1 | 20 TB, 15 with strings cut, also without a column for each path about 10 |
+| Index on disk, computed for 11 billion documents | 10.8 TB, 7 in the recommended layout, both with hashes that are gone now; being measured again | about 7.1 TB, 15.5 at the end of stage 1 | 20 TB, 15 with strings cut, also without a column for each path about 10 |
 | Index kept in memory outside the heap | 11 to 15 GB in the recommended layout | about 1 GB for each path of unique values in use | not measured |
 | Memory before a flush, per document | 1.3 KB, tuned 0.9, as files; real memory not measured | 2.0 to 2.8 KB of real memory | not measured |
 | Segments | 160 | 160 | 6,000 to 13,000 |
@@ -39,5 +39,7 @@ known, the own structures no longer need more disk than its recommended layout, 
   other work.
 - The numbers for lookups with little cached don't compare yet, because they were not made in the same way.
 - Inside Cassandra both prototypes filter and sort on one node and over two of three replicas, and the random comparison
-  on the final code shows no difference in either. Both use the same coordinator. The two-hour run at a steady write rate
-  is under way.
+  on the final code shows no difference in either. Both use the same coordinator.
+- Lucene in SAI held 20,000 writes a second for two hours on the x86 host, and no compaction waited. The price of the index is
+  CPU of 231 µs a write against 34 without it in the first half hour. 99% of the writes took 4.7 ms or less, against 0.17.
+  SAI's own structures do the same run next.
