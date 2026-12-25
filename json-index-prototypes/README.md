@@ -17,7 +17,8 @@ existing design recommends about 1 TB a node if all kinds of queries are to work
 3. Ranked text, with a small Lucene segment for the analyzed paths only. It works on its own beside either prototype. What
    a search may cost is to be decided, because several frequent words take 7 to 10 s of CPU on a node of 10 billion rows,
    computed in a straight line.
-4. Memory before a flush. Answered, a node flushes 1.26 times as often as without an index. That costs memory, hardly CPU.
+4. Memory before a flush. Answered, it needs a setting. A node flushes 1.9 times as often as without an index, and 1.2
+   times with a setting that takes 3.5 GB more outside the heap.
 5. Ranges and two frequent values in the own structures. Held for frequent values, at the limit for narrow ranges. Check 2
    measures wide ranges for both prototypes.
 
@@ -44,3 +45,4 @@ For nodes near 1 TB it is the existing engine.
 - Both held 20,000 writes a second for two hours on the x86 host, and no compaction waited. CPU of the node per write was
   287 µs with Lucene in SAI and 199 with the own structures, against 34 without an index. 99% of the writes took 4.7 and
   0.74 ms or less, against 0.17. The two runs are not equal, because the build of Lucene in SAI still had the hashes.
+  The own structures had 36 full garbage collections of about 0.1 s in that run, from a change that is taken back.
