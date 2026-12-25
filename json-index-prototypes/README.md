@@ -52,5 +52,5 @@ For nodes near 1 TB it is the existing engine.
   641, and 410 with Zstd. Lucene in SAI takes 592 and 425 with three sort paths. Zstd costs 0.7 to 2 µs a document in each
   merge, and more reads and CPU for some lookups. All measured.
 - All sizes leave out the file with the key of each row, 44 bytes a row in the own structures and 36 in Lucene in SAI.
-- Weak spot of both: a filter and a sort within one kind of document. Much better in the own structures since a correction,
-  but still over the limit of 15 ms for a full node in both, computed from one segment.
+- A sorted page of the own structures over a node of 2.56 billion rows holds the limit of 15 ms, except for filters that keep
+  about 1 of 10,000 rows, where it takes up to 50. For Lucene in SAI a whole node wasn't measured.
