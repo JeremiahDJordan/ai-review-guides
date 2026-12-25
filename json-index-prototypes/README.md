@@ -9,16 +9,17 @@ agents build and measure them, and other AI models reviewed the comparison. Stat
 ## Recommendation, provisional
 
 **SAI's own structures are the front-runner for filters and sorts on nodes with 10 TB of data. Commit to them when
-five checks are answered and nothing in them speaks against it. One is open, and one needs a decision.** Lucene in SAI stays the alternative, and "neither" stays possible. The
+five checks are answered and nothing in them speaks against it. All five are answered, one decision is open, and the final
+recommendation is being reviewed.** Lucene in SAI stays the alternative, and "neither" stays possible. The
 existing design recommends about 1 TB a node if all kinds of queries are to work.
 
-1. The largest merges on a full node. Passed for the own structures, 163 million rows in 15.6 minutes with 135 allowed.
-   Running for Lucene in SAI.
+1. The largest merges on a full node. Passed for both. 163 million rows took Lucene in SAI 26 minutes on two threads
+   and the own structures 16 on one, with 135 allowed.
 2. Cold lookups of both on x86 under one mix of queries. Answered, and mixed. Neither holds every limit. The own structures
    are a little cheaper for narrow queries and far cheaper for the first page of a wide range. Lucene in SAI is cheaper for
    all rows of wide ranges, far cheaper on one path and with about half the reads on eight.
 3. Ranked text, with a small Lucene segment for the analyzed paths only. It works on its own beside either prototype. What
-   a search may cost is to be decided, because several frequent words take 7 to 10 s of CPU on a node of 10 billion rows,
+   a search may cost is to be decided, because several frequent words take 7 to 11 s of CPU on a node of 10 billion rows,
    computed in a straight line.
 4. Memory before a flush. Answered, it needs a setting. A node flushes 1.9 times as often as without an index, and 1.2
    times with a setting that takes 3.5 GB more outside the heap.
@@ -31,7 +32,7 @@ For nodes near 1 TB it is the existing engine.
 | 50 paths, a node with 10 TB of data | Lucene in SAI | SAI's own structures | Existing engine |
 |---|---|---|---|
 | Sort on any path without declaring it | no | yes | no |
-| CPU per document over its life, limit 850 µs | 163 µs, with sort columns for three paths | about 93 µs, with a column for nearly every path | 293 µs, about 360 with the splits of its shards |
+| CPU per document over its life, limit 850 µs | 163 to 175 µs, with sort columns for three paths | about 93 µs, with a column for nearly every path | 293 µs, about 360 with the splits of its shards |
 | Index on disk, sorts on three declared paths | about 4.7 TB | about 6.6 TB, 4.5 with Zstd | 20 TB, 15 with strings cut, also without a column for each path about 10 |
 | Index on disk, sorts on nearly any path | about 12.4 TB | about 6.6 TB, 4.5 with Zstd | not measured |
 | Index kept in memory outside the heap | about 9 GB in the recommended layout | about 1 GB for each path of unique values in use | not measured |
