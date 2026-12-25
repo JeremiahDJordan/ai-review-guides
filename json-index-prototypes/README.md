@@ -2,6 +2,8 @@
 
 Read it as a web page: <https://jeremiahdjordan.github.io/ai-review-guides/json-index-prototypes/>
 
+Patterns, typing errors, ranked text and vector search have [a page of their own](../json-index-search/README.md).
+
 Two prototypes of an index attached to the sstables (HCD-740), compared with the engine of the
 [existing implementation](https://github.com/eolivelli/cassandra/pull/281), which keeps its index apart from them. AI
 agents build and measure them, and other AI models reviewed the comparison. State of 25 December 2026.
@@ -64,3 +66,5 @@ at 50 paths with a text field on both sides, computed.
   about 1 of 10,000 rows, where it takes up to 50. For Lucene in SAI a whole node wasn't measured.
 - A fault of the own structures is corrected. Documents over a limit, nearly always 2,000 members, that were there before the
   index was created were left out of it without an error.
+- The third review of the own structures named 17 points at the edges. All are answered, and 45,941 random queries agree with a
+  scan since. Two reviewers are checking the corrections again.
