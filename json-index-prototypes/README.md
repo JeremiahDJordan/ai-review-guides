@@ -42,7 +42,7 @@ at 50 paths with a text field on both sides, computed.
 | CPU per document over its life, limit 850 µs | 163 to 175 µs, with sort columns for three paths | about 93 µs, with a column for nearly every path | 293 µs, about 360 with the splits of its shards |
 | Index on disk, sorts on three declared paths | about 4.7 TB | about 6.6 TB, 4.5 with Zstd | 20 TB, 15 with strings cut, also without a column for each path about 10 |
 | Index on disk, sorts on nearly any path | about 12.4 TB | about 6.6 TB, 4.5 with Zstd | not measured |
-| Index kept in memory outside the heap | about 9 GB in the recommended layout | about 1 GB for each path of unique values in use | not measured |
+| Index kept in memory outside the heap | about 9 GB in the recommended layout | for each path in use 0.7 GB with unique ids, up to 6.2 with long texts | not measured |
 | Memory before a flush, per document | 0.5 to 0.6 KB as files; real memory not measured | 2.1 KB of real memory, 7.1 at 200 paths | not measured |
 | Segments | 160 | 160 | 6,000 to 13,000 |
 | Ranked text | one engine | a second engine, a small Lucene segment beside them | in its design |
