@@ -10,8 +10,9 @@ agents build and measure them, and other AI models reviewed the comparison. Stat
 
 **If users must be able to sort by nearly any path, it is SAI's own structures**, with optional compression, provided that a
 team owns the format for years. **If a few declared sort paths are enough, it is Lucene in SAI.** It is then as small, and it
-is one engine for filters, sorts and text, with a format that others maintain. This is for a node with 10 TB of data and 11
-billion documents. The existing design is made for about a billion documents a node.
+is one engine for filters, sorts and text, with a format that others maintain. If any path is needed and
+no team owns a format, it is Lucene in SAI with a column for each path, about 12.4 TB, or no sorting by any path. This is for
+a node with 10 TB of data and 11 billion documents. The existing design is made for about a billion documents a node.
 
 Two decisions are open, sorts by any path and what a text search may cost. Before a commitment one run of the final build of
 each on x86 is needed, because no single build has all the numbers.
