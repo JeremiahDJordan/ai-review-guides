@@ -19,7 +19,7 @@ existing design recommends about 1 TB a node if all kinds of queries are to work
    are a little cheaper for narrow queries and far cheaper for the first page of a wide range. Lucene in SAI is cheaper for
    all rows of wide ranges, far cheaper on one path and with about half the reads on eight.
 3. Ranked text, with a small Lucene segment for the analyzed paths only. It works on its own beside either prototype. What
-   a search may cost is to be decided, because several frequent words take 7 to 11 s of CPU on a node of 10 billion rows,
+   a search may cost is to be decided, because two really frequent words take about 11 s of CPU on a node of 10 billion rows,
    computed in a straight line.
 4. Memory before a flush. Answered, it needs a setting. A node flushes 1.9 times as often as without an index, and 1.2
    times with a setting that takes 3.5 GB more outside the heap.
