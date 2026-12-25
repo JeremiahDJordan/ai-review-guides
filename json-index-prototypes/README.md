@@ -48,6 +48,7 @@ For nodes near 1 TB it is the existing engine.
   0.74 ms or less, against 0.17. The two runs are not equal, because the build of Lucene in SAI still had the hashes.
   The own structures had 36 full garbage collections of about 0.1 s in that run, from a change that is taken back.
 - The format of the own structures can be smaller. Reviews recommend small exact savings and optional compression, together
-  410 to 424 bytes a document instead of 641, computed. With 2 million real events of GitHub it takes 1,677 bytes a
-  document, and 853 of these are empty places in sort columns, for rows that don't have the path. That is being changed.
-  Lucene in SAI needs 592 with three sort paths, and 1,492 to 2,410 with 611.
+  410 to 424 bytes a document instead of 641, computed.
+  Real documents of GitHub and Open Library take 563 to 1,677 bytes today and 437 to 1,453 with Zstd, measured. Without the
+  empty places in sort columns, for rows that don't have a path, they would take 330 to 930, computed. That is being built.
+  Lucene in SAI needs 592 bytes for all GitHub events with three sort paths, and 1,492 to 2,410 with 611.
