@@ -9,18 +9,20 @@ agents build and measure them, and other AI models reviewed the comparison. Stat
 ## Recommendation, provisional
 
 **SAI's own structures are the front-runner for filters and sorts on nodes with 10 TB of data. Commit to them when
-five checks are answered and nothing in them speaks against it. Two are open, and one needs a decision.** Lucene in SAI stays the alternative, and "neither" stays possible. The
+five checks are answered and nothing in them speaks against it. One is open, and one needs a decision.** Lucene in SAI stays the alternative, and "neither" stays possible. The
 existing design recommends about 1 TB a node if all kinds of queries are to work.
 
-1. The largest merges on a full node, for both prototypes. Open.
-2. Cold lookups of both on x86 under one mix of queries. Open.
+1. The largest merges on a full node, for both prototypes. Running.
+2. Cold lookups of both on x86 under one mix of queries. Answered, and mixed. Neither holds every limit. The own structures
+   are a little cheaper for narrow queries and far cheaper for the first page of a wide range. Lucene in SAI is cheaper for
+   all rows of wide ranges, and for sorted pages beside many of them when memory is short. That is
+   shown for ranges on one path only, whose values fit into its cache completely.
 3. Ranked text, with a small Lucene segment for the analyzed paths only. It works on its own beside either prototype. What
    a search may cost is to be decided, because several frequent words take 7 to 10 s of CPU on a node of 10 billion rows,
    computed in a straight line.
 4. Memory before a flush. Answered, it needs a setting. A node flushes 1.9 times as often as without an index, and 1.2
    times with a setting that takes 3.5 GB more outside the heap.
-5. Ranges and two frequent values in the own structures. Held for frequent values, at the limit for narrow ranges. Check 2
-   measures wide ranges for both prototypes.
+5. Ranges and two frequent values in the own structures. Answered. Held for frequent values, over the limit for some ranges.
 
 If disk is the limit of a node and a few declared sort paths are enough, or if nobody can own a format for years, it is
 Lucene in SAI. With three declared paths its index is about a third smaller. Ranked text weighs less for it than before, because the same text segment fits both.
@@ -39,7 +41,6 @@ For nodes near 1 TB it is the existing engine.
 
 - CPU per document comes from a quiet x86 host, with the same contents and the same sum for both prototypes. Most other
   measurements come from an arm64 virtual machine shared with other work.
-- The numbers for lookups with little cached don't compare yet, because they were not made in the same way.
 - Inside Cassandra both prototypes filter and sort on one node and over two of three replicas, and the random comparison
   on the final code shows no difference in either. Both use the same coordinator.
 - Both held 20,000 writes a second for two hours on the x86 host, and no compaction waited. CPU of the node per write was
@@ -49,3 +50,4 @@ For nodes near 1 TB it is the existing engine.
 - The format of the own structures can be smaller. Reviews recommend small exact savings and optional compression, together
   410 to 424 bytes a document instead of 641, computed. With 2 million real events of GitHub it takes 1,677 bytes a
   document, and 853 of these are empty places in sort columns, for rows that don't have the path. That is being changed.
+  Lucene in SAI needs 592 with three sort paths, and 1,492 to 2,410 with 611.
