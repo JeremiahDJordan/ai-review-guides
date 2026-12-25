@@ -8,7 +8,7 @@ language and encodings, and put one Lucene segment per sstable inside SAI instea
 journal and merges. It is planned for nodes with 5 TB of documents, ideally 10 to 20 TB.
 
 **Note, 24 December 2026.** The [comparison of the prototypes](../json-index-prototypes/README.md) now favours SAI's own
-structures over Lucene in SAI. This is provisional, because five checks are open. The proposal stays as it was written.
+structures over Lucene in SAI. This is provisional, because its five checks aren't finished. The proposal stays as it was written.
 
 AI agents wrote it, and other AI models reviewed it. Stage 1 of the prototype is
 done and stage 2 has started, see [progress and results](../json-index-prototypes/README.md). Nothing else is built.

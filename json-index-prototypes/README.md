@@ -9,17 +9,19 @@ agents build and measure them, and other AI models reviewed the comparison. Stat
 ## Recommendation, provisional
 
 **SAI's own structures are the front-runner for filters and sorts on nodes with 10 TB of data. Commit to them only when
-five checks pass, and all five are open.** Lucene in SAI stays the alternative, and "neither" stays possible. The
+five checks pass. Four are open, and one needs a decision.** Lucene in SAI stays the alternative, and "neither" stays possible. The
 existing design recommends about 1 TB a node if all kinds of queries are to work.
 
 1. The largest merges on a full node, for both prototypes.
 2. Cold lookups of both on x86 under one mix of queries.
-3. Ranked text, with a small Lucene segment for the analyzed paths only.
+3. Ranked text, with a small Lucene segment for the analyzed paths only. It works on its own beside either prototype. What
+   a search may cost is to be decided, because several frequent words take 7 to 10 s of CPU on a node of 10 billion rows,
+   computed in a straight line.
 4. Memory before a flush, and what more flushes add to the merges.
 5. Ranges and two frequent values in the own structures under the limits.
 
-If ranked text has to be in the first release, if disk is the limit of a node, or if nobody can own a format for years,
-it is Lucene in SAI. For nodes near 1 TB it is the existing engine.
+If disk is the limit of a node, or if nobody can own a format for years, it is Lucene in SAI. Ranked text weighs less for
+it than before, because the same text segment fits both. For nodes near 1 TB it is the existing engine.
 
 | 50 paths, a node with 10 TB of data | Lucene in SAI | SAI's own structures | Existing engine |
 |---|---|---|---|
@@ -29,7 +31,7 @@ it is Lucene in SAI. For nodes near 1 TB it is the existing engine.
 | Index kept in memory outside the heap | 11 to 15 GB in the recommended layout | about 1 GB for each path of unique values in use | not measured |
 | Memory before a flush, per document | 1.3 KB, tuned 0.9, as files; real memory not measured | 3.0 KB of real memory, 2.6 with strings cut | not measured |
 | Segments | 160 | 160 | 6,000 to 13,000 |
-| Ranked text | Lucene has it, not used in the prototype yet | missing | in its design |
+| Ranked text | a small Lucene segment, tried on its own | the same segment beside them, tried on its own | in its design |
 
 - CPU per document comes from a quiet x86 host. Most other measurements come from an arm64 virtual machine shared with
   other work.
