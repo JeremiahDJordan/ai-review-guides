@@ -16,7 +16,7 @@ is one engine for filters, sorts and text, with a format that others maintain. I
 no team owns a format, it is Lucene in SAI with a column for each path, about 12.4 TB, or no sorting by any path. This is for
 a node with 10 TB of data and 11 billion documents. The existing design is made for about a billion documents a node.
 
-Two decisions are open, sorts by any path and what a text search may cost. Before a commitment one run of the final build of
+One decision is open, whether sorts by any path are needed. Before a commitment one run of the final build of
 each on x86 is needed, because no single build has all the numbers.
 
 The five checks are answered.
@@ -26,8 +26,8 @@ The five checks are answered.
 2. Cold lookups of both on x86 under one mix of queries. Answered, and mixed. Neither holds every limit. The own structures
    are a little cheaper for narrow queries and far cheaper for the first page of a wide range. Lucene in SAI is cheaper for
    all rows of wide ranges, far cheaper on one path and with about half the reads on eight.
-3. Ranked text, with a small Lucene segment for the analyzed paths only. It works on its own beside either prototype. What
-   a search may cost is to be decided, because two really frequent words take about 11 s of CPU on a node of 10 billion rows,
+3. Ranked text, with a small Lucene segment for the analyzed paths only. It works on its own beside either prototype. A
+   search ends with an error at a limit, which is being built, because two really frequent words take about 11 s of CPU on a node of 10 billion rows,
    computed in a straight line.
 4. Memory before a flush. Answered, it needs a setting. A node flushes 1.9 times as often as without an index, and 1.2
    times with a setting that takes 3.5 GB more outside the heap.
@@ -67,4 +67,5 @@ at 50 paths with a text field on both sides, computed.
 - A fault of the own structures is corrected. Documents over a limit, nearly always 2,000 members, that were there before the
   index was created were left out of it without an error.
 - The third review of the own structures named 17 points at the edges. All are answered, and 45,941 random queries agree with a
-  scan since. Two reviewers are checking the corrections again.
+  scan since. Two reviewers checked them again and found no wrong
+  answer. Further faults at the edges are being corrected.
