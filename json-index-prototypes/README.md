@@ -6,7 +6,7 @@ Patterns, typing errors, ranked text and vector search have [a page of their own
 
 Two prototypes of an index attached to the sstables (HCD-740), compared with the engine of the
 [existing implementation](https://github.com/eolivelli/cassandra/pull/281), which keeps its index apart from them. AI
-agents build and measure them, and other AI models reviewed the comparison. State of 25 December 2026.
+agents build and measure them, and other AI models reviewed the comparison. State of 26 December 2026.
 
 ## Recommendation
 
@@ -16,9 +16,10 @@ size. **Lucene in SAI is a good second choice** if a few declared sort paths are
 text, with a format that others maintain. A write costs about the same in both. The decision is the owner's. This is for a node
 with 10 TB of data and 11 billion documents. The existing design is made for about a billion documents a node.
 
-**One condition.** The filters of the own structures have to become much faster first, and that is under way. In the
-[run of the text searches](../json-index-search/README.md) on x86 a search for words in stock took 153 ms against 26. Still open
-are whether sorts by nearly any path are needed, tables by tenant, and the users' own documents.
+**The text searches are about level.** In their [second run on x86](../json-index-search/README.md) Lucene in SAI is clearly
+faster in 14 of 110 kinds of search and the own structures in 17, without writes. Beside writes the own structures answer 248 to
+274 searches a second and Lucene in SAI 188 to 196. The filters that were slow in the first run are corrected. The owner hasn't
+decided yet. Still open are whether sorts by nearly any path are needed, tables by tenant, and the users' own documents.
 
 ## The final runs
 
