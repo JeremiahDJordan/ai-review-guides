@@ -1,0 +1,2771 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cassandra 5.0 JSON Index — Architecture &amp; On-Disk Format Design Guide</title>
+<meta name="description" content="Byte-level architecture, interactive animated data-flow diagrams, and on-disk file format specification for the Cassandra 5.0 JSON index.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root {
+  --bg: #f5f7fa;
+  --surface: #ffffff;
+  --surface-2: #edf1f6;
+  --surface-3: #e4eaf2;
+  --fg: #151c27;
+  --fg-2: #445063;
+  --muted: #5d6a7e;
+  --line: #d4dce6;
+  --code-bg: #eef2f7;
+
+  /* Semantic accents */
+  --pri: #1666b8;
+  --pri-soft: #e7f2fd;
+  --pri-border: #80b4ea;
+  --amb: #b8690a;
+  --amb-soft: #fef4e6;
+  --amb-border: #e5b776;
+  --ok: #157a4c;
+  --ok-soft: #e3f5ec;
+  --ok-border: #7bc7a0;
+  --comp: #962f82;
+  --comp-soft: #f8e8f5;
+  --comp-border: #d896cb;
+  --vec: #0f766e;
+  --vec-soft: #e6f6f4;
+  --vec-border: #76c7bf;
+  --bad: #c0392b;
+  --bad-soft: #fdebe9;
+  --bad-border: #e69c95;
+  --neu: #5a6978;
+  --neu-soft: #eef2f6;
+  --warn-soft: #fef8e4;
+  --warn-border: #e2c26b;
+
+  --radius: 10px;
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --font-head: "Space Grotesk", "IBM Plex Sans", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e131a;
+    --surface: #151c25;
+    --surface-2: #1c2531;
+    --surface-3: #243040;
+    --fg: #e7edf5;
+    --fg-2: #b5c0d0;
+    --muted: #8b98ac;
+    --line: #2a3546;
+    --code-bg: #1e2835;
+
+    --pri: #5ea3f5;
+    --pri-soft: #142538;
+    --pri-border: #2c5b8e;
+    --amb: #e59e3c;
+    --amb-soft: #2b2113;
+    --amb-border: #7c541d;
+    --ok: #4cc38a;
+    --ok-soft: #122b20;
+    --ok-border: #256b4b;
+    --comp: #d774c4;
+    --comp-soft: #2c1829;
+    --comp-border: #7c3870;
+    --vec: #2dd4bf;
+    --vec-soft: #112b2a;
+    --vec-border: #246d68;
+    --bad: #f2746b;
+    --bad-soft: #361917;
+    --bad-border: #873a34;
+    --neu: #94a3b3;
+    --neu-soft: #1c242f;
+    --warn-soft: #2d2612;
+    --warn-border: #7a6423;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0e131a;
+  --surface: #151c25;
+  --surface-2: #1c2531;
+  --surface-3: #243040;
+  --fg: #e7edf5;
+  --fg-2: #b5c0d0;
+  --muted: #8b98ac;
+  --line: #2a3546;
+  --code-bg: #1e2835;
+
+  --pri: #5ea3f5;
+  --pri-soft: #142538;
+  --pri-border: #2c5b8e;
+  --amb: #e59e3c;
+  --amb-soft: #2b2113;
+  --amb-border: #7c541d;
+  --ok: #4cc38a;
+  --ok-soft: #122b20;
+  --ok-border: #256b4b;
+  --comp: #d774c4;
+  --comp-soft: #2c1829;
+  --comp-border: #7c3870;
+  --vec: #2dd4bf;
+  --vec-soft: #112b2a;
+  --vec-border: #246d68;
+  --bad: #f2746b;
+  --bad-soft: #361917;
+  --bad-border: #873a34;
+  --neu: #94a3b3;
+  --neu-soft: #1c242f;
+  --warn-soft: #2d2612;
+  --warn-border: #7a6423;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-padding-top: 20px; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.64 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 24px 18px 72px;
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 30px;
+}
+
+nav.toc {
+  position: sticky;
+  top: 20px;
+  align-self: start;
+  font-size: 13px;
+}
+nav.toc .home {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 10px;
+  font: 600 11.5px/1 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--pri);
+  text-decoration: none;
+}
+nav.toc .home:hover { text-decoration: underline; }
+nav.toc .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 12px;
+  font: 600 11.5px/1 var(--font-mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--pri);
+}
+nav.toc .toc-group {
+  font: 600 10.5px/1.2 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 14px 0 5px 10px;
+}
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+nav.toc a.s {
+  color: var(--muted);
+  text-decoration: none;
+  display: block;
+  padding: 4px 10px;
+  border-left: 2px solid var(--line);
+  transition: color 0.15s, border-color 0.15s;
+}
+nav.toc a.s:hover, nav.toc a.s:focus-visible, nav.toc a.s.current {
+  color: var(--pri);
+  border-left-color: var(--pri);
+}
+
+main {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 28px 36px 46px;
+  box-shadow: var(--shadow-sm);
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.topbar-badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--fg-2);
+}
+.badge-pri { border-color: var(--pri-border); background: var(--pri-soft); color: var(--pri); }
+.badge-ok { border-color: var(--ok-border); background: var(--ok-soft); color: var(--ok); }
+.badge-comp { border-color: var(--comp-border); background: var(--comp-soft); color: var(--comp); }
+.badge-amb { border-color: var(--amb-border); background: var(--amb-soft); color: var(--amb); }
+
+.theme-btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--fg-2);
+  font: 500 12px/1 var(--font-body);
+  padding: 7px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.theme-btn:hover { color: var(--fg); border-color: var(--pri); }
+
+h1 {
+  font: 700 clamp(1.75rem, 3.1vw, 2.35rem)/1.15 var(--font-head);
+  margin: 0 0 12px;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+h2 {
+  font: 600 22px/1.25 var(--font-head);
+  margin: 46px 0 12px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+  letter-spacing: -0.01em;
+}
+h3 {
+  font: 600 17px/1.3 var(--font-head);
+  margin: 26px 0 8px;
+}
+h4 {
+  font: 600 14.5px/1.3 var(--font-head);
+  margin: 16px 0 6px;
+}
+p, li { max-width: 80ch; }
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 14px; padding-left: 22px; }
+li { margin-bottom: 5px; }
+a { color: var(--pri); text-underline-offset: 2px; }
+
+code {
+  font: 12.6px/1.4 var(--font-mono);
+  background: var(--code-bg);
+  padding: 1px 5px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+pre {
+  overflow-x: auto;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  padding: 12px 14px;
+  border-radius: 8px;
+  font: 12.5px/1.52 var(--font-mono);
+  margin: 12px 0 16px;
+}
+pre code { background: none; padding: 0; }
+.lead { font-size: 15.8px; color: var(--fg-2); max-width: 78ch; margin-bottom: 18px; }
+.note { font-size: 13px; color: var(--muted); }
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0 22px;
+}
+.kpi {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--pri);
+  border-radius: var(--radius);
+  padding: 13px 15px;
+}
+.kpi.k-ok { border-top-color: var(--ok); }
+.kpi.k-comp { border-top-color: var(--comp); }
+.kpi.k-amb { border-top-color: var(--amb); }
+.kpi-label { font-size: 11.5px; color: var(--muted); font-weight: 500; }
+.kpi-val {
+  font: 700 20px/1.2 var(--font-head);
+  margin: 4px 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-sub { font-size: 11.5px; color: var(--fg-2); line-height: 1.42; }
+
+.callout {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--pri);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin: 16px 0;
+}
+.callout.warn { border-left-color: var(--amb); background: var(--amb-soft); }
+.callout.ok { border-left-color: var(--ok); background: var(--ok-soft); }
+.callout.comp { border-left-color: var(--comp); background: var(--comp-soft); }
+.callout p:last-child, .callout ul:last-child { margin-bottom: 0; }
+
+.tbl {
+  overflow-x: auto;
+  margin: 14px 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13.1px;
+}
+th, td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+th {
+  background: var(--surface-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+tr:last-child td { border-bottom: 0; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.sw {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 6px;
+  vertical-align: 0;
+}
+.sw-pri { background: var(--pri); }
+.sw-amb { background: var(--amb); }
+.sw-ok { background: var(--ok); }
+.sw-comp { background: var(--comp); }
+.sw-vec { background: var(--vec); }
+.sw-bad { background: var(--bad); }
+.sw-neu { background: var(--neu); }
+
+.two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 14px 0 18px;
+}
+.three-col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 14px 0 18px;
+}
+.mini-card {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px 16px;
+  font-size: 13.4px;
+}
+.mini-card h4 { margin: 0 0 8px; }
+.mini-card p:last-child, .mini-card ul:last-child { margin-bottom: 0; }
+
+figure {
+  margin: 18px 0 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+.svg-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+figure svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 720px;
+}
+figcaption {
+  margin-top: 10px;
+  font-size: 12.8px;
+  color: var(--muted);
+  max-width: 86ch;
+}
+
+/* SVG shared classes */
+svg .t { fill: var(--fg); font: 12px var(--font-body); }
+svg .t.b { font-weight: 600; }
+svg .t.h { font: 600 13px var(--font-head); fill: var(--fg); }
+svg .t.s { fill: var(--fg-2); font-size: 11.5px; }
+svg .t.xs { fill: var(--muted); font-size: 10.5px; }
+svg .t.mono { fill: var(--fg); font: 11px var(--font-mono); }
+svg .t.mono.b { font-weight: 600; }
+svg .t.mono-sm { fill: var(--fg-2); font: 10.2px var(--font-mono); }
+svg .pri-txt { fill: var(--pri); }
+svg .amb-txt { fill: var(--amb); }
+svg .ok-txt { fill: var(--ok); }
+svg .comp-txt { fill: var(--comp); }
+svg .vec-txt { fill: var(--vec); }
+svg .bad-txt { fill: var(--bad); }
+
+svg .panel-neu { fill: var(--neu-soft); stroke: var(--line); stroke-width: 1; }
+svg .panel-pri { fill: var(--pri-soft); stroke: var(--pri-border); stroke-width: 1.2; }
+svg .panel-amb { fill: var(--amb-soft); stroke: var(--amb-border); stroke-width: 1.2; }
+svg .panel-ok { fill: var(--ok-soft); stroke: var(--ok-border); stroke-width: 1.2; }
+svg .panel-comp { fill: var(--comp-soft); stroke: var(--comp-border); stroke-width: 1.2; }
+svg .panel-vec { fill: var(--vec-soft); stroke: var(--vec-border); stroke-width: 1.2; }
+svg .panel-bad { fill: var(--bad-soft); stroke: var(--bad-border); stroke-width: 1.2; }
+
+svg .card-neu { fill: var(--surface); stroke: var(--line); stroke-width: 1.2; }
+svg .card-pri { fill: var(--surface); stroke: var(--pri); stroke-width: 1.5; }
+svg .card-amb { fill: var(--surface); stroke: var(--amb); stroke-width: 1.5; }
+svg .card-ok { fill: var(--surface); stroke: var(--ok); stroke-width: 1.5; }
+svg .card-comp { fill: var(--surface); stroke: var(--comp); stroke-width: 1.5; }
+svg .card-vec { fill: var(--surface); stroke: var(--vec); stroke-width: 1.5; }
+svg .card-bad { fill: var(--surface); stroke: var(--bad); stroke-width: 1.5; }
+svg .card-dashed { fill: var(--surface); stroke: var(--neu); stroke-width: 1.2; stroke-dasharray: 4 3; }
+
+svg .edge { fill: none; stroke: var(--line); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg .edge-pri { fill: none; stroke: var(--pri); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+svg .edge-amb { fill: none; stroke: var(--amb); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+svg .edge-ok { fill: none; stroke: var(--ok); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+svg .edge-comp { fill: none; stroke: var(--comp); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+svg .edge-vec { fill: none; stroke: var(--vec); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+svg .edge-bad { fill: none; stroke: var(--bad); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+svg .edge-neu { fill: none; stroke: var(--neu); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+svg .mk-pri { fill: var(--pri); }
+svg .mk-amb { fill: var(--amb); }
+svg .mk-ok { fill: var(--ok); }
+svg .mk-comp { fill: var(--comp); }
+svg .mk-vec { fill: var(--vec); }
+svg .mk-bad { fill: var(--bad); }
+svg .mk-neu { fill: var(--neu); }
+
+/* Centerpiece Animated Architecture Diagram */
+.flow-shell {
+  margin: 18px 0 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+}
+.ctrl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.seg-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: var(--surface-2);
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.seg-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--fg-2);
+  font: 500 12.2px/1.2 var(--font-body);
+  padding: 6px 11px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.seg-btn:hover { color: var(--fg); }
+.seg-btn.active {
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  font-weight: 600;
+}
+
+.flow-svg-box {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  overflow-x: auto;
+}
+.flow-svg-box svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 820px;
+}
+
+svg .arch-node {
+  transition: opacity 0.28s ease;
+}
+svg .arch-node .node-bg {
+  fill: var(--surface);
+  stroke: var(--line);
+  stroke-width: 1.4;
+  transition: stroke 0.25s ease, stroke-width 0.25s ease, fill 0.25s ease, filter 0.25s ease;
+}
+svg .arch-node.dim { opacity: 0.34; }
+svg .arch-node.active-pri .node-bg { stroke: var(--pri); stroke-width: 2.6; fill: var(--pri-soft); }
+svg .arch-node.active-amb .node-bg { stroke: var(--amb); stroke-width: 2.6; fill: var(--amb-soft); }
+svg .arch-node.active-ok .node-bg { stroke: var(--ok); stroke-width: 2.6; fill: var(--ok-soft); }
+svg .arch-node.active-comp .node-bg { stroke: var(--comp); stroke-width: 2.6; fill: var(--comp-soft); }
+svg .arch-node.active-vec .node-bg { stroke: var(--vec); stroke-width: 2.6; fill: var(--vec-soft); }
+svg .arch-node.active-bad .node-bg { stroke: var(--bad); stroke-width: 2.6; fill: var(--bad-soft); }
+
+svg .flow-edge {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.6;
+  opacity: 0.35;
+  transition: stroke 0.25s, stroke-width 0.25s, opacity 0.25s;
+}
+svg .flow-edge.lit {
+  opacity: 1;
+  stroke-width: 2.6;
+  stroke-dasharray: 8 5;
+  animation: edgeFlow 0.9s linear infinite;
+}
+svg .flow-edge.lit-pri { stroke: var(--pri); }
+svg .flow-edge.lit-amb { stroke: var(--amb); }
+svg .flow-edge.lit-ok { stroke: var(--ok); }
+svg .flow-edge.lit-comp { stroke: var(--comp); }
+svg .flow-edge.lit-vec { stroke: var(--vec); }
+svg .flow-edge.lit-bad { stroke: var(--bad); }
+
+@keyframes edgeFlow {
+  to { stroke-dashoffset: -26; }
+}
+
+.hud-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.hud-cell {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 12px;
+  min-width: 0;
+}
+.hud-k {
+  font: 600 10.5px/1.2 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.hud-v {
+  font: 600 13px/1.35 var(--font-mono);
+  color: var(--fg);
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+
+.play-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--fg);
+  font: 500 12.4px/1 var(--font-body);
+  padding: 7px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.btn:hover { border-color: var(--pri); }
+.btn.primary { background: var(--pri); border-color: var(--pri); color: #ffffff; }
+.btn.active-toggle { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); font-weight: 600; }
+.speed-sel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-left: 4px;
+}
+.step-dots { display: inline-flex; gap: 7px; margin-left: auto; align-items: center; }
+.step-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--line);
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.15s, background 0.15s;
+}
+.step-dot.on { background: var(--pri); transform: scale(1.25); }
+
+.narr-box {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--pri);
+  border-radius: 8px;
+  padding: 12px 16px;
+  background: var(--surface-2);
+  font-size: 13.5px;
+}
+.narr-box.tone-amb { border-left-color: var(--amb); }
+.narr-box.tone-ok { border-left-color: var(--ok); }
+.narr-box.tone-comp { border-left-color: var(--comp); }
+.narr-box.tone-vec { border-left-color: var(--vec); }
+.narr-box.tone-bad { border-left-color: var(--bad); }
+.narr-box h4 { margin: 0 0 5px; font-size: 14.5px; }
+.narr-box p { margin: 0; max-width: none; }
+
+/* Interactive byte explorers */
+svg .reg { cursor: pointer; }
+svg .reg rect { transition: stroke-width 0.15s, filter 0.15s; }
+svg .reg:hover rect, svg .reg:focus-visible rect { stroke-width: 2.5; }
+svg .reg.on rect { stroke-width: 2.8; filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.15)); }
+
+.inspector {
+  margin-top: 12px;
+  padding: 13px 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--pri);
+  border-radius: 8px;
+  font-size: 13.4px;
+}
+.inspector h4 { margin: 0 0 5px; font-size: 14.5px; }
+.inspector .meta-line {
+  font: 12px/1.5 var(--font-mono);
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.inspector p:last-child { margin-bottom: 0; max-width: none; }
+
+/* Byte strip for key encoder explorer */
+.byte-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+.bchip {
+  border-radius: 7px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  min-width: 78px;
+}
+.bchip.c-pri { background: var(--pri-soft); border-color: var(--pri-border); }
+.bchip.c-amb { background: var(--amb-soft); border-color: var(--amb-border); }
+.bchip.c-ok { background: var(--ok-soft); border-color: var(--ok-border); }
+.bchip.c-comp { background: var(--comp-soft); border-color: var(--comp-border); }
+.bchip.c-vec { background: var(--vec-soft); border-color: var(--vec-border); }
+.bchip-lbl {
+  font: 600 10px/1.2 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.bchip-hex {
+  font: 600 12.5px/1.4 var(--font-mono);
+  color: var(--fg);
+  margin-top: 2px;
+  word-break: break-all;
+}
+.bchip-note {
+  font-size: 11px;
+  color: var(--fg-2);
+  margin-top: 2px;
+}
+
+.mode-pane { display: none; }
+.mode-pane.active { display: block; }
+
+footer {
+  margin-top: 44px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+@media (max-width: 960px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 14px 12px 56px; }
+  nav.toc {
+    position: static;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  nav.toc ol { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  nav.toc a.s { border-left: 0; padding: 2px 0; }
+  nav.toc .toc-group { margin: 10px 0 4px 0; }
+  main { padding: 20px 16px 32px; }
+  .kpi-grid, .hud-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .two-col, .three-col { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  svg .flow-edge.lit { animation: none !important; }
+  svg .arch-node, svg .arch-node .node-bg, svg .flow-edge { transition: none !important; }
+}
+
+@media print {
+  nav.toc, .theme-btn, .play-bar, .ctrl-row { display: none !important; }
+  .wrap { display: block; }
+  .mode-pane { display: block !important; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="toc" aria-label="Contents">
+  <a class="home" href="../">&larr; AI review guides</a>
+  <div class="brand"><i class="sw sw-pri"></i>Cassandra 5.0 JSON Index</div>
+  <div class="toc-group">Overview</div>
+  <ol>
+    <li><a class="s" href="#overview">Executive overview</a></li>
+    <li><a class="s" href="#architecture">End-to-end architecture</a></li>
+    <li><a class="s" href="#dataflow">Animated on-disk flows</a></li>
+  </ol>
+  <div class="toc-group">Schema &amp; Querying</div>
+  <ol>
+    <li><a class="s" href="#shredding">Shredding &amp; key encoding</a></li>
+    <li><a class="s" href="#planning">Cost planner &amp; filtering</a></li>
+    <li><a class="s" href="#vectors">Tenant tables &amp; vectors</a></li>
+  </ol>
+  <div class="toc-group">On-Disk Format</div>
+  <ol>
+    <li><a class="s" href="#components">SAI components &amp; build IDs</a></li>
+    <li><a class="s" href="#meta-checksums">JsonMeta &amp; PageChecksums</a></li>
+    <li><a class="s" href="#keys-blocks">Keys.db two-section blocks</a></li>
+    <li><a class="s" href="#rows-ranks">Rows.db &amp; Ranks.db</a></li>
+    <li><a class="s" href="#rowkeys">RowKeys.db &amp; WholeKey</a></li>
+  </ol>
+  <div class="toc-group">Search &amp; Lifecycle</div>
+  <ol>
+    <li><a class="s" href="#window-scorer">Ranked text &amp; WindowScorer</a></li>
+    <li><a class="s" href="#storage-integrity">Network storage &amp; checks</a></li>
+    <li><a class="s" href="#compaction-lifecycle">Compaction &amp; safety rules</a></li>
+  </ol>
+</nav>
+
+<main>
+  <div class="topbar">
+    <div class="topbar-badges">
+      <span class="badge badge-pri"><i class="sw sw-pri"></i>SegmentHead v1 / TextFormat v1</span>
+      <span class="badge badge-ok"><i class="sw sw-ok"></i>JSIX &middot; 4 KiB PageChecksums</span>
+      <span class="badge badge-comp"><i class="sw sw-comp"></i>WindowScorer</span>
+    </div>
+    <button id="theme-toggle" class="theme-btn" type="button" aria-label="Toggle dark and light theme">Toggle dark/light</button>
+  </div>
+
+  <header id="overview">
+    <h1>Cassandra 5.0 JSON Index Architecture &amp; On-Disk Format</h1>
+    <p class="lead">A byte-level engineering guide to the Cassandra 5.0 SSTable-attached JSON index (<code>SegmentHead</code> v1 / <code>TextFormat</code> v1). It traces every path from JSON document shredding and memtable shards to immutable SAI component files, key-only compressed blocks, 4,096-row <code>WindowScorer</code> ranking, per-page <code>CRC32</code> checks, and bounded-memory streaming merges.</p>
+  </header>
+
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-label">Per-SSTable Segment Files</div>
+      <div class="kpi-val">6 Files (+3 Text)</div>
+      <div class="kpi-sub"><code>Keys</code>, <code>Rows</code>, <code>Ranks</code>, <code>RowKeys</code>, <code>JsonMeta</code>, <code>ColumnComplete</code>, plus <code>TextRows</code>/<code>TextWords</code>/<code>TextLengths</code></div>
+    </div>
+    <div class="kpi k-ok">
+      <div class="kpi-label">Page Integrity &amp; Retry</div>
+      <div class="kpi-val">4 KiB CRC32 &middot; 1 Retry</div>
+      <div class="kpi-sub">1,023 page CRCs + self-CRC per 4 KiB page in <code>JsonMeta</code>; <code>RowKeys</code> pages self-check; one direct retry before cache admission</div>
+    </div>
+    <div class="kpi k-comp">
+      <div class="kpi-label">Ranked Text Engine</div>
+      <div class="kpi-val">4,096-Row Windows</div>
+      <div class="kpi-sub"><code>WindowScorer</code> block-max skipping + <code>WordsAhead</code> parallel <code>Prefetches</code> + <code>SmallFloat</code> 1-byte document norms</div>
+    </div>
+    <div class="kpi k-amb">
+      <div class="kpi-label">Storage &amp; Lifecycle</div>
+      <div class="kpi-val">Immutable Build IDs</div>
+      <div class="kpi-sub">All reads and writes go through <code>StorageProvider</code>, work over <code>ChunkCache</code> without <code>mmap</code>, and never mutate in place</div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <p><strong>Design boundaries.</strong> A JSON index targets one regular <code>text</code> column in a table using <code>Murmur3Partitioner</code> and no static columns. Each SSTable owns one self-contained segment (a fixed number of files regardless of how many JSON paths documents contain), while each live memtable maintains sharded in-memory segments (<code>MemtableDocuments</code>). On-disk files use SAI's component naming, completion markers, and immutable build-ID generations via <code>ComponentsContext</code>, so JSON indexes coexist beside ordinary <code>GA</code> or <code>JA</code> SAI indexes and sibling JVector vector columns on the same table.</p>
+  </div>
+
+  <h2 id="architecture">End-to-End Architecture</h2>
+  <p>Writes parse and shred JSON documents before acquiring any memtable shard lock (<code>PreparedDocument</code>), then record typed path keys and analyzed words atomically beside the memtable row (<code>requiresAtomicUpdates() == true</code>). Flushes and compactions build new immutable segments by merging existing memtable or SSTable segments in one streaming pass (<code>SegmentMerge</code>), parsing only documents that no surviving input segment already indexed. Queries capture a lock-free reference-counted <code>SSTableSegments.Snapshot</code> plus active memtables and merge hits across disk and memory.</p>
+
+  <figure>
+    <div class="svg-scroll">
+      <svg viewBox="0 0 1000 390" role="img" aria-label="End-to-end architecture from JSON writes and memtable shards through immutable StorageProvider segments to query execution">
+        <defs>
+          <marker id="ar-pri" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-pri"/></marker>
+          <marker id="ar-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-ok"/></marker>
+          <marker id="ar-amb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-amb"/></marker>
+          <marker id="ar-comp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-comp"/></marker>
+          <marker id="ar-vec" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-vec"/></marker>
+        </defs>
+
+        <!-- Write Path Zone -->
+        <rect x="12" y="14" width="300" height="362" rx="10" class="panel-pri"/>
+        <text x="26" y="36" class="t h pri-txt">1. Write &amp; Document Shredding</text>
+
+        <rect x="26" y="50" width="272" height="64" rx="7" class="card-pri"/>
+        <text x="38" y="70" class="t b">CQL Mutation (JSON text column)</text>
+        <text x="38" y="88" class="t mono-sm">DocumentValidator (4 MB, depth 16)</text>
+        <text x="38" y="103" class="t xs">PreparedDocument runs lock-free</text>
+
+        <rect x="26" y="132" width="272" height="96" rx="7" class="card-neu"/>
+        <text x="38" y="152" class="t b">DocumentKeys &amp; TextPaths</text>
+        <text x="38" y="170" class="t mono-sm">&bull; VALUE, ELEMENT, LENGTH, EMPTY</text>
+        <text x="38" y="186" class="t mono-sm">&bull; GRAM (3-grams for pattern_paths)</text>
+        <text x="38" y="202" class="t mono-sm">&bull; TextDocument words + SmallFloat</text>
+        <text x="38" y="218" class="t mono-sm">&bull; 6-byte doc hash + write timestamp</text>
+
+        <rect x="26" y="248" width="272" height="114" rx="7" class="card-amb"/>
+        <text x="38" y="268" class="t b">MemtableDocuments (Sharded)</text>
+        <text x="38" y="286" class="t mono-sm">MemorySegment per token shard</text>
+        <text x="38" y="302" class="t mono-sm">MemtableTexts + DeadRows marks</text>
+        <text x="38" y="318" class="t xs">Atomic with memtable row insert</text>
+        <text x="38" y="336" class="t xs">Flushes via SSTableFlushObserver</text>
+        <text x="38" y="352" class="t xs">Direct search via MemorySearch</text>
+
+        <line x1="162" y1="114" x2="162" y2="129" class="edge-pri" marker-end="url(#ar-pri)"/>
+        <line x1="162" y1="228" x2="162" y2="245" class="edge-amb" marker-end="url(#ar-amb)"/>
+
+        <!-- Storage & On-Disk Zone -->
+        <rect x="334" y="14" width="332" height="362" rx="10" class="panel-ok"/>
+        <text x="348" y="36" class="t h ok-txt">2. Immutable SSTable Segments</text>
+
+        <rect x="348" y="50" width="304" height="58" rx="7" class="card-neu"/>
+        <text x="360" y="70" class="t b">OperationSegments &amp; SegmentMerge</text>
+        <text x="360" y="88" class="t mono-sm">Loser-tree merge + SegmentTextMerge</text>
+        <text x="360" y="101" class="t xs">Zero re-parsing of surviving SSTable docs</text>
+
+        <rect x="348" y="124" width="304" height="156" rx="7" class="card-ok"/>
+        <text x="360" y="144" class="t b">StorageProvider + SAI Build IDs</text>
+        <text x="360" y="162" class="t mono-sm">JsonMeta.db  (Head + PageChecksums + Trie)</text>
+        <text x="360" y="179" class="t mono-sm">Keys.db      (4-32K blocks, opt key zip)</text>
+        <text x="360" y="196" class="t mono-sm">Rows.db      (256 B delta RowList blocks)</text>
+        <text x="360" y="213" class="t mono-sm">Ranks.db     (PackedNumbers rank columns)</text>
+        <text x="360" y="230" class="t mono-sm">RowKeys.db   (4 KiB self-CRC key pages)</text>
+        <text x="360" y="247" class="t mono-sm">TextWords / TextRows / TextLengths (opt)</text>
+        <text x="360" y="266" class="t xs">ColumnComplete holds IndexDefinitionDigest</text>
+
+        <rect x="348" y="296" width="304" height="66" rx="7" class="card-vec"/>
+        <text x="360" y="316" class="t b">CheckedChunkReader &amp; Prefetches</text>
+        <text x="360" y="334" class="t mono-sm">ChunkCache or CheckedMmapRebufferer</text>
+        <text x="360" y="350" class="t xs">Coalesced async loads (32 KiB gap) + CRC retry</text>
+
+        <line x1="500" y1="108" x2="500" y2="121" class="edge-ok" marker-end="url(#ar-ok)"/>
+        <line x1="500" y1="280" x2="500" y2="293" class="edge-vec" marker-end="url(#ar-vec)"/>
+
+        <!-- Query Execution Zone -->
+        <rect x="688" y="14" width="300" height="362" rx="10" class="panel-comp"/>
+        <text x="702" y="36" class="t h comp-txt">3. Query Planning &amp; Search</text>
+
+        <rect x="702" y="50" width="272" height="72" rx="7" class="card-comp"/>
+        <text x="714" y="70" class="t b">JsonExpression &amp; Cost Planner</text>
+        <text x="714" y="88" class="t mono-sm">ConditionChoice (mem + disk cost)</text>
+        <text x="714" y="104" class="t xs">Switches to post-filter within read budget</text>
+
+        <rect x="702" y="138" width="272" height="72" rx="7" class="card-neu"/>
+        <text x="714" y="158" class="t b">Filter, Sort &amp; Ranked Engines</text>
+        <text x="714" y="176" class="t mono-sm">JsonIndexSearcher / JsonSortedEntries</text>
+        <text x="714" y="192" class="t mono-sm">JsonScoredEntries + WindowScorer</text>
+
+        <rect x="702" y="226" width="272" height="62" rx="7" class="card-vec"/>
+        <text x="714" y="246" class="t b">Sibling Vector SAI ($vector)</text>
+        <text x="714" y="264" class="t mono-sm">VectorEntries + NearestInPartitions</text>
+        <text x="714" y="279" class="t xs">Exact, filter-then-ANN, or ANN-then-filter</text>
+
+        <rect x="702" y="304" width="272" height="58" rx="7" class="card-ok"/>
+        <text x="714" y="324" class="t b">Row Read &amp; Post-Filter Verification</text>
+        <text x="714" y="342" class="t mono-sm">SSTableSegments.Snapshot + base table</text>
+        <text x="714" y="355" class="t xs">Drops replaced, deleted, or hash-colliding rows</text>
+
+        <line x1="838" y1="122" x2="838" y2="135" class="edge-comp" marker-end="url(#ar-comp)"/>
+        <line x1="838" y1="210" x2="838" y2="223" class="edge-vec" marker-end="url(#ar-vec)"/>
+        <line x1="838" y1="288" x2="838" y2="301" class="edge-ok" marker-end="url(#ar-ok)"/>
+
+        <!-- Cross-zone connectors -->
+        <path d="M298,284 C324,284 322,78 345,78" class="edge-amb" marker-end="url(#ar-amb)"/>
+        <path d="M652,328 C676,328 674,174 699,174" class="edge-vec" marker-end="url(#ar-vec)"/>
+        <path d="M298,350 C520,382 650,382 700,334" class="edge-neu" stroke-dasharray="4 3" marker-end="url(#ar-ok)"/>
+      </svg>
+    </div>
+    <figcaption>End-to-end data path across lock-free document shredding, sharded memtables, streaming segment merges, immutable SAI-named component files on <code>StorageProvider</code>, and multi-mode query execution with table-row verification.</figcaption>
+  </figure>
+
+  <h2 id="dataflow">Interactive Animated On-Disk Data-Flow Diagram</h2>
+  <p>Select one of the five operational flows below to trace live data packets moving across the query planner, <code>Prefetches</code> and <code>CheckedChunkReader</code> bus, and the actual on-disk immutable segment files. Use <strong>Play / Pause</strong>, <strong>Prev / Next</strong>, speed controls, or click any step dot to inspect each transition. In <strong>Page Integrity &amp; Retry</strong> mode, switch between transient recovery and persistent corruption to inspect both branches.</p>
+
+  <div class="flow-shell" id="flow-widget">
+    <div class="ctrl-row">
+      <div class="seg-bar" role="tablist" aria-label="Data-flow mode selector">
+        <button class="seg-btn active" type="button" role="tab" aria-selected="true" data-flow="flush">1. Shred &amp; Flush</button>
+        <button class="seg-btn" type="button" role="tab" aria-selected="false" data-flow="range">2. Path Filter &amp; Range</button>
+        <button class="seg-btn" type="button" role="tab" aria-selected="false" data-flow="planner">3. Cost Planner</button>
+        <button class="seg-btn" type="button" role="tab" aria-selected="false" data-flow="ranked">4. Ranked WindowScorer</button>
+        <button class="seg-btn" type="button" role="tab" aria-selected="false" data-flow="integrity">5. Page Integrity &amp; Retry</button>
+      </div>
+      <div id="integrity-branch-wrap" style="display:none;">
+        <button id="integrity-branch-btn" class="btn" type="button" title="Toggle between transient retry recovery and persistent corruption">Scenario: Transient retry recovers</button>
+      </div>
+    </div>
+
+    <div class="flow-svg-box">
+      <svg id="flow-svg" viewBox="0 0 1040 532" role="img" aria-label="Animated on-disk architecture and data-flow diagram of the Cassandra 5.0 JSON index">
+        <defs>
+          <marker id="fm-pri" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-pri"/></marker>
+          <marker id="fm-amb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-amb"/></marker>
+          <marker id="fm-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-ok"/></marker>
+          <marker id="fm-comp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-comp"/></marker>
+          <marker id="fm-vec" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-vec"/></marker>
+          <marker id="fm-bad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-bad"/></marker>
+          <filter id="pkt-glow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="2.5" result="blur"/>
+            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+
+        <!-- Layer backdrop labels -->
+        <rect x="10" y="10" width="1020" height="106" rx="9" class="panel-neu"/>
+        <text x="22" y="25" class="t xs">QUERY / WRITE PIPELINE &amp; MEMTABLE LAYER</text>
+
+        <rect x="10" y="136" width="1020" height="98" rx="9" class="panel-neu"/>
+        <text x="22" y="151" class="t xs">CACHE, PREFETCH, PAGE-CHECK &amp; STREAMING WRITE BUS (StorageProvider)</text>
+
+        <rect x="10" y="258" width="1020" height="264" rx="9" class="panel-neu"/>
+        <text x="22" y="274" class="t xs">IMMUTABLE ON-DISK SEGMENT FILES — SAI+&lt;ver&gt;+&lt;gen&gt;+&lt;index&gt;+&lt;component&gt;.db</text>
+
+        <!-- Routing edges (drawn underneath nodes and packets) -->
+        <g id="flow-edges">
+          <path id="e-client-planner" class="flow-edge" data-lx="239" data-ly="116" d="M224,68 L254,68"/>
+          <path id="e-planner-scorer" class="flow-edge" data-lx="499" data-ly="116" d="M484,68 L514,68"/>
+          <path id="e-scorer-vector" class="flow-edge" data-lx="769" data-ly="116" d="M754,68 L784,68"/>
+          <path id="e-client-prefetch" class="flow-edge" data-lx="120" data-ly="126" d="M120,104 L120,158"/>
+          <path id="e-planner-prefetch" class="flow-edge" data-lx="270" data-ly="126" d="M310,104 L310,126 L230,126 L230,158"/>
+          <path id="e-planner-cache" class="flow-edge" data-lx="398" data-ly="126" d="M398,104 L398,158"/>
+          <path id="e-planner-merge" class="flow-edge" data-lx="640" data-ly="124" d="M450,104 L450,124 L820,124 L820,158"/>
+          <path id="e-scorer-prefetch" class="flow-edge" data-lx="430" data-ly="126" d="M585,104 L585,126 L275,126 L275,158"/>
+          <path id="e-scorer-cache" class="flow-edge" data-lx="634" data-ly="126" d="M634,104 L634,158"/>
+          <path id="e-prefetch-cache" class="flow-edge" data-lx="326" data-ly="146" d="M310,192 L342,192"/>
+          <path id="e-cache-vector" class="flow-edge" data-lx="790" data-ly="126" d="M676,158 L676,126 L880,126 L880,104"/>
+          <path id="e-prefetch-meta" class="flow-edge" data-lx="160" data-ly="246" d="M160,226 L160,286"/>
+          <path id="e-cache-meta" class="flow-edge" data-lx="335" data-ly="246" d="M410,226 L410,246 L260,246 L260,286"/>
+          <path id="e-cache-keys" class="flow-edge" data-lx="520" data-ly="246" d="M520,226 L520,286"/>
+          <path id="e-cache-rows" class="flow-edge" data-lx="720" data-ly="244" d="M615,226 L615,244 L805,244 L805,286"/>
+          <path id="e-cache-ranks" class="flow-edge" data-lx="410" data-ly="248" d="M445,226 L445,250 L358,250 L358,452 L348,452"/>
+          <path id="e-cache-rowkeys" class="flow-edge" data-lx="620" data-ly="248" d="M520,226 L520,250 L696,250 L696,452 L686,452"/>
+          <path id="e-cache-text" class="flow-edge" data-lx="676" data-ly="246" d="M645,226 L645,248 L698,248 L698,456 L708,456"/>
+          <path id="e-merge-keys" class="flow-edge" data-lx="690" data-ly="246" d="M780,226 L780,246 L605,246 L605,286"/>
+          <path id="e-merge-rows" class="flow-edge" data-lx="876" data-ly="246" d="M876,226 L876,286"/>
+          <path id="e-merge-text" class="flow-edge" data-lx="978" data-ly="246" d="M980,226 L980,248 L1022,248 L1022,458 L1014,458"/>
+          <path id="e-merge-meta" class="flow-edge" data-lx="480" data-ly="242" d="M748,226 L748,242 L205,242 L205,286"/>
+          <path id="e-meta-keys" class="flow-edge" data-lx="359" data-ly="276" d="M348,338 L370,338"/>
+          <path id="e-keys-rows" class="flow-edge" data-lx="697" data-ly="276" d="M686,338 L708,338"/>
+          <path id="e-meta-rowkeys" class="flow-edge" data-lx="359" data-ly="398" d="M348,370 L358,370 L358,434 L370,434"/>
+          <path id="e-meta-ranks" class="flow-edge" data-lx="186" data-ly="398" d="M186,386 L186,410"/>
+          <path id="e-rows-rowkeys" class="flow-edge" data-lx="697" data-ly="398" d="M708,372 L696,372 L696,434 L686,434"/>
+          <path id="e-keys-rowkeys" class="flow-edge" data-lx="528" data-ly="398" d="M528,386 L528,410"/>
+          <path id="e-text-scorer" class="flow-edge" data-lx="810" data-ly="242" d="M950,410 L950,242 L660,242 L660,104"/>
+          <path id="e-rowkeys-vector" class="flow-edge" data-lx="850" data-ly="398" d="M620,410 L620,398 L1022,398 L1022,68 L1018,68"/>
+          <path id="e-meta-cache" class="flow-edge" data-lx="380" data-ly="248" d="M292,286 L292,250 L468,250 L468,226"/>
+        </g>
+
+        <!-- Row 1 Nodes -->
+        <g class="arch-node" id="n-client">
+          <rect x="20" y="34" width="204" height="70" rx="8" class="node-bg"/>
+          <text x="32" y="54" class="t b">CQL Write / Query Entry</text>
+          <text x="32" y="71" class="t mono-sm">PreparedDocument &middot; Parser</text>
+          <text x="32" y="87" class="t xs">JsonExpression / DocumentKeys</text>
+        </g>
+
+        <g class="arch-node" id="n-planner">
+          <rect x="254" y="34" width="230" height="70" rx="8" class="node-bg"/>
+          <text x="266" y="54" class="t b">Cost Planner &amp; Memtables</text>
+          <text x="266" y="71" class="t mono-sm">ConditionChoice &middot; SortedSearch</text>
+          <text x="266" y="87" class="t xs">MemtableDocuments &amp; Snapshots</text>
+        </g>
+
+        <g class="arch-node" id="n-scorer">
+          <rect x="514" y="34" width="240" height="70" rx="8" class="node-bg"/>
+          <text x="526" y="54" class="t b">Ranked WindowScorer</text>
+          <text x="526" y="71" class="t mono-sm">4,096-row windows &middot; ImpactsEnum</text>
+          <text x="526" y="87" class="t xs">inFilter bitset &middot; PathLengths 512 B</text>
+        </g>
+
+        <g class="arch-node" id="n-vector">
+          <rect x="784" y="34" width="234" height="70" rx="8" class="node-bg"/>
+          <text x="796" y="54" class="t b">Row Verify &amp; Vector SAI</text>
+          <text x="796" y="71" class="t mono-sm">RowKey &middot; Base Table Read</text>
+          <text x="796" y="87" class="t xs">VectorEntries / NearestInPartitions</text>
+        </g>
+
+        <!-- Row 2 Nodes -->
+        <g class="arch-node" id="n-prefetch">
+          <rect x="20" y="158" width="290" height="68" rx="8" class="node-bg"/>
+          <text x="32" y="178" class="t b">Prefetches &amp; WordsAhead</text>
+          <text x="32" y="195" class="t mono-sm">KeyLookups &middot; TextProbe &middot; MAX_GAP 32K</text>
+          <text x="32" y="211" class="t xs">Coalesces cold chunks + PageCheck CRCs</text>
+        </g>
+
+        <g class="arch-node" id="n-cache">
+          <rect x="342" y="158" width="356" height="68" rx="8" class="node-bg"/>
+          <text x="354" y="178" class="t b">ChunkCache &amp; CheckedChunkReader</text>
+          <text x="354" y="195" class="t mono-sm">PageCheck.fits() &middot; 1 direct channel retry</text>
+          <text x="354" y="211" class="t xs">or CheckedMmapRebufferer (1-bit/page bitmap)</text>
+        </g>
+
+        <g class="arch-node" id="n-merge">
+          <rect x="730" y="158" width="288" height="68" rx="8" class="node-bg"/>
+          <text x="742" y="178" class="t b">Streaming Writer &amp; Compaction</text>
+          <text x="742" y="195" class="t mono-sm">OperationSegments &middot; SegmentMerge</text>
+          <text x="742" y="211" class="t xs">MetaWriter &middot; ColumnComplete marker</text>
+        </g>
+
+        <!-- Row 3 On-Disk Files -->
+        <g class="arch-node" id="n-meta">
+          <rect x="24" y="286" width="324" height="100" rx="8" class="node-bg"/>
+          <text x="36" y="306" class="t b">JsonMeta.db</text>
+          <text x="246" y="306" class="t mono-sm pri-txt">4 KiB aligned</text>
+          <text x="36" y="325" class="t mono-sm">&bull; SegmentHead ("JSIX" 24 B + CRC32)</text>
+          <text x="36" y="342" class="t mono-sm">&bull; PageChecksums (1,023 CRCs + self-CRC)</text>
+          <text x="36" y="359" class="t mono-sm">&bull; Blocks Trie &middot; PagesOfRowKeys &middot; WholeKeys</text>
+          <text x="36" y="376" class="t mono-sm">&bull; text.meta / .tmd / .nvm / .tip + Footer</text>
+        </g>
+
+        <g class="arch-node" id="n-keys">
+          <rect x="370" y="286" width="316" height="100" rx="8" class="node-bg"/>
+          <text x="382" y="306" class="t b">Keys.db</text>
+          <text x="558" y="306" class="t mono-sm comp-txt">Key-only zip</text>
+          <text x="382" y="325" class="t mono-sm">&bull; KeyBlockWriter / KeyBlockChunk</text>
+          <text x="382" y="342" class="t mono-sm">&bull; Prefix Keys (opt. LZ4/Zstd, 4-32 KiB)</text>
+          <text x="382" y="359" class="t mono-sm">&bull; Raw BlockRows + Others (never zipped)</text>
+          <text x="382" y="376" class="t xs">Interior range blocks skip key unzip</text>
+        </g>
+
+        <g class="arch-node" id="n-rows">
+          <rect x="708" y="286" width="306" height="100" rx="8" class="node-bg"/>
+          <text x="720" y="306" class="t b">Rows.db</text>
+          <text x="892" y="306" class="t mono-sm amb-txt">256 B blocks</text>
+          <text x="720" y="325" class="t mono-sm">&bull; RowListWriter / RowList (&gt;16 rows)</text>
+          <text x="720" y="342" class="t mono-sm">&bull; 7 B hdr + bit-packed row deltas</text>
+          <text x="720" y="359" class="t mono-sm">&bull; Sparse marks (1 / 64 blks, max 64)</text>
+          <text x="720" y="376" class="t xs">Optional sparse ranks + 64-bit hash sum</text>
+        </g>
+
+        <g class="arch-node" id="n-ranks">
+          <rect x="24" y="410" width="324" height="96" rx="8" class="node-bg"/>
+          <text x="36" y="430" class="t b">Ranks.db</text>
+          <text x="234" y="430" class="t mono-sm amb-txt">PackedNumbers</text>
+          <text x="36" y="449" class="t mono-sm">&bull; Dense rank columns (&gt;50% row paths)</text>
+          <text x="36" y="466" class="t mono-sm">&bull; Rank-interval block ptrs (every 128)</text>
+          <text x="36" y="483" class="t xs">Enables fast column-sort on selective filters</text>
+        </g>
+
+        <g class="arch-node" id="n-rowkeys">
+          <rect x="370" y="410" width="316" height="96" rx="8" class="node-bg"/>
+          <text x="382" y="430" class="t b">RowKeys.db</text>
+          <text x="546" y="430" class="t mono-sm ok-txt">Self-CRC32/4K</text>
+          <text x="382" y="449" class="t mono-sm">&bull; 26 B hdr + CRC32 XOR pageIndex</text>
+          <text x="382" y="466" class="t mono-sm">&bull; Tokens, PKs, delta ts, 6 B doc hash</text>
+          <text x="382" y="483" class="t xs">Clustered mode: 16-row prefix restarts</text>
+        </g>
+
+        <g class="arch-node" id="n-text">
+          <rect x="708" y="410" width="306" height="96" rx="8" class="node-bg"/>
+          <text x="720" y="430" class="t b">TextWords / TextRows / TextLengths</text>
+          <text x="720" y="449" class="t mono-sm">&bull; text.tim (Lucene90 128-254 word blks)</text>
+          <text x="720" y="466" class="t mono-sm">&bull; text.doc (128-doc postings + impacts)</text>
+          <text x="720" y="483" class="t mono-sm">&bull; text.nvd (SmallFloat 1-byte norms)</text>
+        </g>
+
+        <!-- Animated packets layer -->
+        <g id="flow-packets" aria-hidden="true"></g>
+      </svg>
+    </div>
+
+    <div class="hud-grid" aria-live="polite">
+      <div class="hud-cell"><div class="hud-k">Step</div><div class="hud-v" id="hud-step">1 / 5</div></div>
+      <div class="hud-cell"><div class="hud-k">Active Structures</div><div class="hud-v" id="hud-struct">PreparedDocument</div></div>
+      <div class="hud-cell"><div class="hud-k">I/O &amp; Cache Mode</div><div class="hud-v" id="hud-io">CPU / Lock-Free</div></div>
+      <div class="hud-cell"><div class="hud-k">Integrity / Guard</div><div class="hud-v" id="hud-guard">DocumentLimits.WRITE</div></div>
+    </div>
+
+    <div class="play-bar">
+      <button id="flow-play" class="btn primary" type="button">Pause</button>
+      <button id="flow-prev" class="btn" type="button">Prev step</button>
+      <button id="flow-next" class="btn" type="button">Next step</button>
+      <button id="flow-reset" class="btn" type="button">Reset</button>
+      <span class="speed-sel">Speed:
+        <button class="btn" type="button" data-speed="0.5">0.5&times;</button>
+        <button class="btn primary" type="button" data-speed="1">1&times;</button>
+        <button class="btn" type="button" data-speed="1.75">1.75&times;</button>
+      </span>
+      <div class="step-dots" id="flow-dots" aria-label="Jump to step"></div>
+    </div>
+
+    <div class="narr-box" id="flow-narr">
+      <h4 id="narr-title">Loading flow...</h4>
+      <p id="narr-body"></p>
+    </div>
+  </div>
+
+  <h2 id="shredding">Document Shredding, Schema Options &amp; Typed Key Encoding</h2>
+  <p>A JSON document is validated on write against <code>DocumentLimits.WRITE</code> (4,000,000 bytes, depth 16, 2,000 properties, 1,000 array elements, 1,000-byte path, 100-character numbers, 10,000 indexed values, 100,000 parsed values). Existing documents read during a build or compaction use wider <code>DocumentLimits.INDEX</code> limits (depth 100 and 100,000 indexed values). If a document exceeds the walk limits, <code>DocumentKeys</code> marks it with <code>SegmentKeys.NOT_WHOLE</code> so queries always read its base row instead of risking false negatives (up to 64 <code>notWhole</code> row IDs live directly inside <code>SegmentHead</code>).</p>
+
+  <h3>CQL Index Options</h3>
+  <div class="tbl">
+    <table>
+      <thead>
+        <tr><th>Option</th><th>Scope</th><th>Effect on On-Disk Segment &amp; Queries</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>sort_paths</code></td><td>Query-only</td><td>Optional declaration list (stored in schema, excluded from <code>IndexDefinitionDigest</code> because any path can be sorted on disk using <code>Keys.db</code> and <code>Ranks.db</code>).</td></tr>
+        <tr><td><code>pattern_paths</code></td><td>On-disk</td><td>Generates <code>SegmentKeys.GRAM</code> (3-character gram) keys for strings at these paths, accelerating leading-wildcard <code>$like</code> and <code>$fuzzy</code> filters. Stored in <code>SegmentHead</code>.</td></tr>
+        <tr><td><code>text_paths</code></td><td>On-disk</td><td>Analyzes strings at listed paths with Lucene analyzers and writes ranked word files (<code>TextWords</code>, <code>TextRows</code>, <code>TextLengths</code>). Maximum 64 total text fields including typing paths.</td></tr>
+        <tr><td><code>typing_paths</code></td><td>On-disk</td><td>Subset of <code>text_paths</code> that adds a second prefix/typing field per path for type-ahead searches.</td></tr>
+        <tr><td><code>index_analyzer</code> / <code>query_analyzer</code></td><td>On-disk / Query</td><td>SAI Lucene analyzer JSON configs applied to <code>text_paths</code>. <code>analysis_version</code> pins tokenization rules across upgrades.</td></tr>
+        <tr><td><code>compression</code></td><td>On-disk</td><td>Key-only block compression options for <code>Keys.db</code> (<code>chunk_length_in_kb</code> default 4 KiB, max 32 KiB; <code>min_compress_ratio</code> default 12.5% saving). Encryption is rejected because uncompressed keys stay plaintext.</td></tr>
+        <tr><td><code>vector_column</code></td><td>Query-only</td><td>Names the sibling <code>vector&lt;float, n&gt;</code> column for <code>$vector</code> sorts when a table has multiple vector columns. Excluded from <code>IndexDefinitionDigest</code>.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Interactive Typed <code>SegmentKeys</code> Byte Encoder</h3>
+  <p>Every key in <code>Keys.db</code> encodes <code>[scope][escaped UTF-8 path][0xFF][kind][typed value]</code> in unsigned big-endian lexicographic order. All entries of one path cluster contiguously, ordered by type tag: missing (<code>0x10</code>), null (<code>0x18</code>), numbers (<code>0x20</code>), strings (<code>0x28</code>), objects (<code>0x30</code>), arrays (<code>0x38</code>), booleans (<code>0x40</code>), and dates (<code>0x48</code>). Select a JSON field sample below to inspect the exact emitted key bytes.</p>
+
+  <div class="callout" style="border-left-color: var(--pri); background: var(--surface);">
+    <div class="seg-bar" id="key-enc-tabs" role="tablist" aria-label="Sample JSON field key encodings">
+      <button class="seg-btn active" type="button" data-enc="string">Nested String</button>
+      <button class="seg-btn" type="button" data-enc="int">Small Integer</button>
+      <button class="seg-btn" type="button" data-enc="largelong">Large Long (&gt;2^53)</button>
+      <button class="seg-btn" type="button" data-enc="double">Negative Double</button>
+      <button class="seg-btn" type="button" data-enc="bool">Boolean &amp; Date</button>
+      <button class="seg-btn" type="button" data-enc="array">Array &amp; Obj Element</button>
+      <button class="seg-btn" type="button" data-enc="gram">Pattern 3-Gram</button>
+    </div>
+    <div id="key-enc-json" style="margin-top:12px; font: 12.8px/1.45 var(--font-mono); color: var(--fg-2);"></div>
+    <div id="key-enc-strip" class="byte-strip"></div>
+    <div id="key-enc-explain" class="note" style="color: var(--fg-2);"></div>
+  </div>
+
+  <div class="callout ok">
+    <p><strong>Exact cross-type numeric ordering (<code>Numbers</code> + <code>Encodings</code>).</strong> JSON integers and floating-point numbers share one total order (<code>0x20</code> tag). Every finite number maps to a canonical <code>Long</code> or non-integer <code>Double</code>, encoded as 8 big-endian bytes of <code>sortable(floorToDouble(canonical))</code> via <code>NumericUtils.doubleToSortableLong(d) ^ Long.MIN_VALUE</code>. Any <code>Long</code> with <code>|n| &gt;= 2^53</code> appends an extra 8-byte <code>sortable((long) n)</code> tie-breaker because adjacent 64-bit longs share the same floored IEEE-754 double. Unrepresentable numbers (over 100 chars or infinite) map to <code>0xFFFFFFFFFFFFFFFF</code>, sorting above every finite double.</p>
+  </div>
+
+  <h2 id="planning">Multi-Condition Query Planning &amp; Adaptive Cost Switching</h2>
+  <p><code>QueryExpressionParser</code> accepts JSON query objects (<code>v: 1</code>, up to 65,501 bytes) with boolean logic (<code>$and</code>, <code>$or</code>, <code>$not</code> pushed down to leaf operators), scalar and array operators (<code>$eq</code>, <code>$ne</code>, <code>$gt</code>/<code>$gte</code>/<code>$lt</code>/<code>$lte</code>, <code>$in</code>, <code>$nin</code>, <code>$all</code>, <code>$exists</code>, <code>$size</code>, <code>$like</code> with <code>$escape</code>, <code>$fuzzy</code>, <code>$match</code>), and single-field <code>sort</code> (by path, full-text <code>$search</code>, or sibling <code>$vector</code>).</p>
+
+  <div class="two-col">
+    <div class="mini-card">
+      <h4>1. Selective Cost Pruning (<code>ConditionChoice</code>)</h4>
+      <p>Conditions with <code>lookups() &lt;= 16</code> (<code>KeyLookups.MAX_CHEAP_LOOKUPS</code>) always run against the index. For costlier conditions (large <code>$in</code> lists, broad ranges, or patterns), <code>ConditionChoice</code> estimates selectivity against the largest segment or memtable shard and tests two inequalities simultaneously:</p>
+      <ul>
+        <li><strong>Warm memory test:</strong> expected base-row reads &times; <code>MIN_GAIN (2)</code> &lt;= index lookup step budget.</li>
+        <li><strong>Cold disk test:</strong> <code>reads &times; (read.steps + read.pages &times; PAGE_READ)</code> &lt;= index steps + lookup pages &times; <code>PAGE_READ</code>, where <code>Read</code> costs <code>(ROW_READ, 1 page)</code> for unordered/sorted scans and <code>(4 &times; ROW_READ, 3 pages)</code> for ranked text.</li>
+      </ul>
+      <p>When both hold, expensive conditions defer to post-filtering up to a strict <code>readsLeft</code> row budget. If <code>readsLeft</code> hits zero before the page fills, <code>ConditionChoice#read()</code> switches to <code>lookUpAll()</code> and resumes cleanly from the last <code>RowKey</code>.</p>
+    </div>
+    <div class="mini-card">
+      <h4>2. Unordered, Sorted &amp; Dual-Mode Execution</h4>
+      <ul>
+        <li><strong>Unordered (<code>JsonIndexSearcher</code>):</strong> lazy per-segment cursors in a token-ordered min-heap. Batches <code>KeyLookups</code> when <code>lookups &times; segments &lt;= 64</code>, coalesces cold <code>RowKeys.db</code> prefetches, skips rows replaced by newer segments or memtables, and verifies every candidate against the live base row.</li>
+        <li><strong>Sorted (<code>JsonSortedEntries</code> + <code>SortedSearch</code>):</strong> chooses dynamically between walking values in sort order across segments vs collecting matching filtered rows and ranking them through dense <code>Ranks.db</code> columns. Strings longer than <code>MAX_STRING_BYTES (128)</code> tie-break by reading full documents.</li>
+        <li><strong>Pattern string deferral:</strong> unordered pages defer string verification for pattern conditions up to <code>MAX_ROWS_WITHOUT_STRINGS (100)</code> when 3-gram keys already prune candidates.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2 id="vectors">Named-Partition Tenant Tables, Vectors &amp; GA/JA Coexistence</h2>
+  <div class="three-col">
+    <div class="mini-card">
+      <h4>Tenant-Scoped (Named-Partition) Tables</h4>
+      <p>With <code>cassandra.index.json.named_partitions</code> enabled, a JSON index supports tables with clustering columns when every query scopes to explicit partitions using <code>=</code> or <code>IN</code> on all partition key columns (disallowing <code>$id</code>, clustering slices, <code>DISTINCT</code>, <code>GROUP BY</code>, and <code>PER PARTITION LIMIT</code>). <code>RowKeysWriter</code> writes clustered 4 KiB pages with partition directories, deletion timestamps, and prefix-compressed clusterings.</p>
+    </div>
+    <div class="mini-card">
+      <h4>Filtered Vector Search (<code>VectorEntries</code>)</h4>
+      <p>Sorts by <code>$vector</code> combine the JSON index filter with a sibling SAI JVector index (up to <code>LIMIT 1000</code>). Only primary keys link the two indexes because document and vector cells can live in different SSTables. <code>VectorEntries</code> selects one of three execution modes:</p>
+      <ul>
+        <li><strong>Exact scan:</strong> when filter emits <code>&lt;= max(1000, 10 &times; limit)</code> keys.</li>
+        <li><strong>Filter-then-ANN:</strong> when expected keys fit within <code>maxFilterThenSortKeys()</code> and <code>sqrt(8 &times; window &times; docs)</code>.</li>
+        <li><strong>ANN-then-filter:</strong> streams graph candidates and checks <code>filter.retain(keys)</code>, falling back to filter-first if refused candidates exceed <code>MAX_EXCESS (4&times;)</code>. Multi-partition queries merge per-partition searches in parallel via <code>NearestInPartitions</code>.</li>
+      </ul>
+    </div>
+    <div class="mini-card">
+      <h4>Mixed <code>GA</code> / <code>JA</code> SAI Coexistence</h4>
+      <p>The JSON index introduces no new SAI <code>Version</code> constant. Instead, <code>JsonComponents</code> implements the 5-method <code>ComponentsContext</code> interface and tags its files with <code>Version.current(keyspace)</code> (<code>ga</code> or opt-in <code>ja</code>) while storing its own internal version (<code>SegmentHead.VERSION = 1</code>) inside <code>JsonMeta.db</code>. Ordinary <code>GA</code>/<code>JA</code> SAI indexes and JSON indexes share <code>IndexComponentDiscovery</code>, <code>SSTableIndexComponentsState</code>, and TOC lifecycles without colliding on drops, rebuilds, or per-SSTable key maps.</p>
+    </div>
+  </div>
+
+  <h2 id="components">SAI Component Lifecycle &amp; On-Disk File Map</h2>
+  <p>Every JSON index segment stores its files as custom SSTable components registered through <code>IndexDescriptor</code> and <code>ComponentsBuildId</code>, using the exact SAI naming convention <code>&lt;sstable&gt;-SAI+&lt;version&gt;+&lt;generation&gt;+&lt;index&gt;+&lt;component&gt;.db</code> (little-endian byte order via <code>JsonComponents#byteOrderFor</code>). Flushes and compactions write generation <code>1</code> (<code>FIRST_GENERATION = 1</code>, avoiding generation 0 so numeric index names stay unambiguous). Subsequent rebuilds always allocate strictly increasing generations (<code>2, 3, ...</code>) tracked per <code>SSTableStreamRebuildState</code>, so no two builds reuse a filename inside one process. Completion is signaled last by writing <code>ColumnComplete</code> carrying an <code>IndexDefinitionDigest</code> (excluding query-only <code>sort_paths</code> and <code>vector_column</code>).</p>
+
+  <div class="tbl">
+    <table>
+      <thead>
+        <tr><th>Component Type</th><th>Filename Suffix</th><th>Presence</th><th>Integrity Mechanism</th><th>Role</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>JSON_META</code></td><td><code>JsonMeta.db</code></td><td>Always (written last before marker)</td><td>24 B <code>SegmentHead</code> CRC32 + <code>PageChecksums</code> self-CRC + <code>SAICodecUtils</code> footer</td><td>Header, all 4 KiB page CRCs, <code>Blocks</code> trie, <code>PagesOfRowKeys</code>, optional <code>WholeKeys</code> trie, and packed small text files (<code>text.meta</code>, <code>.tmd</code>, <code>.nvm</code>, <code>.tip</code>).</td></tr>
+        <tr><td><code>JSON_KEYS</code></td><td><code>Keys.db</code></td><td>Always</td><td>4 KiB <code>PageChecksums</code> + <code>SAICodecUtils</code> footer</td><td>Sorted prefix-compressed typed keys (optionally LZ4/Zstd compressed) paired with uncompressed <code>BlockRows</code> and <code>Others</code>.</td></tr>
+        <tr><td><code>JSON_ROWS</code></td><td><code>Rows.db</code></td><td>Always</td><td>4 KiB <code>PageChecksums</code> + <code>SAICodecUtils</code> footer</td><td>256-byte bit-packed delta-encoded posting lists for keys matching &gt;16 rows, plus shared all-documents list and optional sparse ranks.</td></tr>
+        <tr><td><code>JSON_RANKS</code></td><td><code>Ranks.db</code></td><td>Always</td><td>4 KiB <code>PageChecksums</code> + <code>SAICodecUtils</code> footer</td><td><code>PackedNumbers</code> dense per-row rank columns for paths present in &gt;50% of rows, plus rank-interval block offsets (every 128 ranks).</td></tr>
+        <tr><td><code>JSON_ROW_KEYS</code></td><td><code>RowKeys.db</code></td><td>Always</td><td>Inline CRC32 XOR page index per 4 KiB page + <code>SAICodecUtils</code> footer</td><td>Primary keys (tokens, partition keys, optional clusterings and partition deletions), write timestamps, and 6-byte document hashes.</td></tr>
+        <tr><td><code>JSON_TEXT_WORDS</code></td><td><code>TextWords.db</code> (<code>text.tim</code>)</td><td>If <code>text_paths</code> set</td><td>4 KiB <code>PageChecksums</code> + Lucene footer</td><td>Lucene90 block-tree term dictionary (128&ndash;254 terms per block) for analyzed text and typing paths.</td></tr>
+        <tr><td><code>JSON_TEXT_ROWS</code></td><td><code>TextRows.db</code> (<code>text.doc</code>)</td><td>If <code>text_paths</code> set</td><td>4 KiB <code>PageChecksums</code> + Lucene footer</td><td>Lucene90 128-doc posting blocks with term frequencies and multi-level block-max <code>Impacts</code> skip tables.</td></tr>
+        <tr><td><code>JSON_TEXT_LENGTHS</code></td><td><code>TextLengths.db</code> (<code>text.nvd</code>)</td><td>If <code>text_paths</code> set</td><td>4 KiB <code>PageChecksums</code> + Lucene footer</td><td>Lucene90 norms storing 1-byte <code>SmallFloat.intToByte4</code> field lengths per row per analyzed path.</td></tr>
+        <tr><td><code>COLUMN_COMPLETION_MARKER</code></td><td><code>ColumnComplete.db</code></td><td>Always (written very last)</td><td><code>IndexDefinitionDigest</code></td><td>Atomic publication marker synced after <code>JsonMeta.db</code> passes full <code>FileChecksum</code> verification.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="meta-checksums"><code>JsonMeta.db</code> &amp; <code>PageChecksums</code> Byte Explorer</h2>
+  <p><code>MetaWriter</code> packs every small per-segment index structure into <code>JsonMeta.db</code> on 4,096-byte page boundaries so cold opens read only the first page (<code>SegmentHead</code>) instead of issuing sequential RPCs across a dozen tiny files. Click any region below to inspect its exact byte layout and deadlock-free verification invariant.</p>
+
+  <figure>
+    <div class="svg-scroll">
+      <svg id="svg-meta" viewBox="0 0 980 286" role="img" aria-label="Interactive byte-level layout of JsonMeta.db and a 4 KiB PageChecksums page">
+        <!-- Upper bar: JsonMeta.db whole file -->
+        <text x="12" y="20" class="t h">JsonMeta.db — Packed 4 KiB Page-Aligned File Layout (click any region)</text>
+
+        <g class="reg on" data-exp="meta" data-key="head" tabindex="0" role="button">
+          <rect x="12" y="32" width="136" height="74" rx="6" class="panel-pri"/>
+          <text x="22" y="54" class="t b pri-txt">SegmentHead</text>
+          <text x="22" y="72" class="t mono-sm">"JSIX" v1 (24 B)</text>
+          <text x="22" y="88" class="t xs">+ vints + 4K pad</text>
+        </g>
+
+        <g class="reg" data-exp="meta" data-key="checksums" tabindex="0" role="button">
+          <rect x="154" y="32" width="176" height="74" rx="6" class="panel-ok"/>
+          <text x="164" y="54" class="t b ok-txt">PageChecksums</text>
+          <text x="164" y="72" class="t mono-sm">N &times; 4,096 B pages</text>
+          <text x="164" y="88" class="t xs">1,023 CRCs + self-CRC</text>
+        </g>
+
+        <g class="reg" data-exp="meta" data-key="textmeta" tabindex="0" role="button">
+          <rect x="336" y="32" width="146" height="74" rx="6" class="panel-comp"/>
+          <text x="346" y="54" class="t b comp-txt">Text Small Parts</text>
+          <text x="346" y="72" class="t mono-sm">text.meta .tmd .nvm</text>
+          <text x="346" y="88" class="t xs">Each 4 KiB aligned</text>
+        </g>
+
+        <g class="reg" data-exp="meta" data-key="rkdir" tabindex="0" role="button">
+          <rect x="488" y="32" width="150" height="74" rx="6" class="panel-amb"/>
+          <text x="498" y="54" class="t b amb-txt">RowKeys Indexes</text>
+          <text x="498" y="72" class="t mono-sm">PagesOfRowKeys</text>
+          <text x="498" y="88" class="t xs">+ opt WholeKeys trie</text>
+        </g>
+
+        <g class="reg" data-exp="meta" data-key="texttip" tabindex="0" role="button">
+          <rect x="644" y="32" width="94" height="74" rx="6" class="panel-comp"/>
+          <text x="654" y="54" class="t b comp-txt">text.tip</text>
+          <text x="654" y="72" class="t mono-sm">Word FST</text>
+          <text x="654" y="88" class="t xs">Optional</text>
+        </g>
+
+        <g class="reg" data-exp="meta" data-key="blocks" tabindex="0" role="button">
+          <rect x="744" y="32" width="142" height="74" rx="6" class="panel-pri"/>
+          <text x="754" y="54" class="t b pri-txt">Blocks Trie</text>
+          <text x="754" y="72" class="t mono-sm">First-key sep.</text>
+          <text x="754" y="88" class="t xs">Largest part last</text>
+        </g>
+
+        <g class="reg" data-exp="meta" data-key="footer" tabindex="0" role="button">
+          <rect x="892" y="32" width="76" height="74" rx="6" class="panel-neu"/>
+          <text x="902" y="54" class="t b">Footer</text>
+          <text x="902" y="72" class="t mono-sm">16 B</text>
+          <text x="902" y="88" class="t xs">Whole CRC</text>
+        </g>
+
+        <!-- Zoom bracket from PageChecksums down to detail bar (cleanly above title) -->
+        <path d="M242,106 L242,119 M12,126 L12,119 L968,119 L968,126" class="edge-ok" stroke-dasharray="4 3"/>
+
+        <!-- Lower zoomed bar: Single 4,096 B PageChecksums page -->
+        <text x="12" y="143" class="t h ok-txt">Zoom: Single 4,096-Byte PageChecksums Page &amp; Deadlock-Free Ordering</text>
+
+        <g class="reg" data-exp="meta" data-key="pc-meta" tabindex="0" role="button">
+          <rect x="12" y="152" width="224" height="66" rx="6" class="card-pri"/>
+          <text x="22" y="173" class="t b pri-txt">JsonMeta Tail Pages [0..m-1]</text>
+          <text x="22" y="191" class="t mono-sm">4 B LE CRC32 per 4 KiB page</text>
+          <text x="22" y="207" class="t xs">Covers parts after Checksums</text>
+        </g>
+
+        <g class="reg" data-exp="meta" data-key="pc-files" tabindex="0" role="button">
+          <rect x="242" y="152" width="510" height="66" rx="6" class="card-ok"/>
+          <text x="254" y="173" class="t b ok-txt">External Segment File Pages [m..1022]</text>
+          <text x="254" y="191" class="t mono-sm">Keys.db &rarr; Rows.db &rarr; Ranks.db &rarr; TextRows &rarr; TextWords &rarr; TextLengths</text>
+          <text x="254" y="207" class="t xs">Ordered by SegmentHead.entries (excludes RowKeys.db which self-checks); unused tail zero-padded</text>
+        </g>
+
+        <g class="reg" data-exp="meta" data-key="pc-self" tabindex="0" role="button">
+          <rect x="758" y="152" width="210" height="66" rx="6" class="panel-ok"/>
+          <text x="768" y="173" class="t b ok-txt">Self-CRC32 [4092..4095]</text>
+          <text x="768" y="191" class="t mono-sm">CRC32([0..4091] || pageIdx)</text>
+          <text x="768" y="207" class="t xs">Detects swaps &amp; bit flips</text>
+        </g>
+
+        <!-- Fixed 24-byte SegmentHead detail strip -->
+        <text x="12" y="242" class="t xs">FIXED 24-BYTE SEGMENTHEAD PREFIX (BYTES 0..23, LITTLE-ENDIAN, STABLE ACROSS VERSIONS):</text>
+        <rect x="12" y="250" width="160" height="28" rx="4" class="panel-pri"/>
+        <text x="20" y="268" class="t mono-sm">[0..3] MAGIC "JSIX"</text>
+        <rect x="178" y="250" width="142" height="28" rx="4" class="panel-pri"/>
+        <text x="186" y="268" class="t mono-sm">[4..7] VERSION = 1</text>
+        <rect x="326" y="250" width="194" height="28" rx="4" class="panel-pri"/>
+        <text x="334" y="268" class="t mono-sm">[8..11] headLen (&le;16 MiB)</text>
+        <rect x="526" y="250" width="194" height="28" rx="4" class="panel-ok"/>
+        <text x="534" y="268" class="t mono-sm">[12..15] head CRC32</text>
+        <rect x="726" y="250" width="242" height="28" rx="4" class="panel-amb"/>
+        <text x="734" y="268" class="t mono-sm">[16..23] fileLength (8 B LE)</text>
+      </svg>
+    </div>
+    <div class="inspector" id="ins-meta"></div>
+  </figure>
+
+  <h2 id="keys-blocks"><code>Keys.db</code> Two-Section Blocks &amp; Key-Only Compression</h2>
+  <p><code>KeyBlockWriter</code> stores sorted typed keys and their row references in two distinct regions inside each block. Section 1 holds prefix-compressed keys (delta-encoded against the previous key in the block, with key 0 stored in full). Section 2 holds fixed-width <code>BlockRows</code> slots (either a singleton row ID or an offset into <code>Others</code>) followed by <code>Others</code> (inline delta rows up to 16 rows, or external <code>RowList</code> metadata). When compression is enabled, <strong>only Section 1 is compressed</strong> (and left raw whenever compression saves less than 12.5%), while <code>BlockRows</code> and <code>Others</code> stay uncompressed so <code>SegmentCursor#rowsOfValues</code> collects rows across interior range blocks without decompressing keys.</p>
+
+  <figure>
+    <div class="ctrl-row">
+      <div class="seg-bar" id="keys-mode-bar" role="tablist" aria-label="Keys.db block layout mode">
+        <button class="seg-btn active" type="button" data-kmode="comp">Key-Only Compressed (KeyBlockChunk)</button>
+        <button class="seg-btn" type="button" data-kmode="raw">Uncompressed (4 KiB Aligned)</button>
+      </div>
+      <span class="note">Click any block section to inspect byte layout and invariants</span>
+    </div>
+
+    <div class="svg-scroll">
+      <svg id="svg-keys-comp" class="mode-pane active" viewBox="0 0 980 218" role="img" aria-label="Interactive byte layout of a Key-Only Compressed Keys.db block">
+        <text x="12" y="20" class="t h comp-txt">Compressed Keys.db Chunk — Packed Back-to-Back (No Separate Chunk Table)</text>
+
+        <g class="reg on" data-exp="keys" data-key="storedlen" tabindex="0" role="button">
+          <rect x="12" y="34" width="110" height="84" rx="6" class="panel-amb"/>
+          <text x="20" y="56" class="t b amb-txt">storedLen</text>
+          <text x="20" y="74" class="t mono-sm">4 B LE int</text>
+          <text x="20" y="90" class="t xs">&le; maxChunkLen</text>
+          <text x="20" y="105" class="t xs">validated first</text>
+        </g>
+
+        <g class="reg" data-exp="keys" data-key="header" tabindex="0" role="button">
+          <rect x="128" y="34" width="150" height="84" rx="6" class="panel-pri"/>
+          <text x="138" y="56" class="t b pri-txt">BlockHeader</text>
+          <text x="138" y="74" class="t mono-sm">5 unsigned vints</text>
+          <text x="138" y="90" class="t xs">keysLen, prevLen,</text>
+          <text x="138" y="105" class="t xs">rank0, entries, othLen</text>
+        </g>
+
+        <g class="reg" data-exp="keys" data-key="keyszip" tabindex="0" role="button">
+          <rect x="284" y="34" width="234" height="84" rx="6" class="panel-comp"/>
+          <text x="294" y="56" class="t b comp-txt">storedKeysLen + Keys</text>
+          <text x="294" y="74" class="t mono-sm">[vint] + LZ4/Zstd (or raw)</text>
+          <text x="294" y="90" class="t xs">Raw if storedKeysLen == keysLen</text>
+          <text x="294" y="105" class="t xs">ONLY boundary range blocks unzip</text>
+        </g>
+
+        <g class="reg" data-exp="keys" data-key="blockrows" tabindex="0" role="button">
+          <rect x="524" y="34" width="204" height="84" rx="6" class="panel-ok"/>
+          <text x="534" y="56" class="t b ok-txt">BlockRows (RAW)</text>
+          <text x="534" y="74" class="t mono-sm">entries &times; rowBytes LE</text>
+          <text x="534" y="90" class="t xs">&lt; rowCount: singleton row</text>
+          <text x="534" y="105" class="t xs">&ge; rowCount: Others offset</text>
+        </g>
+
+        <g class="reg" data-exp="keys" data-key="others" tabindex="0" role="button">
+          <rect x="734" y="34" width="234" height="84" rx="6" class="panel-vec"/>
+          <text x="744" y="56" class="t b vec-txt">Others Pool (RAW)</text>
+          <text x="744" y="74" class="t mono-sm">&le;16 rows: inline delta vints</text>
+          <text x="744" y="90" class="t mono-sm">&gt;16 rows: RowList ptr + marks</text>
+          <text x="744" y="105" class="t xs">+ 64b sum (&gt;1024) + path ranks</text>
+        </g>
+
+        <!-- Bracket annotations -->
+        <path d="M284,132 L284,142 L518,142 L518,132" class="edge-comp"/>
+        <text x="401" y="160" text-anchor="middle" class="t mono-sm comp-txt">Unzipped lazily (readKeys)</text>
+
+        <path d="M524,132 L524,142 L968,142 L968,132" class="edge-ok"/>
+        <text x="746" y="160" text-anchor="middle" class="t mono-sm ok-txt">Copied raw (readRest) &mdash; zero unzip on interior range blocks</text>
+
+        <rect x="12" y="176" width="956" height="32" rx="6" class="panel-neu"/>
+        <text x="24" y="196" class="t mono-sm">Key Entry inside Keys: [vint sharedBytes] [vint restLen] [restBytes...] &nbsp;&bull;&nbsp; Block 0 key[0] stores full key with separator = key[0..shared+1]</text>
+      </svg>
+
+      <svg id="svg-keys-raw" class="mode-pane" viewBox="0 0 980 218" role="img" aria-label="Interactive byte layout of an Uncompressed 4 KiB Aligned Keys.db block">
+        <text x="12" y="20" class="t h pri-txt">Uncompressed Keys.db Block — Aligned to Multiples of blockBytes (4,096 B)</text>
+
+        <g class="reg on" data-exp="keys" data-key="header" tabindex="0" role="button">
+          <rect x="12" y="34" width="166" height="84" rx="6" class="panel-pri"/>
+          <text x="22" y="56" class="t b pri-txt">BlockHeader</text>
+          <text x="22" y="74" class="t mono-sm">5 unsigned vints</text>
+          <text x="22" y="90" class="t xs">Starts at k &times; 4,096 B</text>
+          <text x="22" y="105" class="t xs">prevLen walks backward</text>
+        </g>
+
+        <g class="reg" data-exp="keys" data-key="keyszip" tabindex="0" role="button">
+          <rect x="184" y="34" width="248" height="84" rx="6" class="panel-pri"/>
+          <text x="194" y="56" class="t b pri-txt">Prefix-Compressed Keys</text>
+          <text x="194" y="74" class="t mono-sm">[vint shared][vint rest][bytes]</text>
+          <text x="194" y="90" class="t xs">Uncompressed raw bytes</text>
+          <text x="194" y="105" class="t xs">Entry 0 stores full key</text>
+        </g>
+
+        <g class="reg" data-exp="keys" data-key="blockrows" tabindex="0" role="button">
+          <rect x="438" y="34" width="196" height="84" rx="6" class="panel-ok"/>
+          <text x="448" y="56" class="t b ok-txt">BlockRows</text>
+          <text x="448" y="74" class="t mono-sm">entries &times; rowBytes LE</text>
+          <text x="448" y="90" class="t xs">1&ndash;4 B fixed width</text>
+          <text x="448" y="105" class="t xs">Direct O(1) slot lookup</text>
+        </g>
+
+        <g class="reg" data-exp="keys" data-key="others" tabindex="0" role="button">
+          <rect x="640" y="34" width="222" height="84" rx="6" class="panel-vec"/>
+          <text x="650" y="56" class="t b vec-txt">Others Pool</text>
+          <text x="650" y="74" class="t mono-sm">Inline rows / RowList ptr</text>
+          <text x="650" y="90" class="t xs">+ sparse marks + 64b sum</text>
+          <text x="650" y="105" class="t xs">+ PATH rank metadata</text>
+        </g>
+
+        <g class="reg" data-exp="keys" data-key="pad" tabindex="0" role="button">
+          <rect x="868" y="34" width="100" height="84" rx="6" class="panel-neu"/>
+          <text x="878" y="56" class="t b">Zero Pad</text>
+          <text x="878" y="74" class="t mono-sm">to k &times; 4K</text>
+          <text x="878" y="90" class="t xs">1 page I/O</text>
+          <text x="878" y="105" class="t xs">per block</text>
+        </g>
+
+        <rect x="12" y="140" width="956" height="62" rx="6" class="panel-neu"/>
+        <text x="24" y="162" class="t b">Derived Path Entries (written automatically by SegmentWriter#finishPath):</text>
+        <text x="24" y="182" class="t mono-sm">&bull; PATH (kind=5): count, distinctValues, rankColumnOffset (0 if ranks beside rows), firstBlock, lastBlock, blocksOfRanksOffset, list</text>
+        <text x="24" y="197" class="t mono-sm">&bull; MISSING (kind=6): emitted when 0 &lt; missing &le; pathCount so $exists:false avoids inverting large lists</text>
+      </svg>
+    </div>
+    <div class="inspector" id="ins-keys"></div>
+  </figure>
+
+  <h2 id="rows-ranks"><code>Rows.db</code> (<code>RowList</code>) &amp; <code>Ranks.db</code> (<code>PackedNumbers</code>) Byte Explorer</h2>
+  <p>Keys matching more than <code>MAX_ROWS_IN_BLOCK (16)</code> rows (and fewer than all documents) write their sorted row IDs into <code>Rows.db</code> as fixed 256-byte delta-packed blocks. Because row IDs follow Murmur3 token order, entries spread uniformly across the segment, so <code>RowList#search</code> combines up to 64 inline sparse marks with linear interpolation and exponential galloping without needing a separate skip-list file. For sorting and range queries on dense paths (<code>pathCount &gt; rowCount / 2</code>), <code>Ranks.db</code> stores tightly bit-packed per-row value ranks via <code>PackedNumbers</code>.</p>
+
+  <figure>
+    <div class="svg-scroll">
+      <svg id="svg-rows" viewBox="0 0 980 264" role="img" aria-label="Interactive byte layout of Rows.db 256-byte RowList blocks and Ranks.db PackedNumbers">
+        <text x="12" y="20" class="t h amb-txt">Rows.db — Fixed 256-Byte RowList Block (Final Block Trimmed to Exact Payload Length)</text>
+
+        <g class="reg on" data-exp="rows" data-key="rl-hdr" tabindex="0" role="button">
+          <rect x="12" y="32" width="218" height="74" rx="6" class="panel-amb"/>
+          <text x="22" y="53" class="t b amb-txt">7-Byte Block Header</text>
+          <text x="22" y="71" class="t mono-sm">[0..3] firstRow (4 B LE)</text>
+          <text x="22" y="87" class="t mono-sm">[4..5] gapCount [6] bits (0..31)</text>
+        </g>
+
+        <g class="reg" data-exp="rows" data-key="rl-gaps" tabindex="0" role="button">
+          <rect x="236" y="32" width="330" height="74" rx="6" class="panel-pri"/>
+          <text x="246" y="53" class="t b pri-txt">Bit-Packed Row Gaps (LE bit stream)</text>
+          <text x="246" y="71" class="t mono-sm">gap[i] = row[i] - row[i-1] - 1  (gapCount &times; bits)</text>
+          <text x="246" y="87" class="t xs">gap=0 uses bits=0 &rarr; up to 65,536 rows in 7 bytes</text>
+        </g>
+
+        <g class="reg" data-exp="rows" data-key="rl-ranks" tabindex="0" role="button">
+          <rect x="572" y="32" width="216" height="74" rx="6" class="panel-comp"/>
+          <text x="582" y="53" class="t b comp-txt">Optional Inline Ranks</text>
+          <text x="582" y="71" class="t mono-sm">(gapCount + 1) &times; numberBits</text>
+          <text x="582" y="87" class="t xs">For sparse paths (&le;50% rows)</text>
+        </g>
+
+        <g class="reg" data-exp="rows" data-key="rl-marks" tabindex="0" role="button">
+          <rect x="794" y="32" width="174" height="74" rx="6" class="panel-ok"/>
+          <text x="804" y="53" class="t b ok-txt">Sparse Marks (in Keys)</text>
+          <text x="804" y="71" class="t mono-sm">1 mark / 64 blks (&le;64)</text>
+          <text x="804" y="87" class="t xs">+ 64b sum if &gt;1,024 rows</text>
+        </g>
+
+        <!-- Lower band: Ranks.db PackedNumbers -->
+        <text x="12" y="138" class="t h pri-txt">Ranks.db — Dense Rank Columns &amp; Rank-Interval Block Offsets (PackedNumbers, LE Bit Stream)</text>
+
+        <g class="reg" data-exp="rows" data-key="rk-col" tabindex="0" role="button">
+          <rect x="12" y="150" width="464" height="74" rx="6" class="panel-pri"/>
+          <text x="22" y="171" class="t b pri-txt">Dense Rank Column (when pathCount &gt; rowCount / 2 &amp; values &gt; 1)</text>
+          <text x="22" y="189" class="t mono-sm">rowCount &times; ceil(log2(V + 1)) bits (0 = missing, 1..V)</text>
+          <text x="22" y="205" class="t xs">O(1) random read at start + ((row &times; bits) &gt;&gt;&gt; 3); max width 56 bits</text>
+        </g>
+
+        <g class="reg" data-exp="rows" data-key="rk-blks" tabindex="0" role="button">
+          <rect x="484" y="150" width="484" height="74" rx="6" class="panel-vec"/>
+          <text x="494" y="171" class="t b vec-txt">blocksOfRanks Index (1 Offset per 128 Ranks, RANK_INTERVAL_SHIFT = 7)</text>
+          <text x="494" y="189" class="t mono-sm">Relative (blockPos - firstBlock) at ceil(log2(last + 1)) bits</text>
+          <text x="494" y="205" class="t xs">RankColumn#seek jumps near rank R in Keys.db to recover the typed sort value</text>
+        </g>
+
+        <text x="12" y="248" class="t xs">INVARIANT: RowList#load validates first &lt; rowCount, bits &lt; 32, and 56 + gaps&times;bits + (gaps+1)&times;numberBits &le; 2,048 bits before decoding.</text>
+      </svg>
+    </div>
+    <div class="inspector" id="ins-rows"></div>
+  </figure>
+
+  <h2 id="rowkeys"><code>RowKeys.db</code>, <code>PagesOfRowKeys</code> &amp; <code>WholeKey</code> Byte Explorer</h2>
+  <p><code>RowKeys.db</code> maps every segment row ID to its Cassandra primary key, write timestamp, and 6-byte document hash, independent of SAI's per-SSTable key maps. Each page starts on a 4,096-byte boundary (expanding only when a single long partition key exceeds half a page) and carries its own <code>CRC32 ^ (offset / 4096)</code> checksum at bytes <code>[0..3]</code>. <code>PagesOfRowKeys</code> inside <code>JsonMeta.db</code> stores one 16-byte directory record per page (<code>firstRow</code>, <code>place</code>, <code>firstToken</code>); an optional <code>WholeKeys</code> trie is written only when a single token spans more than two pages.</p>
+
+  <figure>
+    <div class="ctrl-row">
+      <div class="seg-bar" id="rk-mode-bar" role="tablist" aria-label="RowKeys.db page mode">
+        <button class="seg-btn active" type="button" data-rkmode="plain">Plain Table Page (1 Row / Partition)</button>
+        <button class="seg-btn" type="button" data-rkmode="clustered">Clustered Table Page (Named Partitions)</button>
+      </div>
+      <span class="note">Click any region to inspect byte offsets and decoding rules</span>
+    </div>
+
+    <div class="svg-scroll">
+      <svg id="svg-rk-plain" class="mode-pane active" viewBox="0 0 980 218" role="img" aria-label="Plain RowKeys.db 4 KiB page layout and WholeKey encoding">
+        <text x="12" y="20" class="t h ok-txt">RowKeys.db — Plain Table 4 KiB Self-Checksummed Page (FLAG_HAS_CLUSTERINGS = 0)</text>
+
+        <g class="reg on" data-exp="rk" data-key="rk-hdr" tabindex="0" role="button">
+          <rect x="12" y="34" width="214" height="84" rx="6" class="panel-ok"/>
+          <text x="22" y="54" class="t b ok-txt">26-Byte Page Header</text>
+          <text x="22" y="72" class="t mono-sm">[0..3] CRC32 ^ pageIdx</text>
+          <text x="22" y="88" class="t mono-sm">[4..15] len, firstRow, r, p</text>
+          <text x="22" y="104" class="t mono-sm">[16..25] minTs, tB, flags</text>
+        </g>
+
+        <g class="reg" data-exp="rk" data-key="rk-plainrows" tabindex="0" role="button">
+          <rect x="232" y="34" width="320" height="84" rx="6" class="panel-pri"/>
+          <text x="242" y="54" class="t b pri-txt">Fixed-Stride Row Table (rows &times; rowStride)</text>
+          <text x="242" y="72" class="t mono-sm">token (8 B) | ts - minTs (0..8 B)</text>
+          <text x="242" y="88" class="t mono-sm">docHash (6 B) | keyEnd (2 or 4 B)</text>
+          <text x="242" y="104" class="t xs">No deletion or clustering fields written</text>
+        </g>
+
+        <g class="reg" data-exp="rk" data-key="rk-pkeys" tabindex="0" role="button">
+          <rect x="558" y="34" width="246" height="84" rx="6" class="panel-amb"/>
+          <text x="568" y="54" class="t b amb-txt">Concatenated Partition Keys</text>
+          <text x="568" y="72" class="t mono-sm">key[0] || key[1] || ... || key[r-1]</text>
+          <text x="568" y="88" class="t xs">Sliced directly via keyEnd[i-1..i]</text>
+          <text x="568" y="104" class="t xs">Zero-padded to 4 KiB multiple</text>
+        </g>
+
+        <g class="reg" data-exp="rk" data-key="rk-dir" tabindex="0" role="button">
+          <rect x="810" y="34" width="158" height="84" rx="6" class="panel-vec"/>
+          <text x="820" y="54" class="t b vec-txt">PagesOfRowKeys</text>
+          <text x="820" y="72" class="t mono-sm">16 B / page in Meta</text>
+          <text x="820" y="88" class="t mono-sm">firstRow | place</text>
+          <text x="820" y="104" class="t mono-sm">firstToken (8 B)</text>
+        </g>
+
+        <g class="reg" data-exp="rk" data-key="rk-wholekey" tabindex="0" role="button">
+          <rect x="12" y="138" width="956" height="64" rx="6" class="panel-neu"/>
+          <text x="24" y="159" class="t b">WholeKey Byte-Comparable Encoding (used for SegmentHead first/end bounds &amp; optional WholeKeys trie):</text>
+          <text x="24" y="178" class="t mono-sm">[token ^ Long.MIN_VALUE (8 B BE)] [escaped PK: 0x00 &rarr; 0x00 0x01] [terminator 0x00 0x00] [byte-comparable clustering]</text>
+          <text x="24" y="194" class="t xs">End-of-partition sentinel replaces final 0x00 with 0x01 (0x00 0x01), sorting after all clusterings of that partition and before the next partition.</text>
+        </g>
+      </svg>
+
+      <svg id="svg-rk-clustered" class="mode-pane" viewBox="0 0 980 218" role="img" aria-label="Clustered RowKeys.db 4 KiB page layout">
+        <text x="12" y="20" class="t h comp-txt">RowKeys.db — Clustered Table 4 KiB Page (FLAG_HAS_CLUSTERINGS = 2, opt FLAG_CONTINUED / FLAG_HAS_DELETIONS)</text>
+
+        <g class="reg on" data-exp="rk" data-key="rk-hdr" tabindex="0" role="button">
+          <rect x="12" y="34" width="166" height="86" rx="6" class="panel-ok"/>
+          <text x="20" y="54" class="t b ok-txt">26 B Header</text>
+          <text x="20" y="72" class="t mono-sm">CRC32 ^ pageIdx</text>
+          <text x="20" y="88" class="t mono-sm">len, r, p, minTs</text>
+          <text x="20" y="104" class="t mono-sm">flags: C | K | D</text>
+        </g>
+
+        <g class="reg" data-exp="rk" data-key="rk-partdir" tabindex="0" role="button">
+          <rect x="184" y="34" width="214" height="86" rx="6" class="panel-comp"/>
+          <text x="194" y="54" class="t b comp-txt">Partition Directory</text>
+          <text x="194" y="72" class="t mono-sm">firstRow (2 B) | token (8 B)</text>
+          <text x="194" y="88" class="t mono-sm">[deletionTs (8 B if D)]</text>
+          <text x="194" y="104" class="t mono-sm">keyEnd (2 or 4 B)</text>
+        </g>
+
+        <g class="reg" data-exp="rk" data-key="rk-clrows" tabindex="0" role="button">
+          <rect x="404" y="34" width="174" height="86" rx="6" class="panel-pri"/>
+          <text x="414" y="54" class="t b pri-txt">Row Table</text>
+          <text x="414" y="72" class="t mono-sm">ts - minTs (0..8 B)</text>
+          <text x="414" y="88" class="t mono-sm">docHash (6 B)</text>
+          <text x="414" y="104" class="t mono-sm">clEnd (2 or 4 B)</text>
+        </g>
+
+        <g class="reg" data-exp="rk" data-key="rk-pkeys" tabindex="0" role="button">
+          <rect x="584" y="34" width="134" height="86" rx="6" class="panel-amb"/>
+          <text x="594" y="54" class="t b amb-txt">PK Bytes</text>
+          <text x="594" y="72" class="t mono-sm">p partition</text>
+          <text x="594" y="88" class="t mono-sm">keys packed</text>
+          <text x="594" y="104" class="t xs">once per part.</text>
+        </g>
+
+        <g class="reg" data-exp="rk" data-key="rk-clusterings" tabindex="0" role="button">
+          <rect x="724" y="34" width="244" height="86" rx="6" class="panel-vec"/>
+          <text x="734" y="54" class="t b vec-txt">Prefix-Compressed Clusterings</text>
+          <text x="734" y="72" class="t mono-sm">[1 B shared (0..255)] [suffix...]</text>
+          <text x="734" y="88" class="t xs">Full restart every 16 rows</text>
+          <text x="734" y="104" class="t xs">Binary search on restart points</text>
+        </g>
+
+        <g class="reg" data-exp="rk" data-key="rk-wholekey" tabindex="0" role="button">
+          <rect x="12" y="138" width="956" height="64" rx="6" class="panel-neu"/>
+          <text x="24" y="159" class="t b">Page Check &amp; Single-Retry Recovery (RowKeysPage#read):</text>
+          <text x="24" y="178" class="t mono-sm">Validates offset alignment, length % 4096 == 0, length &le; maxPageBytes, length &le; end - place, and CRC32 ^ pageIdx.</text>
+          <text x="24" y="194" class="t xs">On mismatch, invalidates cached chunk via FileChecksum#readAgain and retries once directly on channel before reporting CorruptSSTableException.</text>
+        </g>
+      </svg>
+    </div>
+    <div class="inspector" id="ins-rk"></div>
+  </figure>
+
+  <h2 id="window-scorer">Ranked Full-Text Search &amp; <code>WindowScorer</code></h2>
+  <p>When an index defines <code>text_paths</code> (and optional <code>typing_paths</code>), analyzed terms are stored alongside the structured segment in three large component files (<code>TextWords.db</code> / <code>text.tim</code>, <code>TextRows.db</code> / <code>text.doc</code>, <code>TextLengths.db</code> / <code>text.nvd</code>) and four small metadata files packed page-aligned inside <code>JsonMeta.db</code> (<code>text.meta</code>, <code>text.tmd</code>, <code>text.nvm</code>, <code>text.tip</code>). Every read passes through <code>TextInput</code>, a Cassandra-backed Lucene <code>IndexInput</code> that reads directly from <code>FileHandle</code> (<code>ChunkCache</code> or <code>mmap</code>) and validates every 4 KiB page via <code>PageChecksums</code>.</p>
+
+  <div class="callout comp">
+    <p><strong>Current codec layout vs optional unified <code>JA</code> layout.</strong> Today, JSON index word files use Lucene90 codecs directly without a Lucene index wrapper: <code>Lucene90PostingsFormat(128, 254)</code> (large term blocks for a compact in-memory FST, 128-doc posting blocks with multi-level <code>Impacts</code> skip tables) and <code>Lucene90NormsFormat</code> (storing 1-byte <code>SmallFloat.intToByte4</code> document lengths, exact up to 40 tokens and rounded down above). An optional future unified <code>JA</code> (<code>V10OnDiskFormat</code>) text layout can share page-aware 4,092-byte CRC32C framing and BP128/bitset postings across both SAI and JSON word files while keeping <code>SegmentHead.textVersion</code> cleanly versioned.</p>
+  </div>
+
+  <figure>
+    <div class="svg-scroll">
+      <svg viewBox="0 0 980 326" role="img" aria-label="WindowScorer and WordsAhead ranked full-text search execution pipeline">
+        <defs>
+          <marker id="ws-comp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-comp"/></marker>
+          <marker id="ws-pri" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-pri"/></marker>
+          <marker id="ws-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-ok"/></marker>
+          <marker id="ws-amb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-amb"/></marker>
+        </defs>
+
+        <!-- Stage 1: WordsAhead -->
+        <rect x="12" y="14" width="218" height="298" rx="9" class="panel-pri"/>
+        <text x="24" y="36" class="t h pri-txt">1. WordsAhead Prefetch</text>
+        <rect x="24" y="48" width="194" height="68" rx="6" class="card-pri"/>
+        <text x="34" y="67" class="t b">Warm Probe First</text>
+        <text x="34" y="84" class="t mono-sm">stopAtMissing(true)</text>
+        <text x="34" y="100" class="t xs">Zero overhead when cached</text>
+
+        <rect x="24" y="128" width="194" height="82" rx="6" class="card-neu"/>
+        <text x="34" y="147" class="t b">Parallel Multi-Segment</text>
+        <text x="34" y="164" class="t mono-sm">1. text.tim word blocks</text>
+        <text x="34" y="180" class="t mono-sm">2. text.doc skip tables</text>
+        <text x="34" y="196" class="t mono-sm">3. text.doc runs + .nvd</text>
+
+        <rect x="24" y="222" width="194" height="78" rx="6" class="card-amb"/>
+        <text x="34" y="241" class="t b">Filter Routing (TextSearch)</text>
+        <text x="34" y="258" class="t mono-sm">&le;1/64 rows: searchRows</text>
+        <text x="34" y="274" class="t mono-sm">&le;1/3 rows: inFilter bitset</text>
+        <text x="34" y="290" class="t mono-sm">&gt;1/3 rows: filter at end</text>
+
+        <!-- Stage 2: WindowScorer Block Partition -->
+        <rect x="252" y="14" width="466" height="298" rx="9" class="panel-comp"/>
+        <text x="264" y="36" class="t h comp-txt">2. WindowScorer (4,096-Row Windows &amp; Block-Max Skipping)</text>
+
+        <rect x="264" y="48" width="442" height="58" rx="6" class="card-comp"/>
+        <text x="276" y="67" class="t b">Block-Max Leading Partition (WindowScorer#lead)</text>
+        <text x="276" y="84" class="t mono-sm">Orders by limit/count (or df for AND); splits non-leading &le; needed</text>
+        <text x="276" y="98" class="t xs">If sum of all limits &le; best.needed(), doubles skip span without reading postings</text>
+
+        <rect x="264" y="118" width="214" height="94" rx="6" class="card-neu"/>
+        <text x="276" y="137" class="t b">Leading Words Scan</text>
+        <text x="276" y="154" class="t mono-sm">Window = 4,096 rows (64 longs)</text>
+        <text x="276" y="170" class="t mono-sm">Checks inFilter bit BEFORE</text>
+        <text x="276" y="185" class="t mono-sm">evaluating BM25 part!</text>
+        <text x="276" y="201" class="t xs">ShortLists (&le;128) bucketed</text>
+
+        <rect x="492" y="118" width="214" height="94" rx="6" class="card-neu"/>
+        <text x="504" y="137" class="t b">Fast BM25 Score Tables</text>
+        <text x="504" y="154" class="t mono-sm">freq &lt; 8 &times; 256 SmallFloat</text>
+        <text x="504" y="170" class="t mono-sm">precomputed if df &ge; 16,384</text>
+        <text x="504" y="185" class="t mono-sm">PathLengths: 512 B blocks</text>
+        <text x="504" y="201" class="t xs">Single-term skips block pass</text>
+
+        <rect x="264" y="224" width="442" height="76" rx="6" class="card-ok"/>
+        <text x="276" y="243" class="t b ok-txt">Lazy Non-Leading Advance &amp; Early Pruning (WindowScorer#addParts)</text>
+        <text x="276" y="260" class="t mono-sm">Rows with score + limits[leading] &gt; needed enter dense rows[]</text>
+        <text x="276" y="276" class="t mono-sm">Non-leading terms advance() on survivors, max-weight first</text>
+        <text x="276" y="291" class="t xs">Drops a candidate immediately once sum + remainingLimits &le; needed</text>
+
+        <!-- Stage 3: Cross-Segment Top-K -->
+        <rect x="740" y="14" width="228" height="298" rx="9" class="panel-ok"/>
+        <text x="752" y="36" class="t h ok-txt">3. Cross-Segment Top-K</text>
+
+        <rect x="752" y="48" width="204" height="76" rx="6" class="card-ok"/>
+        <text x="762" y="67" class="t b">Shared WorstScore Floor</text>
+        <text x="762" y="84" class="t mono-sm">MemtableTexts scored first</text>
+        <text x="762" y="100" class="t xs">Raises shared cutoff before disk</text>
+        <text x="762" y="114" class="t xs">segments open postings</text>
+
+        <rect x="752" y="138" width="204" height="76" rx="6" class="card-neu"/>
+        <text x="762" y="157" class="t b">Lazy RowKeys Batching</text>
+        <text x="762" y="174" class="t mono-sm">MergedHits min-heap</text>
+        <text x="762" y="190" class="t xs">Prefetches RowKeys.db only for</text>
+        <text x="762" y="204" class="t xs">hits above final WorstScore</text>
+
+        <rect x="752" y="228" width="204" height="72" rx="6" class="card-pri"/>
+        <text x="762" y="247" class="t b">Base-Row Verification</text>
+        <text x="762" y="264" class="t mono-sm">Exact BM25 &amp; filter check</text>
+        <text x="762" y="280" class="t xs">Handles paging state (After)</text>
+        <text x="762" y="293" class="t xs">and multi-replica merge</text>
+
+        <!-- Connectors -->
+        <line x1="230" y1="164" x2="250" y2="164" class="edge-comp" marker-end="url(#ws-comp)"/>
+        <line x1="718" y1="164" x2="738" y2="164" class="edge-ok" marker-end="url(#ws-ok)"/>
+      </svg>
+    </div>
+    <figcaption><code>WindowScorer</code> (enabled by <code>cassandra.index.json.search_in_windows</code>) evaluates ranked text queries in 4,096-row windows, pairing Lucene90 block-max <code>Impacts</code> skipping with precomputed <code>[freq][SmallFloat]</code> tables, 512-byte <code>PathLengths</code> reads, and selective filter bitsets.</figcaption>
+  </figure>
+
+  <h2 id="storage-integrity">Network Storage, <code>ChunkCache</code>, <code>Prefetches</code> &amp; Per-Page Integrity</h2>
+  <p>Because Cassandra deployments frequently serve SSTables and index files from network-attached or object-backed storage, the JSON index avoids local-disk assumptions at every layer:</p>
+
+  <div class="two-col">
+    <div class="mini-card">
+      <h4>StorageProvider &amp; Zero-mmap Operation</h4>
+      <ul>
+        <li>Every segment file opens through <code>StorageProvider#fileHandleBuilderFor</code> (searches) or <code>indexBuildTimeFileHandleBuilderFor</code> (builds and merges). Files are never mutated in place.</li>
+        <li>Opening a segment for searches over <code>ChunkCache</code> passes <code>withLengthOverride(entry.length)</code> from <code>SegmentHead</code>, avoiding cold per-file <code>channel.size()</code> calls. A <code>LengthCheck</code> flags truncated files on first read.</li>
+        <li><code>SegmentFiles#builder</code> calls <code>ChunkCache#invalidateFile</code> on open so an external build reusing a generation after a drop cannot serve stale cached pages (open handles retain their immutable <code>readerId</code>).</li>
+        <li><code>Prefetches</code> coalesces missing chunks separated by up to <code>MAX_GAP (32 KiB)</code> within a single prefetch window, bounds in-flight bytes per request to <code>ChunkCache.capacity() / 64</code>, and automatically triggers <code>PageCheck#ask</code> so checksum pages arrive alongside data pages.</li>
+      </ul>
+    </div>
+    <div class="mini-card">
+      <h4>Per-Page Checksums &amp; Single-Retry Recovery</h4>
+      <ul>
+        <li><strong><code>CheckedChunkReader</code> (ChunkCache mode):</strong> wraps every chunk load in <code>if (!read(pos, buf) &amp;&amp; !read(pos, buf)) throw check.damaged(pos)</code>. A corrupted network transfer retries once directly from the channel before entering <code>ChunkCache</code>. Corrupt bytes never enter the shared cache.</li>
+        <li><strong><code>CheckedMmapRebufferer</code> (mmap mode):</strong> keeps an off-heap 1-bit-per-page bitmap (<code>ByteBuffer.allocateDirect</code>). On the first touch of any 4 KiB page, it validates CRC32 against <code>PageChecksums</code>, sets the bit atomically via <code>VarHandle.getAndBitwiseOr</code>, and returns the contiguous range of already-checked pages.</li>
+        <li><strong><code>RowKeysPage</code> &amp; <code>SegmentHead</code>:</strong> verify their inline CRC32s directly, retrying once past the cache on mismatch (<code>FileChecksum#readAgain</code> invalidates the suspect chunk before rereading from the channel).</li>
+        <li><strong>Whole-file scrub:</strong> <code>nodetool verify -f</code> executes <code>FileChecksum#compare</code> across every component file and <code>TextSegment#validate</code> across all word files.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2 id="compaction-lifecycle">Compaction, Streaming Merge, Snapshot Lifecycle &amp; Safety Invariants</h2>
+  <p>Flushes and compactions do not re-parse JSON documents that already exist in an open input memtable or SSTable segment. <code>SSTableSegmentWriter</code> follows each written partition and row via <code>SSTableFlushObserver</code>, matches <code>(partitionKey, clustering, timestamp, 6-byte hash)</code> against input <code>RowKeys</code>, records a compact <code>RowNumbers</code> input-to-output mapping, and parses only unmatched documents into <code>ParsedDocuments</code>.</p>
+
+  <figure>
+    <div class="svg-scroll">
+      <svg viewBox="0 0 980 226" role="img" aria-label="Bounded-memory streaming compaction merge and immutable snapshot lifecycle">
+        <defs>
+          <marker id="cm-pri" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-pri"/></marker>
+          <marker id="cm-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-ok"/></marker>
+          <marker id="cm-amb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-amb"/></marker>
+        </defs>
+
+        <rect x="12" y="14" width="276" height="198" rx="8" class="panel-pri"/>
+        <text x="24" y="36" class="t h pri-txt">1. Compaction Inputs</text>
+        <rect x="24" y="48" width="252" height="46" rx="6" class="card-pri"/>
+        <text x="34" y="67" class="t b">Surviving Input Segments</text>
+        <text x="34" y="84" class="t mono-sm">copyForMerge() + 256 KiB scan buf</text>
+        <rect x="24" y="104" width="252" height="46" rx="6" class="card-amb"/>
+        <text x="34" y="123" class="t b">ParsedDocuments (Unmatched)</text>
+        <text x="34" y="140" class="t mono-sm">Spills parts &gt; writeBuf/compactors</text>
+        <rect x="24" y="160" width="252" height="40" rx="6" class="card-neu"/>
+        <text x="34" y="177" class="t b">RowNumbers Input&rarr;Output Maps</text>
+        <text x="34" y="192" class="t xs">Drops tombstoned or superseded rows</text>
+
+        <rect x="316" y="14" width="320" height="198" rx="8" class="panel-amb"/>
+        <text x="328" y="36" class="t h amb-txt">2. Single-Pass Streaming Merge</text>
+        <rect x="328" y="48" width="296" height="68" rx="6" class="card-amb"/>
+        <text x="338" y="67" class="t b">SegmentMerge Loser Tree</text>
+        <text x="338" y="84" class="t mono-sm">Tracks shared prefix bytes per input</text>
+        <text x="338" y="100" class="t xs">Splits output rows by non-overlapping bounds[]</text>
+        <rect x="328" y="126" width="296" height="74" rx="6" class="card-neu"/>
+        <text x="338" y="145" class="t b">SegmentTextMerge &amp; Part Cap</text>
+        <text x="338" y="162" class="t mono-sm">Merges postings without re-analyzing</text>
+        <text x="338" y="178" class="t mono-sm">Folds temp parts at MERGED_PARTS=256</text>
+        <text x="338" y="193" class="t xs">Damaged input aborts cleanly; builds from data</text>
+
+        <rect x="664" y="14" width="304" height="198" rx="8" class="panel-ok"/>
+        <text x="676" y="36" class="t h ok-txt">3. Immutable Snapshot Publish</text>
+        <rect x="676" y="48" width="280" height="68" rx="6" class="card-ok"/>
+        <text x="686" y="67" class="t b">SSTableSegments.Snapshot</text>
+        <text x="686" y="84" class="t mono-sm">Lock-free takeSnapshot() + Ref count</text>
+        <text x="686" y="100" class="t xs">Precomputed token-sweep replacers[]</text>
+        <rect x="676" y="126" width="280" height="74" rx="6" class="card-neu"/>
+        <text x="686" y="145" class="t b">Build-ID Replacement &amp; Cleanup</text>
+        <text x="686" y="162" class="t mono-sm">whenReserved() coordinates streams/TOC</text>
+        <text x="686" y="178" class="t mono-sm">Old generation deleted after last reader</text>
+        <text x="686" y="193" class="t xs">SavedDeadRows persists replaced bitsets</text>
+
+        <line x1="288" y1="112" x2="313" y2="112" class="edge-amb" marker-end="url(#cm-amb)"/>
+        <line x1="636" y1="112" x2="661" y2="112" class="edge-ok" marker-end="url(#cm-ok)"/>
+      </svg>
+    </div>
+    <figcaption>One streaming pass merges all surviving input segments and spilled temporary parts into all non-overlapping output SSTable segments simultaneously, then publishes them atomically into an immutable <code>SSTableSegments.Snapshot</code>.</figcaption>
+  </figure>
+
+  <h3>Safety &amp; Operational Invariants</h3>
+  <div class="tbl">
+    <table>
+      <thead>
+        <tr><th>Invariant</th><th>Enforcement in Codebase</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>Length &amp; count checks before allocation</strong></td><td><code>SegmentHead#readOnce</code> bounds head length to <code>[24 .. 16 MiB]</code> before slicing. <code>KeyBlockChunk#load</code> validates <code>0 &lt; stored &le; maxChunkLength</code> and <code>start + length &le; endOfKeys</code>. <code>RowKeysPage#read</code> checks <code>bytes % 4096 == 0</code>, <code>bytes &le; maxPageBytes</code>, and <code>bytes &le; end - place</code>. <code>RowList#load</code> checks <code>bits &lt; 32</code> and bit budget <code>&le; 2,048</code> bits.</td></tr>
+        <tr><td><strong>Lock-free snapshot reads</strong></td><td><code>SSTableSegments#takeSnapshot()</code> increments an atomic reference count on an immutable <code>Snapshot</code> holding precomputed overlapping <code>replacers[]</code> arrays built by a sorted-token sweep. Old generations stay open until the last reader calls <code>Snapshot#release()</code>.</td></tr>
+        <tr><td><strong>Damage isolation during compaction</strong></td><td>Every merge scan validates <code>PageChecksums</code> across <code>Keys</code>, <code>Rows</code>, <code>JsonMeta</code>, and word files, and checks every <code>RowKeys</code> page CRC. If an input segment is damaged, <code>OperationSegments</code> abandons the merged output segment, deletes its incomplete files, and allows the compaction to finish so the segment rebuilds cleanly from the base SSTable.</td></tr>
+        <tr><td><strong>Rebuild disk headroom</strong></td><td>Because rebuilds always allocate a higher generation and keep the old generation readable until active queries finish, rebuilding an index on an SSTable requires space for both generations until the old build releases (or until compaction when immutable component retention is enabled).</td></tr>
+        <tr><td><strong>Error-logging boundary</strong></td><td>Corrupt component filenames and offsets are recorded in server logs and <code>CorruptSSTableException</code> instances for operators and repair workflows. Errors returned to CQL clients (<code>ExpensiveSearch</code>, <code>InvalidRequestException</code>, <code>InvalidExpressionException</code>) never expose local file names or storage paths.</td></tr>
+        <tr><td><strong>Forward-version safety</strong></td><td>A node encountering a higher <code>SegmentHead.VERSION</code> or <code>TextSegment.VERSION</code> refuses the segment as coming from a later release without marking it corrupt or deleting its files.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <footer>
+    Grounded in the Cassandra 5.0 JSON index architecture (<code>SegmentHead</code> v1, <code>TextFormat</code> v1, <code>WindowScorer</code>, <code>PageChecksums</code>, <code>CheckedChunkReader</code>, <code>ComponentsContext</code>). Standalone single-file guide with inline SVG and zero external runtime dependencies.
+  </footer>
+</main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- Theme Toggle ---------- */
+  const rootEl = document.documentElement;
+  const themeBtn = document.getElementById('theme-toggle');
+  function currentTheme() {
+    const explicit = rootEl.getAttribute('data-theme');
+    if (explicit) return explicit;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  function syncThemeLabel() {
+    const t = currentTheme();
+    themeBtn.textContent = t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+  }
+  themeBtn.addEventListener('click', () => {
+    const next = currentTheme() === 'dark' ? 'light' : 'dark';
+    rootEl.setAttribute('data-theme', next);
+    syncThemeLabel();
+  });
+  syncThemeLabel();
+
+  /* ---------- TOC Scroll-Spy ---------- */
+  const tocLinks = Array.from(document.querySelectorAll('nav.toc a.s'));
+  const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+  if ('IntersectionObserver' in window) {
+    const obs = new IntersectionObserver(entries => {
+      for (const e of entries) {
+        if (e.isIntersecting) {
+          const id = '#' + e.target.id;
+          tocLinks.forEach(a => a.classList.toggle('current', a.getAttribute('href') === id));
+        }
+      }
+    }, { rootMargin: '-15% 0px -75% 0px' });
+    sections.forEach(s => obs.observe(s));
+  }
+
+  /* ---------- Centerpiece Animated On-Disk Data-Flow Diagram ---------- */
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const packetLayer = document.getElementById('flow-packets');
+  const allNodes = Array.from(document.querySelectorAll('#flow-svg .arch-node'));
+  const allEdges = Array.from(document.querySelectorAll('#flow-svg .flow-edge'));
+
+  const FLOWS = {
+    flush: {
+      name: 'Document Shredding & Flush',
+      steps: [
+        {
+          title: 'Step 1: Lock-Free Document Validation & Shredding',
+          body: 'Before acquiring any memtable shard lock, PreparedDocument parses the JSON cell via DocumentWalk and emits typed SegmentKeys (VALUE, ELEMENT, LENGTH, EMPTY, and optional 3-gram GRAM keys), analyzes configured text_paths into words plus 1-byte SmallFloat norms, and computes the 6-byte document hash.',
+          nodes: { 'n-client': 'pri' },
+          edges: [{ id: 'e-client-planner', tone: 'pri', label: 'PreparedRow' }],
+          hud: ['PreparedDocument & DocumentKeys', 'CPU / Off-lock', 'DocumentLimits.WRITE (4 MB)']
+        },
+        {
+          title: 'Step 2: Atomic Sharded Memtable Insert & Flush Trigger',
+          body: 'JsonIndex#indexerFor inserts shredded keys into MemtableDocuments.Shard and analyzed words into MemtableTexts atomically beside the memtable row (requiresAtomicUpdates == true). When the memtable flushes, SSTableFlushObserver matches rows by key, timestamp, and 6-byte hash.',
+          nodes: { 'n-client': 'pri', 'n-planner': 'amb', 'n-merge': 'amb' },
+          edges: [
+            { id: 'e-client-planner', tone: 'amb', label: 'Atomic put' },
+            { id: 'e-planner-merge', tone: 'amb', label: 'Shard rows' }
+          ],
+          hud: ['MemtableDocuments.Shard', 'In-memory flush stream', 'RowNumbers input->output']
+        },
+        {
+          title: 'Step 3: Streaming Segment Merge into Keys.db, Rows.db, Ranks.db & RowKeys.db',
+          body: 'OperationSegments runs SegmentMerge (a prefix-aware loser tree) across memtable shards or compaction sources. KeyBlockWriter writes key-only compressed blocks (4-32 KiB) keeping BlockRows and Others uncompressed, RowListWriter emits 256-byte delta blocks to Rows.db, PackedNumbers writes dense rank columns to Ranks.db, and RowKeysWriter writes 4 KiB self-checksummed pages.',
+          nodes: { 'n-merge': 'pri', 'n-keys': 'comp', 'n-rows': 'amb', 'n-ranks': 'amb', 'n-rowkeys': 'ok' },
+          edges: [
+            { id: 'e-merge-keys', tone: 'comp', label: 'KeyBlocks' },
+            { id: 'e-merge-rows', tone: 'amb', label: '256B lists' },
+            { id: 'e-keys-rowkeys', tone: 'ok', label: 'RowKeys 4K' }
+          ],
+          hud: ['SegmentMerge & KeyBlockWriter', 'Sequential build I/O', 'PageChecksums.Output tap']
+        },
+        {
+          title: 'Step 4: Ranked Word Files & PageChecksums Recording',
+          body: 'If text_paths are configured, SegmentTextMerge merges postings and SmallFloat norms into TextWords (text.tim), TextRows (text.doc), and TextLengths (text.nvd) without re-analyzing documents. Every component output passes through PageChecksums.Output to record a 4-byte CRC32 for every 4,096-byte page.',
+          nodes: { 'n-merge': 'comp', 'n-text': 'comp', 'n-meta': 'ok' },
+          edges: [
+            { id: 'e-merge-text', tone: 'comp', label: 'Text files' },
+            { id: 'e-merge-meta', tone: 'ok', label: '4 KiB CRCs' }
+          ],
+          hud: ['TextSegmentWriter & PageChecksums', 'StorageProvider build', '1,023 CRCs + self-CRC / 4K']
+        },
+        {
+          title: 'Step 5: Pack JsonMeta.db, Verify & Publish ColumnComplete',
+          body: 'MetaWriter packs SegmentHead ("JSIX" 24 B header), 4 KiB PageChecksums pages, and page-aligned small parts (text metadata, PagesOfRowKeys, optional WholeKeys trie, text.tip, and Blocks trie) into JsonMeta.db. SegmentFiles#finish verifies JsonMeta.db via FileChecksum#compare, syncs the directory, and writes ColumnComplete with IndexDefinitionDigest under immutable generation +1+.',
+          nodes: { 'n-merge': 'ok', 'n-meta': 'ok', 'n-planner': 'ok' },
+          edges: [
+            { id: 'e-merge-meta', tone: 'ok', label: 'JsonMeta + Marker' },
+            { id: 'e-meta-cache', tone: 'ok', label: 'FileChecksum OK' }
+          ],
+          hud: ['MetaWriter & ColumnComplete', 'Dir fsync + Build ID +1+', 'Immutable snapshot ready']
+        }
+      ]
+    },
+    range: {
+      name: 'Typed Path Equality & Range Filter',
+      steps: [
+        {
+          title: 'Step 1: Upper Blocks Trie Seek & Parallel Cold Prefetch',
+          body: 'For a filter like $.a.b = \'x\' AND $.n BETWEEN 10 AND 500, SegmentReader#blockOf queries the page-aligned Blocks upper trie packed inside JsonMeta.db to locate the starting and ending block offsets in Keys.db. Over ChunkCache, KeyLookups probes LoadedPages across segments in parallel and submits coalesced Prefetches.',
+          nodes: { 'n-client': 'pri', 'n-prefetch': 'pri', 'n-meta': 'pri' },
+          edges: [
+            { id: 'e-client-prefetch', tone: 'pri', label: 'KeyLookups' },
+            { id: 'e-prefetch-meta', tone: 'pri', label: 'Blocks trie' }
+          ],
+          hud: ['SegmentReader#blockOf (Blocks)', 'Prefetches + LoadedPages', '4 KiB JsonMeta page CRC']
+        },
+        {
+          title: 'Step 2: Checked Chunk Load of Keys.db Boundary Block',
+          body: 'CheckedChunkReader fetches the target 4 KiB Keys.db chunk through StorageProvider and checks its CRC32 against PageChecksums in JsonMeta.db before inserting it into ChunkCache. KeyBlockChunk#load validates storedLen <= maxChunkLength and block bounds before allocating or slicing.',
+          nodes: { 'n-cache': 'ok', 'n-meta': 'ok', 'n-keys': 'pri' },
+          edges: [
+            { id: 'e-meta-cache', tone: 'ok', label: 'PageCheck CRC' },
+            { id: 'e-cache-keys', tone: 'pri', label: '4 KiB chunk' }
+          ],
+          hud: ['CheckedChunkReader -> Keys.db', 'ChunkCache (verified)', 'storedLen <= maxChunkLength']
+        },
+        {
+          title: 'Step 3: Boundary Block Key Decompression',
+          body: 'On the start and end boundary blocks of the range, SegmentCursor#readEntry invokes KeyBlockChunk#readKeys to decompress only Section 1 (prefix-compressed keys) via LZ4 or Zstd and find the exact inclusive/exclusive key boundaries.',
+          nodes: { 'n-keys': 'comp', 'n-cache': 'comp' },
+          edges: [
+            { id: 'e-cache-keys', tone: 'comp', label: 'Unzip Sec A' }
+          ],
+          hud: ['KeyBlockChunk#readKeys()', 'Boundary blocks only', 'Keys unzipped; rows raw']
+        },
+        {
+          title: 'Step 4: Interior Range Blocks Skip Key Decompression',
+          body: 'Across all interior blocks strictly inside $.n BETWEEN 10 AND 500, KeyBlockChunk#readRest copies uncompressed BlockRows and Others directly into memory without ever invoking the decompressor. SegmentCursor#rowsOfValues collects singleton row IDs and external RowList pointers at full speed.',
+          nodes: { 'n-keys': 'ok', 'n-rows': 'amb' },
+          edges: [
+            { id: 'e-keys-rows', tone: 'amb', label: 'Rows & RowLists' }
+          ],
+          hud: ['SegmentCursor#rowsOfValues()', 'Zero key decompression', 'Rows.db 256 B block check']
+        },
+        {
+          title: 'Step 5: RowList Interpolation, RowKeys Lookup & Base Row Verification',
+          body: 'Posting lists over 16 rows resolve via Rows.db 256-byte delta blocks using sparse inline marks for interpolation. Matching row IDs prefetch PagesOfRowKeys and self-checksummed 4 KiB RowKeys.db pages to emit token-ordered RowKeys, which JsonIndexSearcher verifies against the base table.',
+          nodes: { 'n-rows': 'amb', 'n-meta': 'pri', 'n-rowkeys': 'ok', 'n-vector': 'ok' },
+          edges: [
+            { id: 'e-rows-rowkeys', tone: 'ok', label: 'Row IDs' },
+            { id: 'e-meta-rowkeys', tone: 'pri', label: 'PagesOfRowKeys' },
+            { id: 'e-rowkeys-vector', tone: 'ok', label: 'Verified RowKey' }
+          ],
+          hud: ['RowList -> RowKeysReader', 'Coalesced key prefetch', 'CRC32 ^ pageIdx + row check']
+        }
+      ]
+    },
+    planner: {
+      name: 'Multi-Condition Cost Planner',
+      steps: [
+        {
+          title: 'Step 1: Partition Cheap vs Expensive Filter Conditions',
+          body: 'QueryExpressionParser pushes down $not and simplifies constants. ConditionChoice classifies each SegmentCondition so cheap conditions with <= 16 key lookups (MAX_CHEAP_LOOKUPS) always stay on the index, while large $in lists, broad ranges, or pattern filters enter cost evaluation.',
+          nodes: { 'n-client': 'pri', 'n-planner': 'amb' },
+          edges: [
+            { id: 'e-client-planner', tone: 'amb', label: 'FilterConditions' }
+          ],
+          hud: ['ConditionChoice constructor', 'MAX_CHEAP_LOOKUPS = 16', 'Separates cheap & dear']
+        },
+        {
+          title: 'Step 2: Selectivity Probe on Largest Segment or Shard',
+          body: 'ConditionChoice probes only the largest SSTable segment (or memtable shard if larger) using ConditionEstimate and batched KeyLookups. It checks both warm in-memory cost (reads * MIN_GAIN(2) <= lookup steps) and cold disk cost (reads * (steps + pages * PAGE_READ) <= index steps + lookup pages * PAGE_READ).',
+          nodes: { 'n-planner': 'amb', 'n-prefetch': 'pri', 'n-meta': 'pri', 'n-keys': 'pri' },
+          edges: [
+            { id: 'e-planner-prefetch', tone: 'pri', label: 'Probe largest' },
+            { id: 'e-prefetch-meta', tone: 'pri', label: 'Blocks trie' },
+            { id: 'e-meta-keys', tone: 'pri', label: 'ConditionEstimate' }
+          ],
+          hud: ['ConditionEstimate (largest)', 'Mem + Disk dual model', 'Prefetch cheap across all']
+        },
+        {
+          title: 'Step 3: Defer Expensive Conditions Under a Row-Read Budget',
+          body: 'If selective cheap filters narrow candidates enough that reading base rows costs less than probing the expensive condition across every segment, ConditionChoice drops the expensive condition from index lookups and assigns a strict readsLeft budget (also deferring pattern string checks up to 100 rows on unordered pages).',
+          nodes: { 'n-planner': 'ok', 'n-cache': 'ok', 'n-keys': 'ok', 'n-rows': 'amb' },
+          edges: [
+            { id: 'e-planner-cache', tone: 'ok', label: 'Selective lookups' },
+            { id: 'e-cache-keys', tone: 'ok', label: 'Cheap keys' },
+            { id: 'e-keys-rows', tone: 'amb', label: 'Intersect rows' }
+          ],
+          hud: ['RowSearch (selective subset)', 'Budgeted post-filter', 'readsLeft = steps / read.steps']
+        },
+        {
+          title: 'Step 4: SortedSearch Walk vs Dense Ranks.db Column Switch',
+          body: 'For sorted queries, SortedSearch dynamically balances walking values in sort order across Keys.db against collecting filtered rows and reading O(1) bit-packed ranks from Ranks.db. When a path is dense (>50% of rows), Ranks.db skips scanning unmatched values entirely.',
+          nodes: { 'n-planner': 'amb', 'n-cache': 'pri', 'n-ranks': 'amb', 'n-keys': 'pri' },
+          edges: [
+            { id: 'e-planner-cache', tone: 'amb', label: 'RankColumn' },
+            { id: 'e-cache-ranks', tone: 'amb', label: 'PackedNumbers' },
+            { id: 'e-meta-ranks', tone: 'pri', label: 'Rank intervals' }
+          ],
+          hud: ['SortedSearch (Walk vs Column)', 'Ranks.db PackedNumbers', 'Bounded work steps']
+        },
+        {
+          title: 'Step 5: Mid-Page Fallback on Budget Exhaustion',
+          body: 'Before reading each candidate row from the base table, JsonIndexSearcher calls ConditionChoice#read(). If the estimate was optimistic and readsLeft reaches zero before the page completes, ConditionChoice switches to lookUpAll() and reopens Hits strictly after the last returned RowKey.',
+          nodes: { 'n-planner': 'bad', 'n-vector': 'ok', 'n-keys': 'pri', 'n-rowkeys': 'ok' },
+          edges: [
+            { id: 'e-cache-vector', tone: 'ok', label: 'Post-filter row' },
+            { id: 'e-planner-cache', tone: 'bad', label: 'readsLeft==0 -> all' },
+            { id: 'e-cache-rowkeys', tone: 'ok', label: 'Resume after key' }
+          ],
+          hud: ['ConditionChoice#lookUpAll()', 'Zero duplicate rows', 'Resumes from last RowKey']
+        }
+      ]
+    },
+    ranked: {
+      name: 'Ranked Full-Text Search (WindowScorer)',
+      steps: [
+        {
+          title: 'Step 1: Warm Probe & WordsAhead Parallel Prefetches',
+          body: 'JsonScoredEntries scores MemtableTexts first to seed WorstScore, then calls WordsAhead. WordsAhead tries an optimistic zero-overhead read with stopAtMissing(true). On MissingPart, it probes all query terms across all disk segments and coalesces Prefetches for text.tim blocks, text.doc skip tables, posting ranges, and text.nvd norms.',
+          nodes: { 'n-scorer': 'comp', 'n-prefetch': 'pri', 'n-meta': 'pri', 'n-text': 'comp' },
+          edges: [
+            { id: 'e-scorer-prefetch', tone: 'pri', label: 'WordsAhead' },
+            { id: 'e-prefetch-meta', tone: 'pri', label: 'text.tip FST' },
+            { id: 'e-cache-text', tone: 'comp', label: 'tim / doc / nvd' }
+          ],
+          hud: ['WordsAhead & TextProbe', 'Multi-segment Prefetches', 'text.tim + text.doc + .nvd']
+        },
+        {
+          title: 'Step 2: Block-Max Leading Partitioning (WindowScorer#lead)',
+          body: 'WindowScorer reads Lucene90 ImpactsEnum upper bounds across levels to compute each word\'s maximum BM25 contribution in the upcoming range. Words whose combined ceiling cannot beat WorstScore become non-leading; if even all words together cannot beat the floor, WindowScorer skips entire blocks and doubles its skip span.',
+          nodes: { 'n-scorer': 'comp', 'n-text': 'comp', 'n-cache': 'pri' },
+          edges: [
+            { id: 'e-text-scorer', tone: 'comp', label: 'Impacts upper bounds' },
+            { id: 'e-scorer-cache', tone: 'pri', label: 'TextInput chunks' }
+          ],
+          hud: ['WindowScorer#lead() & passBlocks', 'Block-max skipping', 'No postings read on dead blocks']
+        },
+        {
+          title: 'Step 3: 4,096-Row Window & Optional Selective Filter Bitset',
+          body: 'Scoring proceeds in 4,096-row windows (64 longs). When a structured filter matches <= 1/3 of rows (ROWS_FOR_ONE_OF_FILTER = 3), allow() fills the inFilter bitset before scoring so disallowed rows skip BM25 math entirely. Ultra-selective filters (<= 1/64) bypass windows and run row-driven searchRows.',
+          nodes: { 'n-planner': 'amb', 'n-scorer': 'comp', 'n-rows': 'amb' },
+          edges: [
+            { id: 'e-planner-scorer', tone: 'amb', label: 'inFilter bitset' },
+            { id: 'e-cache-rows', tone: 'amb', label: 'Filter RowList' }
+          ],
+          hud: ['WINDOW = 4,096 (64 longs)', 'Filter bitset <= 1/3', 'searchRows if <= 1/64']
+        },
+        {
+          title: 'Step 4: Leading Accumulation & Lazy Non-Leading Evaluation',
+          body: 'Leading terms accumulate BM25 scores into scores[4096], reading 1-byte SmallFloat norms in 512-byte PathLengths chunks and looking up frequent terms (df >= 16,384) in precomputed [8][256] score tables. Short terms (<= 128 docs) live in bucketed ShortLists. Non-leading terms advance() only to rows that still can beat the cutoff.',
+          nodes: { 'n-scorer': 'comp', 'n-text': 'comp' },
+          edges: [
+            { id: 'e-text-scorer', tone: 'comp', label: 'Freqs + PathLengths' }
+          ],
+          hud: ['WindowScorer#addEntries / addParts', '512 B PathLengths buf', 'Precomputed [8][256] BM25']
+        },
+        {
+          title: 'Step 5: Cross-Segment Top-K Merge & Batched RowKeys Load',
+          body: 'Each segment raises the shared WorstScore floor for subsequent segments. MergedHits prunes hits below the final floor, prefetches only the surviving RowKeys.db pages in one batch, and hands ordered top-K entries for base-row verification and paging.',
+          nodes: { 'n-scorer': 'ok', 'n-rowkeys': 'ok', 'n-vector': 'ok', 'n-cache': 'ok' },
+          edges: [
+            { id: 'e-scorer-vector', tone: 'ok', label: 'Top-K hits' },
+            { id: 'e-cache-rowkeys', tone: 'ok', label: 'Batch RowKeys' },
+            { id: 'e-rowkeys-vector', tone: 'ok', label: 'Final RowKeys' }
+          ],
+          hud: ['WorstScore + MergedHits', 'Batched RowKeys prefetch', 'Base-row BM25 verify']
+        }
+      ]
+    },
+    integrity: {
+      name: 'Page Integrity & Network-Storage Read',
+      stepsTransient: [
+        {
+          title: 'Step 1: Coalesced Prefetch Requests Data + Matching Checksum Page',
+          body: 'A cold read over StorageProvider calls Prefetches#ask(file, from, to) on a FileHandle opened with withLengthOverride (zero cold channel.size() RPC). Prefetches coalesces chunks within MAX_GAP (32 KiB) and calls PageCheck#ask, automatically scheduling the corresponding PageChecksums 4 KiB page from JsonMeta.db.',
+          nodes: { 'n-prefetch': 'pri', 'n-cache': 'pri', 'n-meta': 'ok', 'n-keys': 'pri' },
+          edges: [
+            { id: 'e-prefetch-cache', tone: 'pri', label: 'Coalesced ask' },
+            { id: 'e-prefetch-meta', tone: 'ok', label: 'PageCheck.ask' },
+            { id: 'e-cache-keys', tone: 'pri', label: '4 KiB read' }
+          ],
+          hud: ['Prefetches + PageCheck#ask', 'ChunkCache (no mmap)', 'withLengthOverride active']
+        },
+        {
+          title: 'Step 2: First Channel Read Encounters Transfer Bit Flip',
+          body: 'CheckedChunkReader#readChunk reads the 4 KiB Keys.db chunk from the storage channel into a staging buffer before cache admission. PageChecksums.Check#fits validates the checksum page\'s own trailing CRC32 at [4092..4095] (including page index), then computes CRC32 over the data page and detects a mismatch.',
+          nodes: { 'n-cache': 'bad', 'n-meta': 'ok', 'n-keys': 'bad' },
+          edges: [
+            { id: 'e-meta-cache', tone: 'ok', label: 'Expected CRC32' },
+            { id: 'e-cache-keys', tone: 'bad', label: 'CRC mismatch!' }
+          ],
+          hud: ['CheckedChunkReader#readChunk', 'Blocked from ChunkCache', 'CRC32 mismatch on try #1']
+        },
+        {
+          title: 'Step 3: Single Direct-Channel Retry Before Caching',
+          body: 'Because network-storage transfer corruption can be transient, CheckedChunkReader executes exactly one direct-channel retry (!read(pos, buf) && !read(pos, buf)) without touching ChunkCache. Corrupt bytes are never admitted to the cache for other queries to observe.',
+          nodes: { 'n-cache': 'amb', 'n-keys': 'amb' },
+          edges: [
+            { id: 'e-cache-keys', tone: 'amb', label: 'Direct retry #2' }
+          ],
+          hud: ['CheckedChunkReader retry #2', 'Direct ChannelProxy read', 'Zero corrupt cache pollution']
+        },
+        {
+          title: 'Step 4 (Transient): Retry Passes CRC32 -> Admitted to ChunkCache',
+          body: 'On the second read, the 4 KiB page passes both length validation and PageChecksums CRC32 verification. ChunkCache caches the verified page cleanly, and the query continues transparently with zero visible error.',
+          nodes: { 'n-cache': 'ok', 'n-meta': 'ok', 'n-keys': 'ok', 'n-planner': 'ok' },
+          edges: [
+            { id: 'e-meta-cache', tone: 'ok', label: 'CRC32 verified' },
+            { id: 'e-planner-cache', tone: 'ok', label: 'Clean page hit' }
+          ],
+          hud: ['PageCheck.fits() == true', 'Admitted to ChunkCache', 'Recovered cleanly']
+        }
+      ],
+      stepsPersistent: [
+        {
+          title: 'Step 1: Coalesced Prefetch Requests Data + Matching Checksum Page',
+          body: 'A cold read over StorageProvider calls Prefetches#ask(file, from, to) on a FileHandle opened with withLengthOverride. Prefetches coalesces chunks within MAX_GAP (32 KiB) and calls PageCheck#ask to load the matching PageChecksums page in JsonMeta.db.',
+          nodes: { 'n-prefetch': 'pri', 'n-cache': 'pri', 'n-meta': 'ok', 'n-keys': 'pri' },
+          edges: [
+            { id: 'e-prefetch-cache', tone: 'pri', label: 'Coalesced ask' },
+            { id: 'e-prefetch-meta', tone: 'ok', label: 'PageCheck.ask' },
+            { id: 'e-cache-keys', tone: 'pri', label: '4 KiB read' }
+          ],
+          hud: ['Prefetches + PageCheck#ask', 'ChunkCache (no mmap)', 'withLengthOverride active']
+        },
+        {
+          title: 'Step 2: First Channel Read Fails CRC32 Verification',
+          body: 'CheckedChunkReader#readChunk reads the 4 KiB chunk from disk/storage and runs PageChecksums.Check#fits. The CRC32 disagrees with the verified checksum page in JsonMeta.db. The corrupt buffer is kept out of ChunkCache.',
+          nodes: { 'n-cache': 'bad', 'n-meta': 'ok', 'n-keys': 'bad' },
+          edges: [
+            { id: 'e-meta-cache', tone: 'ok', label: 'Expected CRC32' },
+            { id: 'e-cache-keys', tone: 'bad', label: 'CRC mismatch #1' }
+          ],
+          hud: ['CheckedChunkReader#readChunk', 'Blocked from ChunkCache', 'CRC32 mismatch on try #1']
+        },
+        {
+          title: 'Step 3: Direct-Channel Retry Also Fails CRC32',
+          body: 'CheckedChunkReader performs its single direct-channel retry. Because the underlying file is genuinely damaged on storage, the second read also fails length or CRC32 verification.',
+          nodes: { 'n-cache': 'bad', 'n-keys': 'bad' },
+          edges: [
+            { id: 'e-cache-keys', tone: 'bad', label: 'Retry #2 FAILED' }
+          ],
+          hud: ['CheckedChunkReader retry #2', 'Persistent corruption', 'check.damaged(position)']
+        },
+        {
+          title: 'Step 4 (Persistent): Log Filename, Mark Damaged & Trigger Rebuild',
+          body: 'PageCheck#damaged creates CorruptSSTableException naming the damaged file in server logs (never exposing paths in CQL client errors) and notifies SSTableSegments. On building nodes, JsonIndexGroup schedules a background rebuild under a new immutable generation (+2+); non-building nodes fail only affected SSTable reads.',
+          nodes: { 'n-cache': 'bad', 'n-planner': 'bad', 'n-merge': 'amb', 'n-keys': 'bad' },
+          edges: [
+            { id: 'e-planner-cache', tone: 'bad', label: 'CorruptSSTableException' },
+            { id: 'e-planner-merge', tone: 'amb', label: 'Rebuild gen +2+' }
+          ],
+          hud: ['SSTableSegments#buildAgain', 'Filename logged (server only)', 'Background rebuild queued']
+        }
+      ]
+    }
+  };
+
+  let curFlow = 'flush';
+  let curStep = 0;
+  let integrityPersistent = false;
+  let playing = !reducedMotion;
+  let speed = 1;
+  let stepElapsed = 0;
+  let lastTs = 0;
+  const BASE_STEP_MS = 3800;
+
+  const hudStep = document.getElementById('hud-step');
+  const hudStruct = document.getElementById('hud-struct');
+  const hudIo = document.getElementById('hud-io');
+  const hudGuard = document.getElementById('hud-guard');
+  const narrBox = document.getElementById('flow-narr');
+  const narrTitle = document.getElementById('narr-title');
+  const narrBody = document.getElementById('narr-body');
+  const dotsWrap = document.getElementById('flow-dots');
+  const playBtn = document.getElementById('flow-play');
+  const branchWrap = document.getElementById('integrity-branch-wrap');
+  const branchBtn = document.getElementById('integrity-branch-btn');
+
+  let activePackets = [];
+
+  function getSteps() {
+    if (curFlow === 'integrity') {
+      return integrityPersistent ? FLOWS.integrity.stepsPersistent : FLOWS.integrity.stepsTransient;
+    }
+    return FLOWS[curFlow].steps;
+  }
+
+  function toneColorVar(tone) {
+    const map = { pri: 'var(--pri)', amb: 'var(--amb)', ok: 'var(--ok)', comp: 'var(--comp)', vec: 'var(--vec)', bad: 'var(--bad)' };
+    return map[tone] || 'var(--pri)';
+  }
+
+  function renderDots() {
+    const steps = getSteps();
+    dotsWrap.innerHTML = '';
+    steps.forEach((_, idx) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'step-dot' + (idx === curStep ? ' on' : '');
+      b.setAttribute('aria-label', 'Go to step ' + (idx + 1));
+      b.addEventListener('click', () => { curStep = idx; stepElapsed = 0; applyStep(); });
+      dotsWrap.appendChild(b);
+    });
+  }
+
+  function buildPackets(edgesSpec) {
+    packetLayer.innerHTML = '';
+    activePackets = [];
+    edgesSpec.forEach((es, idx) => {
+      const pathEl = document.getElementById(es.id);
+      if (!pathEl) return;
+      const total = pathEl.getTotalLength();
+      const color = toneColorVar(es.tone);
+
+      /* Two staggered pulses glide along the path; badge sits cleanly in corridor */
+      const count = reducedMotion ? 1 : 2;
+      for (let k = 0; k < count; k++) {
+        const g = document.createElementNS(svgNS, 'g');
+        const c = document.createElementNS(svgNS, 'circle');
+        c.setAttribute('r', k === 0 ? '6.2' : '4.4');
+        c.setAttribute('fill', color);
+        c.setAttribute('stroke', 'var(--surface)');
+        c.setAttribute('stroke-width', '2');
+        c.setAttribute('filter', 'url(#pkt-glow)');
+        g.appendChild(c);
+        packetLayer.appendChild(g);
+        activePackets.push({
+          g,
+          pathEl,
+          total,
+          phase: reducedMotion ? 0.5 : (k * 0.5 + idx * 0.17) % 1
+        });
+      }
+
+      if (es.label) {
+        const lx = parseFloat(pathEl.getAttribute('data-lx'));
+        const ly = parseFloat(pathEl.getAttribute('data-ly'));
+        const mid = pathEl.getPointAtLength(total * 0.5);
+        const bx = isNaN(lx) ? mid.x : lx;
+        const by = isNaN(ly) ? mid.y : ly;
+        const bg = document.createElementNS(svgNS, 'g');
+        bg.setAttribute('transform', 'translate(' + bx.toFixed(1) + ',' + by.toFixed(1) + ')');
+        const pillW = Math.max(66, es.label.length * 6.4 + 14);
+        const rect = document.createElementNS(svgNS, 'rect');
+        rect.setAttribute('x', (-pillW / 2).toFixed(1));
+        rect.setAttribute('y', '-8.5');
+        rect.setAttribute('width', pillW.toFixed(1));
+        rect.setAttribute('height', '17');
+        rect.setAttribute('rx', '8.5');
+        rect.setAttribute('fill', 'var(--surface)');
+        rect.setAttribute('stroke', color);
+        rect.setAttribute('stroke-width', '1.4');
+        const txt = document.createElementNS(svgNS, 'text');
+        txt.setAttribute('x', '0');
+        txt.setAttribute('y', '3.3');
+        txt.setAttribute('text-anchor', 'middle');
+        txt.setAttribute('fill', color);
+        txt.setAttribute('font-family', 'var(--font-mono)');
+        txt.setAttribute('font-size', '9.6');
+        txt.setAttribute('font-weight', '600');
+        txt.textContent = es.label;
+        bg.appendChild(rect);
+        bg.appendChild(txt);
+        packetLayer.appendChild(bg);
+      }
+    });
+    positionPackets(0);
+  }
+
+  function positionPackets(dt) {
+    for (const p of activePackets) {
+      if (!reducedMotion && playing) {
+        p.phase = (p.phase + dt * 0.00052 * speed) % 1;
+      }
+      const pt = p.pathEl.getPointAtLength(p.phase * p.total);
+      p.g.setAttribute('transform', 'translate(' + pt.x.toFixed(1) + ',' + pt.y.toFixed(1) + ')');
+    }
+  }
+
+  function applyStep() {
+    const steps = getSteps();
+    if (curStep >= steps.length) curStep = 0;
+    const s = steps[curStep];
+
+    /* Update nodes */
+    allNodes.forEach(n => {
+      n.classList.remove('dim', 'active-pri', 'active-amb', 'active-ok', 'active-comp', 'active-vec', 'active-bad');
+      const tone = s.nodes[n.id];
+      if (tone) {
+        n.classList.add('active-' + tone);
+      } else {
+        n.classList.add('dim');
+      }
+    });
+
+    /* Update edges */
+    allEdges.forEach(e => {
+      e.classList.remove('lit', 'lit-pri', 'lit-amb', 'lit-ok', 'lit-comp', 'lit-vec', 'lit-bad');
+      e.removeAttribute('marker-end');
+    });
+    s.edges.forEach(es => {
+      const el = document.getElementById(es.id);
+      if (el) {
+        el.classList.add('lit', 'lit-' + es.tone);
+        el.setAttribute('marker-end', 'url(#fm-' + es.tone + ')');
+      }
+    });
+
+    buildPackets(s.edges);
+
+    /* Update HUD & narration */
+    hudStep.textContent = (curStep + 1) + ' / ' + steps.length;
+    hudStruct.textContent = s.hud[0];
+    hudIo.textContent = s.hud[1];
+    hudGuard.textContent = s.hud[2];
+
+    const firstTone = Object.values(s.nodes)[0] || 'pri';
+    narrBox.className = 'narr-box tone-' + firstTone;
+    narrTitle.textContent = s.title;
+    narrBody.textContent = s.body;
+
+    branchWrap.style.display = curFlow === 'integrity' ? 'block' : 'none';
+    renderDots();
+    playBtn.textContent = playing ? 'Pause' : 'Play';
+  }
+
+  function rafLoop(ts) {
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(100, ts - lastTs);
+    lastTs = ts;
+    if (playing && !reducedMotion) {
+      positionPackets(dt);
+      stepElapsed += dt * speed;
+      if (stepElapsed >= BASE_STEP_MS) {
+        stepElapsed = 0;
+        const steps = getSteps();
+        curStep = (curStep + 1) % steps.length;
+        applyStep();
+      }
+    }
+    requestAnimationFrame(rafLoop);
+  }
+
+  document.querySelectorAll('#flow-widget [data-flow]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#flow-widget [data-flow]').forEach(b => {
+        b.classList.toggle('active', b === btn);
+        b.setAttribute('aria-selected', String(b === btn));
+      });
+      curFlow = btn.getAttribute('data-flow');
+      curStep = 0;
+      stepElapsed = 0;
+      applyStep();
+    });
+  });
+
+  branchBtn.addEventListener('click', () => {
+    integrityPersistent = !integrityPersistent;
+    branchBtn.textContent = integrityPersistent
+      ? 'Scenario: Persistent corruption (rebuild)'
+      : 'Scenario: Transient retry recovers';
+    branchBtn.classList.toggle('active-toggle', integrityPersistent);
+    curStep = 0;
+    stepElapsed = 0;
+    applyStep();
+  });
+
+  playBtn.addEventListener('click', () => {
+    playing = !playing;
+    playBtn.textContent = playing ? 'Pause' : 'Play';
+  });
+  document.getElementById('flow-prev').addEventListener('click', () => {
+    const steps = getSteps();
+    curStep = (curStep - 1 + steps.length) % steps.length;
+    stepElapsed = 0;
+    applyStep();
+  });
+  document.getElementById('flow-next').addEventListener('click', () => {
+    const steps = getSteps();
+    curStep = (curStep + 1) % steps.length;
+    stepElapsed = 0;
+    applyStep();
+  });
+  document.getElementById('flow-reset').addEventListener('click', () => {
+    curStep = 0;
+    stepElapsed = 0;
+    applyStep();
+  });
+  document.querySelectorAll('#flow-widget [data-speed]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      speed = parseFloat(btn.getAttribute('data-speed'));
+      document.querySelectorAll('#flow-widget [data-speed]').forEach(b => b.classList.toggle('primary', b === btn));
+    });
+  });
+
+  applyStep();
+  requestAnimationFrame(rafLoop);
+
+  /* ---------- Interactive SegmentKeys Byte Encoder ---------- */
+  const KEY_SAMPLES = {
+    string: {
+      json: 'Input JSON: {"user": {"name": "ada"}}  \u2192  Path: "user.name", Kind: VALUE',
+      chips: [
+        { cls: 'c-pri', lbl: 'Scope (1 B)', hex: '01', note: 'MEMBER' },
+        { cls: 'c-pri', lbl: 'Path UTF-8 (9 B)', hex: '75 73 65 72 2E 6E 61 6D 65', note: '"user.name"' },
+        { cls: 'c-amb', lbl: 'End Path (1 B)', hex: 'FF', note: 'Never in UTF-8' },
+        { cls: 'c-ok', lbl: 'Kind (1 B)', hex: '01', note: 'VALUE' },
+        { cls: 'c-comp', lbl: 'Type Tag (1 B)', hex: '28', note: 'SORT_STRING' },
+        { cls: 'c-vec', lbl: 'UTF-8 Payload', hex: '61 64 61', note: '"ada" (capped at 128 B)' }
+      ],
+      explain: 'Strings longer than MAX_STRING_BYTES (128 bytes) are truncated in Keys.db. SegmentKeys#isCut detects 129-byte string values so range and sorted queries read full base documents to break ties accurately.'
+    },
+    int: {
+      json: 'Input JSON: {"age": 42}  \u2192  Canonical Long(42), |42| < 2^53 (exact in double)',
+      chips: [
+        { cls: 'c-pri', lbl: 'Scope (1 B)', hex: '01', note: 'MEMBER' },
+        { cls: 'c-pri', lbl: 'Path UTF-8 (3 B)', hex: '61 67 65', note: '"age"' },
+        { cls: 'c-amb', lbl: 'End Path (1 B)', hex: 'FF', note: 'END_OF_PATH' },
+        { cls: 'c-ok', lbl: 'Kind (1 B)', hex: '01', note: 'VALUE' },
+        { cls: 'c-comp', lbl: 'Type Tag (1 B)', hex: '20', note: 'SORT_NUMBER' },
+        { cls: 'c-vec', lbl: 'Sortable Double (8 B BE)', hex: 'C0 45 00 00 00 00 00 00', note: 'sortable(42.0)' }
+      ],
+      explain: 'Because 42 is an exact integer below 2^53, its 8-byte sortable floorToDouble representation uniquely orders it against every integer and floating-point number with no extra tie-breaker bytes.'
+    },
+    largelong: {
+      json: 'Input JSON: {"seq": 9007199254740993}  \u2192  Long(2^53 + 1), isLargeLong == true',
+      chips: [
+        { cls: 'c-pri', lbl: 'Scope + Path', hex: '01 73 65 71 FF', note: 'MEMBER "seq" FF' },
+        { cls: 'c-ok', lbl: 'Kind (1 B)', hex: '01', note: 'VALUE' },
+        { cls: 'c-comp', lbl: 'Type Tag (1 B)', hex: '20', note: 'SORT_NUMBER' },
+        { cls: 'c-vec', lbl: 'Floor Double (8 B BE)', hex: 'C3 40 00 00 00 00 00 00', note: 'floorToDouble = 2^53' },
+        { cls: 'c-amb', lbl: 'Long Tie-Break (8 B BE)', hex: '80 20 00 00 00 00 00 01', note: 'value ^ Long.MIN_VALUE' }
+      ],
+      explain: 'Numbers#floorToDouble rounds down so 2^63-1 does not collide with 2^63. Appending the 8-byte sortable signed long after the floored double preserves exact unsigned ordering between adjacent 64-bit integers and neighboring doubles.'
+    },
+    double: {
+      json: 'Input JSON: {"temp": -3.5}  \u2192  Canonical Double(-3.5)',
+      chips: [
+        { cls: 'c-pri', lbl: 'Scope + Path', hex: '01 74 65 6D 70 FF', note: 'MEMBER "temp" FF' },
+        { cls: 'c-ok', lbl: 'Kind (1 B)', hex: '01', note: 'VALUE' },
+        { cls: 'c-comp', lbl: 'Type Tag (1 B)', hex: '20', note: 'SORT_NUMBER' },
+        { cls: 'c-vec', lbl: 'Sortable Double (8 B BE)', hex: '3F F3 FF FF FF FF FF FF', note: 'doubleToSortableLong ^ MIN' }
+      ],
+      explain: 'NumericUtils.doubleToSortableLong inverts the magnitude bits for negative IEEE-754 doubles, and XORing Long.MIN_VALUE shifts the sign bit so negative numbers (0x00..0x7F) sort strictly before 0.0 (0x80) and positive numbers (0x80..0xFF).'
+    },
+    bool: {
+      json: 'Input JSON: {"ok": true, "ts": {"$date": 1767225600000}}',
+      chips: [
+        { cls: 'c-pri', lbl: 'Bool Prefix', hex: '01 6F 6B FF 01', note: 'MEMBER "ok" FF VALUE' },
+        { cls: 'c-comp', lbl: 'Bool Value (2 B)', hex: '40 01', note: 'SORT_BOOLEAN + true(1)' },
+        { cls: 'c-pri', lbl: 'Date Prefix', hex: '01 74 73 FF 01', note: 'MEMBER "ts" FF VALUE' },
+        { cls: 'c-comp', lbl: 'Date Tag (1 B)', hex: '48', note: 'SORT_DATE' },
+        { cls: 'c-vec', lbl: 'Epoch Millis (8 B BE)', hex: '80 00 01 9B 77 56 28 00', note: 'millis ^ Long.MIN_VALUE' }
+      ],
+      explain: 'Booleans use tag 0x40 (0x00 false, 0x01 true) and extended JSON $date values use tag 0x48 followed by big-endian sign-flipped epoch milliseconds.'
+    },
+    array: {
+      json: 'Input JSON: {"items": [{"id": 1}]}  \u2192  Emits VALUE(ARRAY), LENGTH(1), and ELEMENT(OBJECT hash)',
+      chips: [
+        { cls: 'c-pri', lbl: 'Array Prefix', hex: '01 69 74 65 6D 73 FF', note: 'MEMBER "items" FF' },
+        { cls: 'c-ok', lbl: 'LENGTH Key', hex: '03 00 00 00 01', note: 'LENGTH + 4B BE size=1' },
+        { cls: 'c-ok', lbl: 'ELEMENT Kind', hex: '02', note: 'ELEMENT' },
+        { cls: 'c-comp', lbl: 'Container Tag', hex: '61', note: 'TypedValueEncoder.OBJECT' },
+        { cls: 'c-vec', lbl: 'SHA-256 Prefix (8 B)', hex: 'H0 H1 H2 H3 H4 H5 H6 H7', note: 'First 8 B of recursive hash' }
+      ],
+      explain: 'Arrays emit a VALUE key (0x38), a 4-byte big-endian LENGTH key for $size queries, and ELEMENT keys for each element. Object or nested array elements hash bottom-up via TypedValueEncoder (8-byte SHA-256 prefix) so $eq/$in/$all array-element lookups prune candidates before reading the base row.'
+    },
+    gram: {
+      json: 'Input JSON: {"sku": "box42"} with pattern_paths = "sku"  \u2192  3-gram keys for $like / $fuzzy',
+      chips: [
+        { cls: 'c-pri', lbl: 'Scope + Path', hex: '01 73 6B 75 FF', note: 'MEMBER "sku" FF' },
+        { cls: 'c-amb', lbl: 'Kind (1 B)', hex: '00', note: 'GRAM (before VALUE=01)' },
+        { cls: 'c-vec', lbl: '3-Gram #1', hex: '62 6F 78', note: '"box"' },
+        { cls: 'c-vec', lbl: '3-Gram #2', hex: '6F 78 34', note: '"ox4"' },
+        { cls: 'c-vec', lbl: '3-Gram #3', hex: '78 34 32', note: '"x42"' }
+      ],
+      explain: 'Only paths listed in pattern_paths emit GRAM keys (kind = 0x00, sorting ahead of VALUE = 0x01). Unordered queries can defer string checks on remaining hits up to MAX_ROWS_WITHOUT_STRINGS (100) when gram intersections already narrow candidates.'
+    }
+  };
+
+  const keyJson = document.getElementById('key-enc-json');
+  const keyStrip = document.getElementById('key-enc-strip');
+  const keyExplain = document.getElementById('key-enc-explain');
+
+  function renderKeySample(id) {
+    const d = KEY_SAMPLES[id];
+    keyJson.textContent = d.json;
+    keyStrip.innerHTML = d.chips.map(c =>
+      '<div class="bchip ' + c.cls + '">' +
+        '<div class="bchip-lbl">' + c.lbl + '</div>' +
+        '<div class="bchip-hex">' + c.hex + '</div>' +
+        '<div class="bchip-note">' + c.note + '</div>' +
+      '</div>'
+    ).join('');
+    keyExplain.textContent = d.explain;
+  }
+
+  document.querySelectorAll('#key-enc-tabs [data-enc]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#key-enc-tabs [data-enc]').forEach(b => b.classList.toggle('active', b === btn));
+      renderKeySample(btn.getAttribute('data-enc'));
+    });
+  });
+  renderKeySample('string');
+
+  /* ---------- Byte Explorer Inspector Definitions ---------- */
+  const EXPLORERS = {
+    meta: {
+      el: document.getElementById('ins-meta'),
+      items: {
+        head: {
+          title: 'SegmentHead (Offset 0, 4 KiB Padded)',
+          meta: 'Fixed 24 B LE prefix ("JSIX", v1, headLen <= 16 MiB, headCRC32, fileLength) + variable body',
+          body: 'Read directly past ChunkCache on segment open with one automatic retry on CorruptSSTableException. Holds the entries directory (component file lengths with place=-1 and internal JsonMeta part offsets with place>=0), column name, patternPaths, row/document counts, Blocks trie root, blockBytes, compression options + maxChunkLength, up to 64 inline notWhole row IDs, RowKeys summary bounds, and textVersion + textPaths hash.'
+        },
+        checksums: {
+          title: 'PageChecksums Region (First Part After SegmentHead)',
+          meta: 'N x 4,096 B pages | 1,023 x 4 B LE CRC32 + 4 B self-CRC32 at [4092..4095]',
+          body: 'Placed immediately after SegmentHead so every subsequent page in JsonMeta.db and every external file (except self-checking RowKeys.db) depends strictly on a lower offset in JsonMeta.db. This ordering guarantees zero circular dependencies or deadlocks during nested page verification.'
+        },
+        textmeta: {
+          title: 'Packed Small Text Metadata (text.meta, text.tmd, text.nvm)',
+          meta: 'Optional (present when text_paths configured) | Each part 4 KiB page-aligned',
+          body: 'Packs Lucene90 term dictionary metadata (text.tmd), norms metadata (text.nvm), and TextSegment metadata (text.meta: version, segment ID, textPaths hash, per-path document counts and length sums, plus whole-file lengths and checksums) directly inside JsonMeta.db to avoid extra remote file opens.'
+        },
+        rkdir: {
+          title: 'PagesOfRowKeys & Optional WholeKeys Trie',
+          meta: 'PagesOfRowKeys = pages x 16 B LE | WholeKeys trie written only if a token spans >2 pages',
+          body: 'PagesOfRowKeys stores [4 B firstRow][4 B pageOffset/4096][8 B firstToken] per RowKeys.db page, resolved via interpolation search (up to 4 guesses). When a large partition or token spans more than two pages, RowKeysWriter adds a shortest-separator WholeKeys trie here to locate exact pages without scanning.'
+        },
+        texttip: {
+          title: 'Packed text.tip (Lucene90 Block-Tree FST Index)',
+          meta: 'Optional (present when text_paths configured) | 4 KiB aligned inside JsonMeta.db',
+          body: 'Stores the FST term index for TextWords.db (text.tim). SegmentTextFiles#askForStart prefetches it whole when <= 512 KiB (MAX_BYTES_AT_ONCE), or pages it lazily through TextInput and PageChecksums.'
+        },
+        blocks: {
+          title: 'Blocks Upper Trie (Largest Part, Placed Last)',
+          meta: 'IncrementalTrieWriter with shortest separator keys -> block start offsets in Keys.db',
+          body: 'Maps the shortest distinguishing prefix of each Keys.db block (key[0 .. sharedWithPrevLast + 1]) to the block start byte offset in Keys.db. SegmentReader#askForBlocks prefetches the entire trie in one read when its length fits within prefetchSize(); otherwise LoadedPages walks cached levels and batches missing trie pages.'
+        },
+        footer: {
+          title: 'SAICodecUtils File Footer (Final 16 Bytes)',
+          meta: 'Lucene codec footer magic + algorithm ID + 8-byte whole-file CRC32',
+          body: 'Validated immediately after MetaWriter finishes writing JsonMeta.db (before ColumnComplete is created) and during nodetool verify -f via FileChecksum#compare.'
+        },
+        'pc-meta': {
+          title: 'Checksums of JsonMeta.db Tail Pages',
+          meta: 'Indices [0 .. m-1] inside PageChecksums | Covers every 4 KiB page after the Checksums region',
+          body: 'Each 4-byte little-endian CRC32 covers one 4 KiB page of JsonMeta.db (including zero padding between packed parts). When a multi-page ChunkCache read covers both a checksum page and a data page in JsonMeta.db, PageChecksums.Check#fits validates directly from the in-flight buffer or reads the checksum page from the channel.'
+        },
+        'pc-files': {
+          title: 'Checksums of External Segment Component Files',
+          meta: 'Indices [m .. total-1] in SegmentHead.entries order | 4 B LE CRC32 per 4,096 B page',
+          body: 'Covers Keys.db, Rows.db, Ranks.db, and (when present) TextRows, TextWords, and TextLengths. RowKeys.db is excluded because every RowKeys page embeds its own CRC32 XOR pageIndex at bytes [0..3].'
+        },
+        'pc-self': {
+          title: 'Checksum Page Self-CRC32 ([4092..4095])',
+          meta: '4 B LE CRC32 over bytes [0..4091] followed by the 4-byte LE checksum-page index',
+          body: 'Mixing the page index into the self-checksum catches both in-page bit flips and misplaced or swapped checksum pages before any checksum entry on that page is trusted.'
+        }
+      }
+    },
+    keys: {
+      el: document.getElementById('ins-keys'),
+      items: {
+        storedlen: {
+          title: 'Chunk Length Prefix (storedLen — Compressed Mode Only)',
+          meta: 'Offset 0 of chunk | 4 B LE int | Must satisfy 0 < stored <= maxChunkLength and start + 4 + stored <= endOfKeys',
+          body: 'Because compressed chunks pack back-to-back without an external chunk-offset table, the Blocks trie stores each chunk\'s exact file offset directly. KeyBlockChunk#load validates storedLen against SegmentHead.maxChunkLength and endOfKeys before reading or allocating.'
+        },
+        header: {
+          title: 'BlockHeader (5 Unsigned VInts)',
+          meta: 'keysLength, previousBlockLength, blockFirstRank, blockEntries, othersLength',
+          body: 'keysLength is the uncompressed byte length of Section 1. previousBlockLength enables backward cursor movement (SegmentCursor#previous) for descending sorts without a second trie seek. blockFirstRank tracks the 1-based value rank of key 0 for Ranks.db lookups.'
+        },
+        keyszip: {
+          title: 'Section 1: Prefix-Compressed Keys (Optionally LZ4 / Zstd Compressed)',
+          meta: 'Compressed mode prefixes [vint storedKeysLen] | Raw fallback when saving < 12.5%',
+          body: 'Each key entry encodes [vint sharedBytes][vint restLen][restBytes], with entry 0 storing the full key. If storedKeysLen == keysLength, the keys were stored raw because compression did not save at least 12.5%. KeyBlockChunk#readKeys decompresses Section 1 lazily on first key access, so interior range blocks never decompress it.'
+        },
+        blockrows: {
+          title: 'Section 2A: Fixed-Width BlockRows Array (Always Uncompressed)',
+          meta: 'blockEntries x rowBytes LE | rowBytes = ceil(bits(rowCount + blockBytes) / 8) (typically 1..4 B)',
+          body: 'Gives O(1) access from any entry index to its rows. Values strictly less than rowCount are inline singleton row IDs (the common case for unique or selective keys). Values >= rowCount encode (rowCount + offsetIntoOthers).'
+        },
+        others: {
+          title: 'Section 2B: Others Pool (Always Uncompressed)',
+          meta: 'Inline count + delta vints (<= 16 rows) OR external RowList descriptor + sparse marks + optional 64-bit hash sum',
+          body: 'Starts with [vint count]. Counts == rowCount or == documentCount omit their own posting list (reusing the shared documents list). Counts 2..16 store inline delta-encoded row IDs. Counts > 16 store [vlong start][vint bytes][marks (4 B x up to 64)] plus an 8-byte additive Murmur-mixed hash sum when count > 1,024 so two lists can be checked for equality without reading Rows.db. PATH entries precede rows with distinct value counts and Ranks.db offsets.'
+        },
+        pad: {
+          title: 'Zero Padding to blockBytes Multiple (Uncompressed Mode Only)',
+          meta: 'Padded to k x 4,096 B | Aligns every uncompressed block to one 4 KiB page',
+          body: 'Aligns each uncompressed Keys.db block to a clean 4 KiB page boundary so single-block lookups touch one ChunkCache page and SegmentReader#canStartBlock validates block alignment immediately.'
+        }
+      }
+    },
+    rows: {
+      el: document.getElementById('ins-rows'),
+      items: {
+        'rl-hdr': {
+          title: 'RowList 7-Byte Block Header (Every 256-Byte Block)',
+          meta: '[0..3] firstRow (4 B LE) | [4..5] gapCount (2 B LE, 0..65,535) | [6] bitsPerGap (1 B, 0..31)',
+          body: 'Every block starts with its exact firstRow so RowList#firstOf(blockIdx) can perform interpolation and exponential binary search by reading just 4 bytes at start + blockIdx * 256. RowList#load verifies firstRow < rowCount, bits < 32, and total bit count <= 2,048 before decoding.'
+        },
+        'rl-gaps': {
+          title: 'Bit-Packed Row Deltas (Little-Endian Bit Stream)',
+          meta: 'Up to 1,992 bits per 256 B block | Encodes gap[i] = row[i] - row[i-1] - 1',
+          body: 'All gaps within a 256-byte block share the minimum bit width of the block\'s largest gap. When rows are contiguous (every gap is 0), bitsPerGap == 0 and a single 7-byte header represents up to 65,536 consecutive rows.'
+        },
+        'rl-ranks': {
+          title: 'Optional Inline Sparse Value Ranks',
+          meta: '(gapCount + 1) x ceil(log2(distinctValues)) bits packed immediately after gaps',
+          body: 'For sparse paths present in <= 50% of rows (pathCount <= rowCount / 2), SegmentWriter stores each row\'s 0-based value rank beside its row ID inside the PATH entry\'s RowList instead of allocating a full-segment column in Ranks.db.'
+        },
+        'rl-marks': {
+          title: 'Inline Sparse Block Marks & 64-Bit Hash Sum',
+          meta: '1 first-row mark per 64 blocks (16 KiB), capped at MAX_MARKS = 64 | Stored in Keys.db Others',
+          body: 'Because Murmur3 tokens distribute matching rows uniformly, RowList#search binary-searches up to 64 marks stored directly inside Keys.db Others, interpolates the target 256-byte block, and gallops exponentially without maintaining a separate skip-table file. Lists over 1,024 rows also store a 64-bit additive hash sum.'
+        },
+        'rk-col': {
+          title: 'Ranks.db Dense Rank Column (PackedNumbers)',
+          meta: 'Written when pathCount > rowCount / 2 and distinctValues > 1 | Up to 56 bits/entry (LE bit stream)',
+          body: 'Maps every row ID 0..rowCount-1 to its 1-based value rank (0 means the document lacks the path). PackedNumbers#read fetches any row\'s rank in one seek at start + ((row * bits) >>> 3) using a single 64-bit shift and mask.'
+        },
+        'rk-blks': {
+          title: 'Ranks.db blocksOfRanks Interval Index',
+          meta: '1 Keys.db block offset per 128 distinct values (RANK_INTERVAL_SHIFT = 7)',
+          body: 'Stores packed relative block offsets (blockPos - firstBlock) so RankColumn#seek maps a winning rank from a column-sorted query back to the exact Keys.db block (scanning at most 128 blocks) to materialize the typed sort key.'
+        }
+      }
+    },
+    rk: {
+      el: document.getElementById('ins-rk'),
+      items: {
+        'rk-hdr': {
+          title: 'RowKeysPage 26-Byte Header (Bytes 0..25, Little-Endian)',
+          meta: '[0..3] CRC32^pageIdx | [4..7] len | [8..11] firstRow | [12..13] rows | [14..15] parts | [16..23] minTs | [24] timeBytes | [25] flags',
+          body: 'Every page starts at a 4,096-byte multiple (length >= 4,096, expanded only if a partition key exceeds 2 KiB). Flags encode FLAG_CONTINUED (bit 1, marking a partition continuing from the previous page), FLAG_HAS_CLUSTERINGS (bit 2), and FLAG_HAS_DELETIONS (bit 4). CRC32 covers [4..len-1] XORed with (fileOffset / 4096).'
+        },
+        'rk-plainrows': {
+          title: 'Plain Table Fixed-Stride Row Entries',
+          meta: 'rows x (8 B token + 0..8 B deltaTs + 6 B hash + 2 or 4 B keyEnd)',
+          body: 'In tables without clustering columns, each row is a partition. Timestamp deltas shrink to 0..8 bytes relative to minTimestamp (0 bytes when all timestamps on the page match). endBytes uses 2 bytes for <= 64 KiB pages and 4 bytes for oversized pages.'
+        },
+        'rk-pkeys': {
+          title: 'Concatenated Partition Key Payload',
+          meta: 'Byte range [startOfKeys .. keyEnd(partitions - 1)]',
+          body: 'Stores raw partition key bytes tightly packed back-to-back. Any partition key slices directly via [keyStart(p) .. keyEnd(p)] with zero framing overhead.'
+        },
+        'rk-dir': {
+          title: 'PagesOfRowKeys Directory (Packed in JsonMeta.db)',
+          meta: '16 B LE per page: [0..3] firstRow | [4..7] place (in 4 KiB units) | [8..15] firstToken',
+          body: 'Enables both row-ID lookups and token-range lookups using interpolation search (PagesOfRowKeys#lastBefore, up to 4 guesses before binary search) with zero heap footprint.'
+        },
+        'rk-wholekey': {
+          title: 'WholeKey Byte-Comparable Encoding & Optional WholeKeys Trie',
+          meta: '[token ^ Long.MIN_VALUE (8 B BE)] [PK with 0x00 -> 0x00 0x01] [0x00 0x00] [clustering]',
+          body: 'Provides total unsigned lexicographic order across (token, partitionKey, clustering). SegmentHead stores truncated first and end WholeKey bounds (<= 100 bytes) for O(1) overlap detection between SSTables. RowKeysWriter emits a WholeKeys trie into JsonMeta.db only if a single token spans more than two pages.'
+        },
+        'rk-partdir': {
+          title: 'Clustered Page Partition Directory',
+          meta: 'partitions x (2 B firstRow + 8 B token + optional 8 B deletionTs + 2 or 4 B keyEnd)',
+          body: 'Stores each partition once per page even when it holds hundreds of clustered rows. Optional deletion timestamps appear only on pages where FLAG_HAS_DELETIONS is set, enabling RowKeysReader#hides to suppress superseded rows without touching the base table.'
+        },
+        'rk-clrows': {
+          title: 'Clustered Page Row Table',
+          meta: 'rows x (0..8 B deltaTs + 6 B docHash + 2 or 4 B clusteringEnd)',
+          body: 'Maps each in-page row index directly to its write timestamp delta, 6-byte document content hash (used to skip re-parsing unchanged documents during compaction), and end offset inside the clustering payload.'
+        },
+        'rk-clusterings': {
+          title: 'Prefix-Compressed Clustering Keys (16-Row Restarts)',
+          meta: '[1 B sharedBytes (0..255)] [suffixBytes...] | Full restart every ROWS_BETWEEN_WHOLE = 16 rows',
+          body: 'Each row stores only the bytes differing from the previous clustering in the same partition, resetting sharedBytes to 0 at every partition start and every 16th row so RowKeysPage#firstClusteringFrom binary-searches restart points before scanning at most 15 suffixes.'
+        }
+      }
+    }
+  };
+
+  function selectRegion(expName, key) {
+    const exp = EXPLORERS[expName];
+    if (!exp || !exp.items[key]) return;
+    document.querySelectorAll('[data-exp="' + expName + '"]').forEach(el => {
+      el.classList.toggle('on', el.getAttribute('data-key') === key);
+    });
+    const item = exp.items[key];
+    exp.el.innerHTML =
+      '<h4>' + item.title + '</h4>' +
+      '<div class="meta-line">' + item.meta + '</div>' +
+      '<p>' + item.body + '</p>';
+  }
+
+  document.querySelectorAll('svg .reg[data-exp]').forEach(el => {
+    const activate = () => selectRegion(el.getAttribute('data-exp'), el.getAttribute('data-key'));
+    el.addEventListener('click', activate);
+    el.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        activate();
+      }
+    });
+  });
+
+  selectRegion('meta', 'head');
+  selectRegion('keys', 'storedlen');
+  selectRegion('rows', 'rl-hdr');
+  selectRegion('rk', 'rk-hdr');
+
+  /* Mode toggles for Keys.db and RowKeys.db */
+  document.querySelectorAll('#keys-mode-bar [data-kmode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const m = btn.getAttribute('data-kmode');
+      document.querySelectorAll('#keys-mode-bar [data-kmode]').forEach(b => b.classList.toggle('active', b === btn));
+      document.getElementById('svg-keys-comp').classList.toggle('active', m === 'comp');
+      document.getElementById('svg-keys-raw').classList.toggle('active', m === 'raw');
+      selectRegion('keys', m === 'comp' ? 'storedlen' : 'header');
+    });
+  });
+
+  document.querySelectorAll('#rk-mode-bar [data-rkmode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const m = btn.getAttribute('data-rkmode');
+      document.querySelectorAll('#rk-mode-bar [data-rkmode]').forEach(b => b.classList.toggle('active', b === btn));
+      document.getElementById('svg-rk-plain').classList.toggle('active', m === 'plain');
+      document.getElementById('svg-rk-clustered').classList.toggle('active', m === 'clustered');
+      selectRegion('rk', m === 'plain' ? 'rk-hdr' : 'rk-partdir');
+    });
+  });
+})();
+</script>
+</body>
+</html>
