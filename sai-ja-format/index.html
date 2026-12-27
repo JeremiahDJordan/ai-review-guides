@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SAI GA &amp; JA On-Disk File Formats — Design Guide</title>
-<meta name="description" content="Byte-level architecture, animated on-disk data-flow diagram, Pareto Block-Max WAND design, and arm64 JDK 25 benchmarks for Cassandra SAI GA (V9OnDiskFormat) and SAI JA v4 (V10OnDiskFormat).">
+<meta name="description" content="Byte-level architecture, animated on-disk data-flow diagram, Pareto Block-Max WAND design, and quiet-host x86-64 Zen 5 and arm64 OpenJDK 25 benchmarks for Cassandra SAI GA (V9OnDiskFormat) and SAI JA v4 (V10OnDiskFormat).">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
@@ -716,22 +716,6 @@ svg .df-pulse-dot.c-bad { fill: var(--bad); }
   font-weight: 600;
 }
 
-.placeholder-box {
-  border: 1.5px dashed var(--ja-border);
-  background: var(--surface-2);
-  border-radius: var(--radius);
-  padding: 18px 20px;
-  margin: 14px 0 22px;
-  font-size: 13.8px;
-}
-.placeholder-box h4 {
-  font: 600 14.5px/1.3 var(--font-head);
-  margin: 0 0 6px;
-  color: var(--ja);
-}
-.placeholder-box p { margin: 0 0 6px; }
-.placeholder-box p:last-child { margin-bottom: 0; }
-
 @media (max-width: 768px) {
   .df-scroll-hint { display: block; }
   .df-mobile-telemetry { display: grid; }
@@ -772,7 +756,9 @@ svg .df-pulse-dot.c-bad { fill: var(--bad); }
   <ol>
     <li><a class="s" href="#compression">Key-only compression</a></li>
     <li><a class="s" href="#compatibility">Compatibility &amp; rollout</a></li>
-    <li><a class="s" href="#benchmarks">BM25 WAND &amp; v4 benchmarks</a></li>
+    <li><a class="s" href="#bench-strings">x86-64 Strings &amp; Bloom</a></li>
+    <li><a class="s" href="#bench-numerics">x86-64 Numerics &amp; Postings</a></li>
+    <li><a class="s" href="#bench-wand">x86-64 &amp; arm64 BM25 WAND</a></li>
   </ol>
 </nav>
 
@@ -794,18 +780,18 @@ svg .df-pulse-dot.c-bad { fill: var(--bad); }
   <div class="kpi-grid">
     <div class="kpi k-ok">
       <div class="kpi-label">1M-Doc BM25 Top-K (WAND)</div>
-      <div class="kpi-val">39&times;&ndash;43&times; faster</div>
-      <div class="kpi-sub">1-term L10: 15.4 ms &rarr; 0.36&ndash;0.39 ms (91.8% blocks &amp; 99.9% DOC_LENGTHS skipped; EXACT(0))</div>
+      <div class="kpi-val">49&times;&ndash;53&times; faster</div>
+      <div class="kpi-sub">x86-64 1-term L10: 17.6&ndash;18.5 ms &rarr; 0.34&ndash;0.38 ms (39&times;&ndash;43&times; arm64); 91.8% blks &amp; 99.9% DocLens skip; EXACT(0)</div>
     </div>
     <div class="kpi">
-      <div class="kpi-label">1M-Doc BM25 Index Size</div>
-      <div class="kpi-val">&minus;48.1% vs GA</div>
-      <div class="kpi-sub">56.99 MB &rarr; 29.56 MB with Pareto impacts (+3.20% over JA v4); non-BM25 omits DOC_LENGTHS</div>
+      <div class="kpi-label">String &amp; BM25 Disk Size</div>
+      <div class="kpi-val">&minus;37% to &minus;86%</div>
+      <div class="kpi-sub">High-card strings &minus;55% to &minus;66% raw (&minus;74% to &minus;86% Zstd); 1M BM25 &minus;48.1% vs GA (+3.2% impacts)</div>
     </div>
     <div class="kpi">
-      <div class="kpi-label">2-Term &amp; Shadowed WAND</div>
-      <div class="kpi-val">6.4&times;&ndash;22.5&times;</div>
-      <div class="kpi-sub">Faster vs GA on 2-term topic (6.4&times;&ndash;9.0&times;) and top-50 shadowed refill (18.4&times;&ndash;22.5&times;)</div>
+      <div class="kpi-label">1D Numeric Eq &amp; Ranges</div>
+      <div class="kpi-val">36&times;&ndash;85&times; faster</div>
+      <div class="kpi-sub">Equality 36&times;&ndash;85&times;, narrow 2.3&times;&ndash;7.5&times;, 50% range 1.6&times;&ndash;3.2&times; vs GA; unique int4 &minus;17.2% disk</div>
     </div>
     <div class="kpi k-comp">
       <div class="kpi-label">Per-Load PageCheck CRC32C</div>
@@ -2023,16 +2009,511 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 
 
 
-  <h2 id="benchmarks">Measured Benchmarks (arm64, OpenJDK 25)</h2>
-  <p>The <strong>1M-document BM25 Block-Max WAND</strong> benchmarks below were measured on an isolated arm64 Linux host (Amazon Corretto OpenJDK 25.0.5.1, pinned cores, pure Java with zero JNI, identical JVM flags <code>-Xms2g -Xmx6g -XX:+UseG1GC</code> across <code>GA</code>, <code>JA</code> v4, and <code>JA + BMW</code>) over both <code>ChunkCache</code> and <code>mmap</code>. Full <code>JA</code> v4 string/numeric arm64 runs and quiet-host x86-64 XFS NVMe runs are tracked in the placeholder sections below.</p>
+  <h2 id="benchmarks">Measured Benchmarks (x86-64 Zen 5 XFS NVMe &amp; arm64, OpenJDK 25)</h2>
+  <p>Every benchmark below ran pure Java (zero JNI) on OpenJDK 25.0.5 over both <code>ChunkCache</code> (network-storage read path) and <code>mmap</code> (local page cache). The <strong>Strings, 1D Numerics, Large Postings, and Bloom Filter</strong> suites are 3-round medians across isolated JVMs on a quiet 32-core x86-64 (Zen 5) host with XFS NVMe. The <strong>1M-document and 250K-document BM25 Block-Max WAND</strong> suites are isolated-JVM steady-state benchmark medians on both 32-core x86-64 (Zen 5, XFS NVMe) and arm64 Linux (pinned cores, <code>-Xms2g -Xmx6g -XX:+UseG1GC</code>).</p>
 
-  <h3 id="bench-wand">1. BM25 Block-Max WAND (1,000,000 Docs &amp; 250,000 Docs, Pareto Multi-Level Impacts)</h3>
+  <h3 id="bench-strings">1. Strings &amp; Bloom Filter (x86-64 Zen 5, 3-Round Isolated-JVM Medians)</h3>
+  <p>Across high-cardinality strings (<code>URL-200K</code>, <code>UUID-200K</code>, <code>UUID-1M</code>), <code>JA</code> v4 cuts total disk footprint by <strong>55.3%&ndash;65.7% uncompressed</strong> and <strong>73.5%&ndash;86.3% with Zstd-1</strong> (<code>English-200K</code> drops <strong>37.1% uncompressed / 44.2% Zstd-1</strong>), builds indexes <strong>3.4&times;&ndash;10.6&times; faster</strong>, accelerates prefix scans by <strong>14.7&times;&ndash;38.9&times;</strong> (<code>4.2&times;&ndash;5.9&times;</code> on English), accelerates DFA-guided <code>LIKE</code> scans by <strong>8.8&times;&ndash;32.4&times;</strong> (<code>2.9&times;&ndash;3.0&times;</code> on English), and cuts cold 4 KiB miss I/O from <strong>2.0&ndash;3.0 chunks down to 1.00&ndash;1.05 chunks</strong>.</p>
+
+  <figure>
+    <div class="svg-scroll"><svg viewBox="0 0 960 294" role="img" aria-label="String index disk footprint (% of GA) and ChunkCache build speedup on x86-64 Zen 5 OpenJDK 25">
+<rect x="16" y="10" width="11" height="11" rx="2" class="bar-ga"/>
+<text x="32" y="19.5" class="t xs">GA (V9, 100%)</text>
+<rect x="132" y="10" width="11" height="11" rx="2" class="bar-ja"/>
+<text x="148" y="19.5" class="t xs">JA v4 uncomp</text>
+<rect x="242" y="10" width="11" height="11" rx="2" class="bar-lz4"/>
+<text x="258" y="19.5" class="t xs">JA v4 LZ4</text>
+<rect x="336" y="10" width="11" height="11" rx="2" class="bar-ok"/>
+<text x="352" y="19.5" class="t xs">JA v4 Zstd-1</text>
+<text x="944" y="19.5" text-anchor="end" class="t xs">x86-64 Zen 5 · XFS NVMe · OpenJDK 25 (3-round medians)</text>
+<text x="16" y="44" class="t b">Total On-Disk Size (% of GA, lower is smaller)</text>
+<line x1="104.0" y1="62" x2="104.0" y2="278" class="grid" stroke-dasharray="3 3"/>
+<text x="104.0" y="57" text-anchor="middle" class="t xs">0%</text>
+<line x1="176.5" y1="62" x2="176.5" y2="278" class="grid" stroke-dasharray="3 3"/>
+<text x="176.5" y="57" text-anchor="middle" class="t xs">25%</text>
+<line x1="249.0" y1="62" x2="249.0" y2="278" class="grid" stroke-dasharray="3 3"/>
+<text x="249.0" y="57" text-anchor="middle" class="t xs">50%</text>
+<line x1="321.5" y1="62" x2="321.5" y2="278" class="grid" stroke-dasharray="3 3"/>
+<text x="321.5" y="57" text-anchor="middle" class="t xs">75%</text>
+<line x1="394.0" y1="62" x2="394.0" y2="278" class="grid" stroke-dasharray="3 3"/>
+<text x="394.0" y="57" text-anchor="middle" class="t xs">100%</text>
+<text x="96" y="95" text-anchor="end" class="t s b">English-200K</text>
+<rect x="104" y="70.0" width="290.0" height="9.2" rx="2" class="bar-ga"/>
+<text x="399.0" y="78.0" class="t mono-xs">1.3 MB</text>
+<rect x="104" y="81.5" width="182.4" height="9.2" rx="2" class="bar-ja"/>
+<text x="291.4" y="89.5" class="t mono-xs">812K (-37%)</text>
+<rect x="104" y="93.0" width="165.3" height="9.2" rx="2" class="bar-lz4"/>
+<text x="274.3" y="101.0" class="t mono-xs">736K (-43%)</text>
+<rect x="104" y="104.5" width="161.7" height="9.2" rx="2" class="bar-ok"/>
+<text x="270.7" y="112.5" class="t mono-xs">720K (-44%)</text>
+<text x="96" y="148" text-anchor="end" class="t s b">URL-200K</text>
+<rect x="104" y="123.0" width="290.0" height="9.2" rx="2" class="bar-ga"/>
+<text x="399.0" y="131.0" class="t mono-xs">7.8 MB</text>
+<rect x="104" y="134.5" width="99.3" height="9.2" rx="2" class="bar-ja"/>
+<text x="208.3" y="142.5" class="t mono-xs">2.7M (-66%)</text>
+<rect x="104" y="146.0" width="48.1" height="9.2" rx="2" class="bar-lz4"/>
+<text x="157.1" y="154.0" class="t mono-xs">1.3M (-83%)</text>
+<rect x="104" y="157.5" width="39.6" height="9.2" rx="2" class="bar-ok"/>
+<text x="148.6" y="165.5" class="t mono-xs">1.1M (-86%)</text>
+<text x="96" y="201" text-anchor="end" class="t s b">UUID-200K</text>
+<rect x="104" y="176.0" width="290.0" height="9.2" rx="2" class="bar-ga"/>
+<text x="399.0" y="184.0" class="t mono-xs">19.9 MB</text>
+<rect x="104" y="187.5" width="116.4" height="9.2" rx="2" class="bar-ja"/>
+<text x="225.4" y="195.5" class="t mono-xs">8.0M (-60%)</text>
+<rect x="104" y="199.0" width="109.0" height="9.2" rx="2" class="bar-lz4"/>
+<text x="218.0" y="207.0" class="t mono-xs">7.5M (-62%)</text>
+<rect x="104" y="210.5" width="68.1" height="9.2" rx="2" class="bar-ok"/>
+<text x="177.1" y="218.5" class="t mono-xs">4.7M (-77%)</text>
+<text x="96" y="254" text-anchor="end" class="t s b">UUID-1M</text>
+<rect x="104" y="229.0" width="290.0" height="9.2" rx="2" class="bar-ga"/>
+<text x="399.0" y="237.0" class="t mono-xs">90.3 MB</text>
+<rect x="104" y="240.5" width="129.8" height="9.2" rx="2" class="bar-ja"/>
+<text x="238.8" y="248.5" class="t mono-xs">40.4M (-55%)</text>
+<rect x="104" y="252.0" width="121.3" height="9.2" rx="2" class="bar-lz4"/>
+<text x="230.3" y="260.0" class="t mono-xs">37.8M (-58%)</text>
+<rect x="104" y="263.5" width="77.0" height="9.2" rx="2" class="bar-ok"/>
+<text x="186.0" y="271.5" class="t mono-xs">24.0M (-74%)</text>
+<text x="944" y="44" text-anchor="end" class="t b">Build Speedup &amp; Cold Miss I/O (ChunkCache)</text>
+<line x1="610.0" y1="62" x2="610.0" y2="278" class="grid" stroke-dasharray="3 3"/>
+<text x="610.0" y="57" text-anchor="middle" class="t xs">0×</text>
+<line x1="645.6" y1="62" x2="645.6" y2="278" class="grid" stroke-dasharray="3 3"/>
+<text x="645.6" y="57" text-anchor="middle" class="t xs">2×</text>
+<line x1="681.2" y1="62" x2="681.2" y2="278" class="grid" stroke-dasharray="3 3"/>
+<text x="681.2" y="57" text-anchor="middle" class="t xs">4×</text>
+<line x1="716.8" y1="62" x2="716.8" y2="278" class="grid" stroke-dasharray="3 3"/>
+<text x="716.8" y="57" text-anchor="middle" class="t xs">6×</text>
+<line x1="752.4" y1="62" x2="752.4" y2="278" class="grid" stroke-dasharray="3 3"/>
+<text x="752.4" y="57" text-anchor="middle" class="t xs">8×</text>
+<line x1="788.0" y1="62" x2="788.0" y2="278" class="grid" stroke-dasharray="3 3"/>
+<text x="788.0" y="57" text-anchor="middle" class="t xs">10×</text>
+<text x="602" y="88" text-anchor="end" class="t xs b">English-200K</text>
+<rect x="610" y="76" width="29.9" height="15" rx="3" class="bar-ja"/>
+<text x="645.9" y="87.5" class="t mono-xs b">1.7× (63 ms)</text>
+<rect x="610" y="96" width="334" height="16" rx="3" class="panel-ok"/>
+<text x="618" y="107.5" class="t mono-xs ok-txt">Cold 4K miss chunks: 2.00→1.00</text>
+<text x="602" y="141" text-anchor="end" class="t xs b">URL-200K</text>
+<rect x="610" y="129" width="59.8" height="15" rx="3" class="bar-ja"/>
+<text x="675.8" y="140.5" class="t mono-xs b">3.4× (63 ms)</text>
+<rect x="610" y="149" width="334" height="16" rx="3" class="panel-ok"/>
+<text x="618" y="160.5" class="t mono-xs ok-txt">Cold 4K miss chunks: 2.48→1.05</text>
+<text x="602" y="194" text-anchor="end" class="t xs b">UUID-200K</text>
+<rect x="610" y="182" width="135.5" height="15" rx="3" class="bar-ja"/>
+<text x="751.5" y="193.5" class="t mono-xs b">7.6× (41 ms)</text>
+<rect x="610" y="202" width="334" height="16" rx="3" class="panel-ok"/>
+<text x="618" y="213.5" class="t mono-xs ok-txt">Cold 4K miss chunks: 2.88→1.00</text>
+<text x="602" y="247" text-anchor="end" class="t xs b">UUID-1M</text>
+<rect x="610" y="235" width="156.8" height="15" rx="3" class="bar-ja"/>
+<text x="772.8" y="246.5" class="t mono-xs b">8.8× (156 ms)</text>
+<rect x="610" y="255" width="334" height="16" rx="3" class="panel-ok"/>
+<text x="618" y="266.5" class="t mono-xs ok-txt">Cold 4K miss chunks: 3.00→1.00</text>
+</svg></div>
+    <figcaption>Chart 1. String index total on-disk size (<code>GA</code> vs <code>JA</code> v4 uncompressed, LZ4, and Zstd-1) and <code>ChunkCache</code> build speedup + cold 4 KiB miss chunk reduction on 32-core x86-64 (Zen 5) XFS NVMe, OpenJDK 25 (3-round medians).</figcaption>
+  </figure>
+
+  <figure>
+    <div class="svg-scroll"><svg viewBox="0 0 960 260" role="img" aria-label="String Prefix, LIKE, and in-range miss speedups comparing GA and JA v4 on x86-64 ChunkCache">
+<text x="16" y="24" class="t b">Prefix &amp; DFA LIKE Speedup vs GA (x86-64 ChunkCache, higher is faster)</text>
+<line x1="114.0" y1="48" x2="114.0" y2="226" class="grid" stroke-dasharray="3 3"/>
+<text x="114.0" y="43" text-anchor="middle" class="t xs">0×</text>
+<line x1="171.1" y1="48" x2="171.1" y2="226" class="grid" stroke-dasharray="3 3"/>
+<text x="171.1" y="43" text-anchor="middle" class="t xs">10×</text>
+<line x1="228.3" y1="48" x2="228.3" y2="226" class="grid" stroke-dasharray="3 3"/>
+<text x="228.3" y="43" text-anchor="middle" class="t xs">20×</text>
+<line x1="285.4" y1="48" x2="285.4" y2="226" class="grid" stroke-dasharray="3 3"/>
+<text x="285.4" y="43" text-anchor="middle" class="t xs">30×</text>
+<line x1="342.6" y1="48" x2="342.6" y2="226" class="grid" stroke-dasharray="3 3"/>
+<text x="342.6" y="43" text-anchor="middle" class="t xs">40×</text>
+<text x="106" y="83" text-anchor="end" class="t s b">English-200K</text>
+<rect x="114" y="62" width="33.6" height="14" rx="2.5" class="bar-ja"/>
+<text x="152.6" y="72.5" class="t mono-xs">5.9× (295 µs)</text>
+<rect x="114" y="80" width="17.1" height="14" rx="2.5" class="bar-ok"/>
+<text x="136.1" y="90.5" class="t mono-xs">3.0× (556 µs)</text>
+<text x="106" y="137" text-anchor="end" class="t s b">URL-200K</text>
+<rect x="114" y="116" width="84.1" height="14" rx="2.5" class="bar-ja"/>
+<text x="203.1" y="126.5" class="t mono-xs">14.7× (37.5 µs)</text>
+<rect x="114" y="134" width="185.2" height="14" rx="2.5" class="bar-ok"/>
+<text x="304.2" y="144.5" class="t mono-xs">32.4× (2.29 ms)</text>
+<text x="106" y="191" text-anchor="end" class="t s b">UUID-200K</text>
+<rect x="114" y="170" width="222.2" height="14" rx="2.5" class="bar-ja"/>
+<text x="341.2" y="180.5" class="t mono-xs">38.9× (10.8 µs)</text>
+<rect x="114" y="188" width="51.5" height="14" rx="2.5" class="bar-ok"/>
+<text x="170.5" y="198.5" class="t mono-xs">9.0× (10.8 ms)</text>
+<rect x="16" y="238" width="11" height="11" rx="2" class="bar-ja"/><text x="31" y="247" class="t xs">Prefix scan speedup (vs GA)</text>
+<rect x="202" y="238" width="11" height="11" rx="2" class="bar-ok"/><text x="217" y="247" class="t xs">DFA LIKE scan speedup (vs GA)</text>
+<text x="944" y="24" text-anchor="end" class="t b">Warm In-Range Miss Latency (ns, ChunkCache)</text>
+<line x1="602.0" y1="48" x2="602.0" y2="226" class="grid" stroke-dasharray="3 3"/>
+<text x="602.0" y="43" text-anchor="middle" class="t xs">0 ns</text>
+<line x1="678.1" y1="48" x2="678.1" y2="226" class="grid" stroke-dasharray="3 3"/>
+<text x="678.1" y="43" text-anchor="middle" class="t xs">200 ns</text>
+<line x1="754.3" y1="48" x2="754.3" y2="226" class="grid" stroke-dasharray="3 3"/>
+<text x="754.3" y="43" text-anchor="middle" class="t xs">400 ns</text>
+<line x1="830.4" y1="48" x2="830.4" y2="226" class="grid" stroke-dasharray="3 3"/>
+<text x="830.4" y="43" text-anchor="middle" class="t xs">600 ns</text>
+<text x="594" y="74" text-anchor="end" class="t xs b">English-200K</text>
+<rect x="602" y="58" width="91.2" height="12" rx="2" class="bar-ga"/>
+<text x="698.2" y="67.5" class="t mono-xs">240 ns</text>
+<rect x="602" y="73" width="33.5" height="12" rx="2" class="bar-ok"/>
+<text x="640.5" y="82.5" class="t mono-xs b">88 ns (2.7×)</text>
+<text x="594" y="116" text-anchor="end" class="t xs b">URL-200K</text>
+<rect x="602" y="100" width="222.9" height="12" rx="2" class="bar-ga"/>
+<text x="829.9" y="109.5" class="t mono-xs">586 ns</text>
+<rect x="602" y="115" width="34.1" height="12" rx="2" class="bar-ok"/>
+<text x="641.1" y="124.5" class="t mono-xs b">90 ns (6.5×)</text>
+<text x="594" y="158" text-anchor="end" class="t xs b">UUID-200K</text>
+<rect x="602" y="142" width="103.1" height="12" rx="2" class="bar-ga"/>
+<text x="710.1" y="151.5" class="t mono-xs">271 ns</text>
+<rect x="602" y="157" width="27.7" height="12" rx="2" class="bar-ok"/>
+<text x="634.7" y="166.5" class="t mono-xs b">73 ns (3.7×)</text>
+<text x="594" y="200" text-anchor="end" class="t xs b">UUID-1M</text>
+<rect x="602" y="184" width="123.3" height="12" rx="2" class="bar-ga"/>
+<text x="730.3" y="193.5" class="t mono-xs">324 ns</text>
+<rect x="602" y="199" width="33.6" height="12" rx="2" class="bar-ok"/>
+<text x="640.6" y="208.5" class="t mono-xs b">88 ns (3.7×)</text>
+<rect x="526" y="238" width="11" height="11" rx="2" class="bar-ga"/><text x="541" y="247" class="t xs">GA byte-trie miss</text>
+<rect x="668" y="238" width="11" height="11" rx="2" class="bar-ok"/><text x="683" y="247" class="t xs">JA v4 Bloom miss</text>
+</svg></div>
+    <figcaption>Chart 2. String prefix scan speedup, DFA-guided <code>LIKE</code> scan speedup, and warm in-range negative lookup latency on x86-64 <code>ChunkCache</code> (<code>GA</code> vs <code>JA</code> v4 uncompressed).</figcaption>
+  </figure>
+
+  <div class="callout warn">
+    <p><strong>Honest warm single-hit CPU tradeoff (<code>JA</code> v4 vs <code>JA</code> v3).</strong> On warm in-memory single-key hits, <code>JA</code> v4 adds CPU latency over the earlier <code>JA</code> v3 prototype (for example, <code>URL-200K</code> <code>ChunkCache</code> hits rise from <code>473 ns</code> in v3 to <code>1,047 ns</code> in v4 vs <code>796 ns</code> in <code>GA</code>, and <code>UUID-1M</code> <code>ChunkCache</code> hits stay faster than <code>GA</code> at <code>495 ns</code> vs <code>640 ns</code> compared to <code>451 ns</code> in v3). Controlled A/B microbenchmarks pin down the two causes. Switching the upper trie to Cassandra's shared <code>IncrementalTrieWriterPageAware</code> + <code>Walker</code> adds <code>+65&ndash;304 ns</code> on warm hits (<code>+500 ns</code> on deep URL separators) while cutting UUID upper-trie disk size by <code>27%&ndash;30%</code> and removing a custom trie format. Routing <code>mmap</code> through unified <code>CheckedMmapRebufferer</code> instead of an unchecked raw <code>ByteBuffer</code> fast path adds <code>+81.7 ns</code> per 3-hop lookup (<code>97.4 ns</code> vs <code>15.7 ns</code>) in exchange for per-load <code>InlinePageCheck</code> CRC32C protection across every page. For cold remote reads, network I/O dominates by orders of magnitude, and <code>JA</code> v4 eliminates <code>3&times;</code> as many miss chunks while cutting disk by <code>55%&ndash;86%</code>.</p>
+  </div>
+
+  <div class="tbl"><table>
+    <thead>
+      <tr>
+        <th>Strings (x86-64 ChunkCache)</th><th>Variant</th><th class="n">Total KiB</th><th class="n">Terms KiB</th><th class="n">Post KiB</th>
+        <th class="n">Build ms</th><th class="n">Hit ns</th><th class="n">InMiss ns</th><th class="n">Prefix &mu;s</th><th class="n">LIKE &mu;s</th><th class="n">4K H / M</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>English-200K</td><td>GA</td><td class="n">1,290.3</td><td class="n">160.8</td><td class="n">934.2</td><td class="n">105.7</td><td class="n">382.9</td><td class="n">239.6</td><td class="n">1,736.1</td><td class="n">1,665.6</td><td class="n">3.00 / 2.00</td></tr>
+      <tr><td>English-200K</td><td>JA v3</td><td class="n">813.8</td><td class="n">556.5</td><td class="n">62.0</td><td class="n">58.5</td><td class="n">391.7</td><td class="n">66.6</td><td class="n">225.3</td><td class="n">599.4</td><td class="n">3.19 / 1.00</td></tr>
+      <tr class="row-ja"><td>English-200K</td><td><strong>JA v4</strong></td><td class="n"><strong>811.5</strong></td><td class="n">560.5</td><td class="n">55.6</td><td class="n">63.0</td><td class="n">468.3</td><td class="n"><strong>88.0</strong></td><td class="n"><strong>295.2</strong></td><td class="n"><strong>555.6</strong></td><td class="n">3.00 / <strong>1.00</strong></td></tr>
+      <tr><td>English-200K</td><td>JA v4 LZ4</td><td class="n">735.5</td><td class="n">484.5</td><td class="n">55.6</td><td class="n">65.0</td><td class="n">828.7</td><td class="n">82.9</td><td class="n">305.4</td><td class="n"><strong>472.3</strong></td><td class="n">3.88 / 1.00</td></tr>
+      <tr><td>English-200K</td><td>JA v4 Zstd-1</td><td class="n"><strong>719.5</strong></td><td class="n">468.5</td><td class="n">55.6</td><td class="n">73.9</td><td class="n">2,520.2</td><td class="n">87.0</td><td class="n">307.7</td><td class="n">684.4</td><td class="n">3.83 / 1.00</td></tr>
+      <tr><td>URL-200K</td><td>GA</td><td class="n">7,963.8</td><td class="n">4,006.4</td><td class="n">3,957.3</td><td class="n">211.5</td><td class="n">795.8</td><td class="n">585.5</td><td class="n">551.9</td><td class="n">74,372.3</td><td class="n">3.53 / 2.48</td></tr>
+      <tr><td>URL-200K</td><td>JA v3</td><td class="n">2,832.1</td><td class="n">2,832.1</td><td class="n">0.0</td><td class="n">69.3</td><td class="n">472.7</td><td class="n">80.5</td><td class="n">44.1</td><td class="n">3,168.6</td><td class="n">4.02 / 1.09</td></tr>
+      <tr class="row-ja"><td>URL-200K</td><td><strong>JA v4</strong></td><td class="n"><strong>2,728.1</strong></td><td class="n">2,728.1</td><td class="n">0.0</td><td class="n"><strong>63.0</strong></td><td class="n">1,046.5</td><td class="n"><strong>89.7</strong></td><td class="n"><strong>37.5</strong></td><td class="n"><strong>2,294.4</strong></td><td class="n">3.94 / <strong>1.05</strong></td></tr>
+      <tr><td>URL-200K</td><td>JA v4 LZ4</td><td class="n">1,320.1</td><td class="n">1,320.1</td><td class="n">0.0</td><td class="n">64.4</td><td class="n">1,616.8</td><td class="n">93.5</td><td class="n"><strong>34.6</strong></td><td class="n">3,224.7</td><td class="n">4.28 / 1.05</td></tr>
+      <tr><td>URL-200K</td><td>JA v4 Zstd-1</td><td class="n"><strong>1,088.1</strong></td><td class="n">1,088.1</td><td class="n">0.0</td><td class="n">69.6</td><td class="n">3,663.4</td><td class="n">109.9</td><td class="n">36.9</td><td class="n">15,253.3</td><td class="n">4.16 / 1.03</td></tr>
+      <tr><td>UUID-200K</td><td>GA</td><td class="n">20,362.7</td><td class="n">16,403.3</td><td class="n">3,959.4</td><td class="n">312.2</td><td class="n">610.2</td><td class="n">270.8</td><td class="n">419.9</td><td class="n">97,634.3</td><td class="n">3.86 / 2.88</td></tr>
+      <tr><td>UUID-200K</td><td>JA v3</td><td class="n">8,312.1</td><td class="n">8,312.1</td><td class="n">0.0</td><td class="n">38.7</td><td class="n">377.5</td><td class="n">62.3</td><td class="n">14.2</td><td class="n">9,603.1</td><td class="n">4.02 / 1.05</td></tr>
+      <tr class="row-ja"><td>UUID-200K</td><td><strong>JA v4</strong></td><td class="n"><strong>8,172.1</strong></td><td class="n">8,172.1</td><td class="n">0.0</td><td class="n"><strong>41.0</strong></td><td class="n"><strong>426.6</strong></td><td class="n"><strong>72.9</strong></td><td class="n"><strong>10.8</strong></td><td class="n"><strong>10,833.9</strong></td><td class="n">3.95 / <strong>1.00</strong></td></tr>
+      <tr><td>UUID-200K</td><td>JA v4 LZ4</td><td class="n">7,652.1</td><td class="n">7,652.1</td><td class="n">0.0</td><td class="n">38.3</td><td class="n">601.7</td><td class="n">79.8</td><td class="n">36.1</td><td class="n">10,846.3</td><td class="n">4.89 / 1.00</td></tr>
+      <tr><td>UUID-200K</td><td>JA v4 Zstd-1</td><td class="n"><strong>4,780.1</strong></td><td class="n">4,780.1</td><td class="n">0.0</td><td class="n">47.0</td><td class="n">3,799.3</td><td class="n">103.6</td><td class="n">18.9</td><td class="n">16,273.6</td><td class="n">4.64 / 1.00</td></tr>
+      <tr><td>UUID-1M</td><td>GA</td><td class="n">92,474.9</td><td class="n">71,110.5</td><td class="n">21,364.4</td><td class="n">1,371.6</td><td class="n">640.1</td><td class="n">323.9</td><td class="n">&mdash;</td><td class="n">&mdash;</td><td class="n">4.00 / 3.00</td></tr>
+      <tr><td>UUID-1M</td><td>JA v3</td><td class="n">41,632.6</td><td class="n">41,632.5</td><td class="n">0.0</td><td class="n">115.5</td><td class="n">451.1</td><td class="n">75.6</td><td class="n">&mdash;</td><td class="n">&mdash;</td><td class="n">4.11 / 1.00</td></tr>
+      <tr class="row-ja"><td>UUID-1M</td><td><strong>JA v4</strong></td><td class="n"><strong>41,380.5</strong></td><td class="n">41,380.5</td><td class="n">0.0</td><td class="n"><strong>155.7</strong></td><td class="n"><strong>494.6</strong></td><td class="n"><strong>88.4</strong></td><td class="n">&mdash;</td><td class="n">&mdash;</td><td class="n">4.00 / <strong>1.00</strong></td></tr>
+      <tr><td>UUID-1M</td><td>JA v4 LZ4</td><td class="n">38,688.5</td><td class="n">38,688.5</td><td class="n">0.0</td><td class="n">133.4</td><td class="n">871.8</td><td class="n">76.9</td><td class="n">&mdash;</td><td class="n">&mdash;</td><td class="n">4.94 / 1.00</td></tr>
+      <tr><td>UUID-1M</td><td>JA v4 Zstd-1</td><td class="n"><strong>24,540.5</strong></td><td class="n">24,540.5</td><td class="n">0.0</td><td class="n">171.4</td><td class="n">3,965.2</td><td class="n">79.2</td><td class="n">&mdash;</td><td class="n">&mdash;</td><td class="n">4.61 / 1.00</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="tbl"><table>
+    <thead>
+      <tr>
+        <th>Strings (x86-64 mmap)</th><th>Variant</th><th class="n">Total KiB</th><th class="n">Build ms</th>
+        <th class="n">Hit CPU ns</th><th class="n">InMiss ns</th><th class="n">OutMiss ns</th><th class="n">Prefix &mu;s</th><th class="n">LIKE &mu;s</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>English-200K</td><td>GA</td><td class="n">1,290.3</td><td class="n">112.1</td><td class="n">262.3</td><td class="n">167.6</td><td class="n">85.1</td><td class="n">1,237.5</td><td class="n">1,545.9</td></tr>
+      <tr class="row-ja"><td>English-200K</td><td><strong>JA v4</strong> (v3)</td><td class="n"><strong>811.5</strong> (813.8)</td><td class="n">63.7 (60.2)</td><td class="n">414.2 (219.2)</td><td class="n"><strong>78.3</strong> (37.9)</td><td class="n">71.1 (19.3)</td><td class="n"><strong>294.1</strong> (215.4)</td><td class="n"><strong>540.6</strong> (466.8)</td></tr>
+      <tr><td>English-200K</td><td>JA v4 LZ4 / Zstd-1</td><td class="n">735.5 / <strong>719.5</strong></td><td class="n">64.0 / 79.2</td><td class="n">703.4 / 2,393.1</td><td class="n">76.9 / 79.9</td><td class="n">74.5 / 71.5</td><td class="n">300.2 / 303.2</td><td class="n"><strong>441.9</strong> / 769.4</td></tr>
+      <tr><td>URL-200K</td><td>GA</td><td class="n">7,963.8</td><td class="n">216.6</td><td class="n">773.0</td><td class="n">479.0</td><td class="n">60.6</td><td class="n">528.1</td><td class="n">72,130.9</td></tr>
+      <tr class="row-ja"><td>URL-200K</td><td><strong>JA v4</strong> (v3)</td><td class="n"><strong>2,728.1</strong> (2,832.1)</td><td class="n"><strong>62.6</strong> (73.7)</td><td class="n">929.4 (254.7)</td><td class="n"><strong>82.7</strong> (32.5)</td><td class="n">70.3 (59.0)</td><td class="n"><strong>35.2</strong> (50.1)</td><td class="n"><strong>2,234.7</strong> (3,336.0)</td></tr>
+      <tr><td>URL-200K</td><td>JA v4 LZ4 / Zstd-1</td><td class="n">1,320.1 / <strong>1,088.1</strong></td><td class="n">61.7 / 65.8</td><td class="n">1,351.4 / 3,602.4</td><td class="n">85.8 / 103.0</td><td class="n">72.7 / 98.9</td><td class="n">39.1 / 37.5</td><td class="n">3,249.1 / 9,473.5</td></tr>
+      <tr><td>UUID-200K</td><td>GA</td><td class="n">20,362.7</td><td class="n">316.0</td><td class="n">467.3</td><td class="n">194.8</td><td class="n">63.3</td><td class="n">401.2</td><td class="n">93,095.9</td></tr>
+      <tr class="row-ja"><td>UUID-200K</td><td><strong>JA v4</strong> (v3)</td><td class="n"><strong>8,172.1</strong> (8,312.1)</td><td class="n"><strong>35.0</strong> (37.3)</td><td class="n"><strong>360.8</strong> (189.1)</td><td class="n"><strong>60.1</strong> (20.1)</td><td class="n">53.6 (17.1)</td><td class="n"><strong>14.8</strong> (11.4)</td><td class="n"><strong>10,568.6</strong> (9,378.9)</td></tr>
+      <tr><td>UUID-200K</td><td>JA v4 LZ4 / Zstd-1</td><td class="n">7,652.1 / <strong>4,780.1</strong></td><td class="n">41.7 / 47.9</td><td class="n">432.1 / 3,749.2</td><td class="n">59.6 / 92.1</td><td class="n">55.7 / 79.6</td><td class="n">44.4 / 19.1</td><td class="n">10,381.0 / 33,274.3</td></tr>
+      <tr><td>UUID-1M</td><td>GA</td><td class="n">92,474.9</td><td class="n">1,322.7</td><td class="n">500.5</td><td class="n">230.9</td><td class="n">63.8</td><td class="n">&mdash;</td><td class="n">&mdash;</td></tr>
+      <tr class="row-ja"><td>UUID-1M</td><td><strong>JA v4</strong> (v3)</td><td class="n"><strong>41,380.5</strong> (41,632.6)</td><td class="n"><strong>124.7</strong> (113.8)</td><td class="n"><strong>365.9</strong> (214.9)</td><td class="n"><strong>99.3</strong> (23.2)</td><td class="n">57.4 (17.7)</td><td class="n">&mdash;</td><td class="n">&mdash;</td></tr>
+      <tr><td>UUID-1M</td><td>JA v4 LZ4 / Zstd-1</td><td class="n">38,688.5 / <strong>24,540.5</strong></td><td class="n">130.9 / 171.5</td><td class="n">538.5 / 3,860.2</td><td class="n">57.6 / 63.9</td><td class="n">51.9 / 58.6</td><td class="n">&mdash;</td><td class="n">&mdash;</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note"><code>English-200K</code> is analyzed (includes <code>195.3 KiB</code> <code>DOC_LENGTHS</code> in both <code>GA</code> and <code>JA</code>); <code>URL-200K</code>, <code>UUID-200K</code>, and <code>UUID-1M</code> are non-analyzed strings, where <code>JA</code> v4 omits <code>DOC_LENGTHS</code> completely (<code>0.0 KiB</code>) and inlines all singleton postings into Section B (<code>0.0 KiB</code> <code>POSTING_LISTS</code>). Cold 16 KiB miss chunks match the same reduction (<code>GA 2.00&ndash;3.00</code> vs <code>JA v4 1.00&ndash;1.05</code>).</p>
+
+  <h4>Split-Block Bloom Filter (<code>V10SegmentFilter</code> ON vs OFF) &amp; Parallel <code>Prefetches</code></h4>
+  <p><code>V10SegmentFilter</code> occupies only <strong>3.0%&ndash;9.4%</strong> of <code>TERMS_DATA</code> while paying off dramatically as SSTable segment counts grow. On a 16-segment <code>URL-200K</code> table over <code>ChunkCache</code>, enabling the Bloom filter cuts point hits from <strong>14,461 ns to 2,488 ns (5.8&times; faster)</strong>, point misses from <strong>14,295 ns to 1,503 ns (9.5&times; faster)</strong>, and cold 4 KiB miss reads from <strong>41.0 to 16.1 chunks (&minus;61%)</strong>. On 1-segment hits, probing the Bloom page adds ~1 chunk on cold reads unless paired via parallel <code>Prefetches</code>.</p>
+  <p><strong>Parallel <code>Prefetches</code> strategy.</strong> Over network storage, multi-segment lookups issue a single <strong>1-RTT parallel prefetch batch</strong> covering every segment's Bloom page simultaneously (eliminating ~99.2% of segments before touching any trie or leaf). On single-segment lookups, the reader can speculatively pair the Bloom page and <code>trie_root</code> page in one concurrent fetch (and small segments coalesce at <strong>97%&ndash;100%</strong> within a 32 KiB window).</p>
+
+  <div class="tbl"><table>
+    <thead>
+      <tr>
+        <th>Bloom ON vs OFF (x86-64)</th><th class="n">Segs</th><th class="n">Filter KiB (%)</th>
+        <th class="n">mmap Hit On/Off (ns)</th><th class="n">mmap Miss On/Off (ns)</th>
+        <th class="n">CC Hit On/Off (ns)</th><th class="n">CC Miss On/Off (ns)</th>
+        <th class="n">4K Hit On/Off</th><th class="n">4K Miss On/Off</th><th class="n">Coal 32K</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>English-200K</td><td class="n">1</td><td class="n">32.0 (5.2%)</td><td class="n">587 / 394</td><td class="n"><strong>68</strong> / 326</td><td class="n">1,049 / 476</td><td class="n"><strong>86</strong> / 353</td><td class="n">3.00 / 2.00</td><td class="n"><strong>1.00</strong> / 2.00</td><td class="n">98.8%</td></tr>
+      <tr><td>English-200K</td><td class="n">8</td><td class="n">32.0 (5.1%)</td><td class="n"><strong>877</strong> / 2,362</td><td class="n"><strong>517</strong> / 2,187</td><td class="n"><strong>1,115</strong> / 2,832</td><td class="n"><strong>662</strong> / 2,620</td><td class="n"><strong>10.04</strong> / 15.92</td><td class="n"><strong>8.00</strong> / 15.92</td><td class="n">100.0%</td></tr>
+      <tr class="row-ja"><td>English-200K</td><td class="n">16</td><td class="n">32.0 (4.9%)</td><td class="n"><strong>1,412</strong> / 4,455</td><td class="n"><strong>1,032</strong> / 4,263</td><td class="n"><strong>2,340</strong> / 5,622</td><td class="n"><strong>1,366</strong> / 5,326</td><td class="n"><strong>17.98</strong> / 31.31</td><td class="n"><strong>16.13</strong> / 31.31</td><td class="n">100.0%</td></tr>
+      <tr><td>URL-200K</td><td class="n">1</td><td class="n">256.0 (9.4%)</td><td class="n">1,097 / 939</td><td class="n"><strong>102</strong> / 985</td><td class="n">1,181 / 1,090</td><td class="n"><strong>86</strong> / 1,047</td><td class="n">3.94 / 2.94</td><td class="n"><strong>1.00</strong> / 2.94</td><td class="n">9.4%</td></tr>
+      <tr><td>URL-200K</td><td class="n">8</td><td class="n">256.0 (7.2%)</td><td class="n"><strong>1,393</strong> / 6,347</td><td class="n"><strong>588</strong> / 6,318</td><td class="n"><strong>1,680</strong> / 7,818</td><td class="n"><strong>627</strong> / 7,780</td><td class="n"><strong>10.88</strong> / 22.92</td><td class="n"><strong>8.29</strong> / 22.42</td><td class="n">97.7%</td></tr>
+      <tr class="row-ja"><td>URL-200K</td><td class="n">16</td><td class="n">256.0 (7.1%)</td><td class="n"><strong>1,831</strong> / 11,978</td><td class="n"><strong>1,188</strong> / 12,030</td><td class="n"><strong>2,488</strong> / 14,461</td><td class="n"><strong>1,503</strong> / 14,295</td><td class="n"><strong>18.88</strong> / 39.00</td><td class="n"><strong>16.13</strong> / 41.00</td><td class="n">100.0%</td></tr>
+      <tr><td>UUID-200K</td><td class="n">1</td><td class="n">256.0 (3.1%)</td><td class="n">737 / 384</td><td class="n"><strong>93</strong> / 331</td><td class="n">1,884 / 1,002</td><td class="n"><strong>107</strong> / 373</td><td class="n">3.94 / 2.94</td><td class="n"><strong>1.00</strong> / 2.92</td><td class="n">14.8%</td></tr>
+      <tr><td>UUID-200K</td><td class="n">8</td><td class="n">256.0 (3.1%)</td><td class="n"><strong>995</strong> / 1,743</td><td class="n"><strong>513</strong> / 1,655</td><td class="n"><strong>1,400</strong> / 2,723</td><td class="n"><strong>604</strong> / 2,632</td><td class="n"><strong>10.88</strong> / 21.69</td><td class="n"><strong>8.17</strong> / 21.58</td><td class="n">97.3%</td></tr>
+      <tr class="row-ja"><td>UUID-200K</td><td class="n">16</td><td class="n">256.0 (3.0%)</td><td class="n"><strong>1,424</strong> / 3,810</td><td class="n"><strong>997</strong> / 3,224</td><td class="n"><strong>1,900</strong> / 4,053</td><td class="n"><strong>1,180</strong> / 4,357</td><td class="n"><strong>18.25</strong> / 32.00</td><td class="n"><strong>16.29</strong> / 32.00</td><td class="n">100.0%</td></tr>
+      <tr><td>UUID-1M</td><td class="n">1</td><td class="n">2,048.0 (4.9%)</td><td class="n">610 / 432</td><td class="n"><strong>69</strong> / 278</td><td class="n">956 / 516</td><td class="n"><strong>106</strong> / 522</td><td class="n">4.00 / 3.00</td><td class="n"><strong>1.00</strong> / 3.00</td><td class="n">1.6%</td></tr>
+      <tr class="row-ja"><td>UUID-1M</td><td class="n">8</td><td class="n">2,048.0 (4.8%)</td><td class="n"><strong>1,398</strong> / 2,711</td><td class="n"><strong>650</strong> / 2,454</td><td class="n"><strong>1,522</strong> / 4,252</td><td class="n"><strong>763</strong> / 4,548</td><td class="n"><strong>10.92</strong> / 22.65</td><td class="n"><strong>8.00</strong> / 22.83</td><td class="n">12.1%</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="bench-numerics">2. 1D Numerics &amp; Large Postings (x86-64 Zen 5, 3-Round Isolated-JVM Medians)</h3>
+  <p>Adding local-span delta bit-packing (<code>FLAG_ROW_ID_DELTA_BITPACKED</code>) in <code>V10SectionB</code> eliminated the unique-numeric disk regression seen in <code>JA</code> v3 while making O(1) random row-ID reads faster (<code>2.28 ns</code> vs <code>2.92 ns</code> for raw 3-byte slots). On <code>Bigint8-TS-1M-Sorted</code>, disk drops from <code>5,214.9 KiB</code> (v3) to <strong><code>3,327.3 KiB</code> uncompressed</strong> (matching <code>GA</code>'s <code>3,289.0 KiB</code>) and <strong><code>1,783.9 KiB</code> with Zstd-1 (&minus;45.8% vs <code>GA</code>)</strong>. On <code>Int4-Unique-200K</code>, disk drops from <code>783.8 KiB</code> (v3) to <strong><code>503.9 KiB</code> uncompressed (&minus;17.2% vs <code>GA</code>'s <code>608.5 KiB</code>)</strong> and <strong><code>314.4 KiB</code> with Zstd-1 (&minus;48.3%)</strong>. On <code>Int4-Rand-1M</code>, disk drops from <code>7,917.9 KiB</code> (v3) to <strong><code>6,849.8 KiB</code> uncompressed / <code>6,556.0 KiB</code> Zstd-1</strong> (smaller than <code>GA</code>'s <code>6,657.3 KiB</code>). Across all six datasets, equality hits run <strong>35.8&times;&ndash;84.8&times; faster</strong> than <code>GA</code>, narrow ranges run <strong>2.3&times;&ndash;7.5&times; faster</strong>, and wide 50% ranges run <strong>1.55&times;&ndash;3.24&times; faster</strong>.</p>
+
+  <figure>
+    <div class="svg-scroll"><svg viewBox="0 0 960 396" role="img" aria-label="1D numeric disk size (% of GA) showing v4 local-span bit-packing recovery and ChunkCache equality and range speedups on x86-64">
+<line x1="16" y1="15.5" x2="30" y2="15.5" class="grid-ref" stroke-dasharray="3 2"/>
+<text x="35" y="19.5" class="t xs">GA (100% ref)</text>
+<rect x="130" y="10" width="11" height="11" rx="2" class="bar-zstd"/>
+<text x="146" y="19.5" class="t xs">JA v3 uncomp</text>
+<rect x="232" y="10" width="11" height="11" rx="2" class="bar-ja"/>
+<text x="248" y="19.5" class="t xs">JA v4 uncomp</text>
+<rect x="334" y="10" width="11" height="11" rx="2" class="bar-ok"/>
+<text x="350" y="19.5" class="t xs">JA v4 Zstd-1</text>
+<text x="944" y="19.5" text-anchor="end" class="t xs">x86-64 Zen 5 · XFS NVMe · OpenJDK 25 (3-round medians)</text>
+<text x="16" y="44" class="t b">1D Numeric Disk Size (% of GA, lower is smaller)</text>
+<line x1="148.0" y1="62" x2="148.0" y2="380" class="grid" stroke-dasharray="3 3"/>
+<text x="148.0" y="57" text-anchor="middle" class="t xs">0%</text>
+<line x1="221.5" y1="62" x2="221.5" y2="380" class="grid" stroke-dasharray="3 3"/>
+<text x="221.5" y="57" text-anchor="middle" class="t xs">50%</text>
+<line x1="295.1" y1="62" x2="295.1" y2="380" class="grid-ref" stroke-dasharray="3 3"/>
+<text x="295.1" y="57" text-anchor="middle" class="t xs">100%</text>
+<line x1="368.6" y1="62" x2="368.6" y2="380" class="grid" stroke-dasharray="3 3"/>
+<text x="368.6" y="57" text-anchor="middle" class="t xs">150%</text>
+<text x="140" y="94" text-anchor="end" class="t xs b">TS-1M-Sorted</text>
+<rect x="148" y="70.0" width="233.2" height="10.5" rx="2" class="bar-zstd"/>
+<text x="386.2" y="79.0" class="t mono-xs">5215K</text>
+<rect x="148" y="83.5" width="148.8" height="10.5" rx="2" class="bar-ja"/>
+<text x="301.8" y="92.5" class="t mono-xs">3327K (+1%)</text>
+<rect x="148" y="97.0" width="79.8" height="10.5" rx="2" class="bar-ok"/>
+<text x="232.8" y="106.0" class="t mono-xs">1784K (-46%)</text>
+<text x="140" y="146" text-anchor="end" class="t xs b">TS-1M-Jitter</text>
+<rect x="148" y="122.0" width="237.3" height="10.5" rx="2" class="bar-zstd"/>
+<text x="390.3" y="131.0" class="t mono-xs">5349K</text>
+<rect x="148" y="135.5" width="232.7" height="10.5" rx="2" class="bar-ja"/>
+<text x="385.7" y="144.5" class="t mono-xs">5244K (+58%)</text>
+<rect x="148" y="149.0" width="214.3" height="10.5" rx="2" class="bar-ok"/>
+<text x="367.3" y="158.0" class="t mono-xs">4830K (+46%)</text>
+<text x="140" y="198" text-anchor="end" class="t xs b">Int4-Uniq-200K</text>
+<rect x="148" y="174.0" width="189.4" height="10.5" rx="2" class="bar-zstd"/>
+<text x="342.4" y="183.0" class="t mono-xs">784K</text>
+<rect x="148" y="187.5" width="121.8" height="10.5" rx="2" class="bar-ja"/>
+<text x="274.8" y="196.5" class="t mono-xs">504K (-17%)</text>
+<rect x="148" y="201.0" width="76.0" height="10.5" rx="2" class="bar-ok"/>
+<text x="229.0" y="210.0" class="t mono-xs">314K (-48%)</text>
+<text x="140" y="250" text-anchor="end" class="t xs b">Int4-Rand-1M</text>
+<rect x="148" y="226.0" width="174.9" height="10.5" rx="2" class="bar-zstd"/>
+<text x="327.9" y="235.0" class="t mono-xs">7918K</text>
+<rect x="148" y="239.5" width="151.3" height="10.5" rx="2" class="bar-ja"/>
+<text x="304.3" y="248.5" class="t mono-xs">6850K (+3%)</text>
+<rect x="148" y="253.0" width="144.8" height="10.5" rx="2" class="bar-ok"/>
+<text x="297.8" y="262.0" class="t mono-xs">6556K (-2%)</text>
+<text x="140" y="302" text-anchor="end" class="t xs b">Int4-200K</text>
+<rect x="148" y="278.0" width="221.5" height="10.5" rx="2" class="bar-zstd"/>
+<text x="374.5" y="287.0" class="t mono-xs">960K</text>
+<rect x="148" y="291.5" width="226.2" height="10.5" rx="2" class="bar-ja"/>
+<text x="379.2" y="300.5" class="t mono-xs">980K (+54%)</text>
+<rect x="148" y="305.0" width="209.6" height="10.5" rx="2" class="bar-ok"/>
+<text x="362.6" y="314.0" class="t mono-xs">908K (+42%)</text>
+<text x="140" y="354" text-anchor="end" class="t xs b">Int4-Rep50-200K</text>
+<rect x="148" y="330.0" width="82.2" height="10.5" rx="2" class="bar-zstd"/>
+<text x="235.2" y="339.0" class="t mono-xs">469K</text>
+<rect x="148" y="343.5" width="80.4" height="10.5" rx="2" class="bar-ja"/>
+<text x="233.4" y="352.5" class="t mono-xs">459K (-45%)</text>
+<rect x="148" y="357.0" width="74.7" height="10.5" rx="2" class="bar-ok"/>
+<text x="227.7" y="366.0" class="t mono-xs">426K (-49%)</text>
+<text x="944" y="44" text-anchor="end" class="t b">JA v4 Speedup vs GA (ChunkCache, log scale)</text>
+<line x1="610.0" y1="62" x2="610.0" y2="380" class="grid" stroke-dasharray="3 3"/>
+<text x="610.0" y="57" text-anchor="middle" class="t xs">1×</text>
+<line x1="667.3" y1="62" x2="667.3" y2="380" class="grid" stroke-dasharray="3 3"/>
+<text x="667.3" y="57" text-anchor="middle" class="t xs">3×</text>
+<line x1="730.0" y1="62" x2="730.0" y2="380" class="grid" stroke-dasharray="3 3"/>
+<text x="730.0" y="57" text-anchor="middle" class="t xs">10×</text>
+<line x1="787.3" y1="62" x2="787.3" y2="380" class="grid" stroke-dasharray="3 3"/>
+<text x="787.3" y="57" text-anchor="middle" class="t xs">30×</text>
+<line x1="850.0" y1="62" x2="850.0" y2="380" class="grid" stroke-dasharray="3 3"/>
+<text x="850.0" y="57" text-anchor="middle" class="t xs">100×</text>
+<rect x="610" y="70.0" width="194.2" height="10.5" rx="2" class="bar-ja"/>
+<text x="809.2" y="79.0" class="t mono-xs">Eq 42×</text>
+<rect x="610" y="83.5" width="84.9" height="10.5" rx="2" class="bar-ok"/>
+<text x="699.9" y="92.5" class="t mono-xs">Narrow 5.1×</text>
+<rect x="610" y="97.0" width="52.3" height="10.5" rx="2" class="bar-lz4"/>
+<text x="667.3" y="106.0" class="t mono-xs">50% 2.73×</text>
+<rect x="610" y="122.0" width="197.5" height="10.5" rx="2" class="bar-ja"/>
+<text x="812.5" y="131.0" class="t mono-xs">Eq 44×</text>
+<rect x="610" y="135.5" width="43.4" height="10.5" rx="2" class="bar-ok"/>
+<text x="658.4" y="144.5" class="t mono-xs">Narrow 2.3×</text>
+<rect x="610" y="149.0" width="37.9" height="10.5" rx="2" class="bar-lz4"/>
+<text x="652.9" y="158.0" class="t mono-xs">50% 2.07×</text>
+<rect x="610" y="174.0" width="213.7" height="10.5" rx="2" class="bar-ja"/>
+<text x="828.7" y="183.0" class="t mono-xs">Eq 60×</text>
+<rect x="610" y="187.5" width="91.6" height="10.5" rx="2" class="bar-ok"/>
+<text x="706.6" y="196.5" class="t mono-xs">Narrow 5.8×</text>
+<rect x="610" y="201.0" width="30.9" height="10.5" rx="2" class="bar-lz4"/>
+<text x="645.9" y="210.0" class="t mono-xs">50% 1.81×</text>
+<rect x="610" y="226.0" width="203.7" height="10.5" rx="2" class="bar-ja"/>
+<text x="818.7" y="235.0" class="t mono-xs">Eq 50×</text>
+<rect x="610" y="239.5" width="95.1" height="10.5" rx="2" class="bar-ok"/>
+<text x="710.1" y="248.5" class="t mono-xs">Narrow 6.2×</text>
+<rect x="610" y="253.0" width="61.3" height="10.5" rx="2" class="bar-lz4"/>
+<text x="676.3" y="262.0" class="t mono-xs">50% 3.24×</text>
+<rect x="610" y="278.0" width="219.7" height="10.5" rx="2" class="bar-ja"/>
+<text x="834.7" y="287.0" class="t mono-xs">Eq 68×</text>
+<rect x="610" y="291.5" width="95.9" height="10.5" rx="2" class="bar-ok"/>
+<text x="710.9" y="300.5" class="t mono-xs">Narrow 6.3×</text>
+<rect x="610" y="305.0" width="32.3" height="10.5" rx="2" class="bar-lz4"/>
+<text x="647.3" y="314.0" class="t mono-xs">50% 1.86×</text>
+<rect x="610" y="330.0" width="186.5" height="10.5" rx="2" class="bar-ja"/>
+<text x="801.5" y="339.0" class="t mono-xs">Eq 36×</text>
+<rect x="610" y="343.5" width="90.7" height="10.5" rx="2" class="bar-ok"/>
+<text x="705.7" y="352.5" class="t mono-xs">Narrow 5.7×</text>
+<rect x="610" y="357.0" width="26.4" height="10.5" rx="2" class="bar-lz4"/>
+<text x="641.4" y="366.0" class="t mono-xs">50% 1.66×</text>
+</svg></div>
+    <figcaption>Chart 3. 1D numeric disk size recovery from <code>JA</code> v3 to <code>JA</code> v4 (local-span bit-packed singletons) alongside <code>ChunkCache</code> equality, narrow-range, and 50% wide-range speedups vs <code>GA</code> on x86-64 Zen 5.</figcaption>
+  </figure>
+
+  <div class="tbl"><table>
+    <thead>
+      <tr>
+        <th>1D Numerics (x86-64 ChunkCache)</th><th>Variant</th><th class="n">Disk KiB</th><th class="n">vs GA</th>
+        <th class="n">Build ms</th><th class="n">Eq ns</th><th class="n">Narrow &mu;s</th><th class="n">10% &mu;s</th><th class="n">50% &mu;s</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>Bigint8-TS-1M-Sorted</td><td>GA</td><td class="n">3,289.0</td><td class="n">base</td><td class="n">290.8</td><td class="n">16,400.4</td><td class="n">60.05</td><td class="n">912.6</td><td class="n">4,046.1</td></tr>
+      <tr><td>Bigint8-TS-1M-Sorted</td><td>JA v3</td><td class="n">5,214.9</td><td class="n">+58.6%</td><td class="n">133.7</td><td class="n">577.5</td><td class="n">27.05</td><td class="n">260.3</td><td class="n">889.1</td></tr>
+      <tr class="row-ja"><td>Bigint8-TS-1M-Sorted</td><td><strong>JA v4</strong></td><td class="n"><strong>3,327.3</strong></td><td class="n">+1.2%</td><td class="n"><strong>88.3</strong></td><td class="n"><strong>395.0</strong> (41.5&times;)</td><td class="n"><strong>11.71</strong></td><td class="n"><strong>359.1</strong></td><td class="n"><strong>1,480.9</strong></td></tr>
+      <tr><td>Bigint8-TS-1M-Sorted</td><td>JA v4 Zstd-1</td><td class="n"><strong>1,783.9</strong></td><td class="n"><strong>&minus;45.8%</strong></td><td class="n">103.7</td><td class="n">1,117.0</td><td class="n">11.63</td><td class="n">941.1</td><td class="n">1,537.3</td></tr>
+      <tr><td>Bigint8-TS-1M-Jitter</td><td>GA</td><td class="n">3,314.5</td><td class="n">base</td><td class="n">169.5</td><td class="n">15,999.6</td><td class="n">42.78</td><td class="n">851.4</td><td class="n">3,986.4</td></tr>
+      <tr><td>Bigint8-TS-1M-Jitter</td><td>JA v3</td><td class="n">5,349.3</td><td class="n">+61.4%</td><td class="n">121.9</td><td class="n">358.8</td><td class="n">16.22</td><td class="n">264.2</td><td class="n">950.3</td></tr>
+      <tr class="row-ja"><td>Bigint8-TS-1M-Jitter</td><td><strong>JA v4</strong></td><td class="n">5,243.7</td><td class="n">+58.2%</td><td class="n"><strong>59.8</strong></td><td class="n"><strong>361.7</strong> (44.2&times;)</td><td class="n"><strong>18.34</strong></td><td class="n"><strong>626.2</strong></td><td class="n"><strong>1,926.3</strong></td></tr>
+      <tr><td>Bigint8-TS-1M-Jitter</td><td>JA v4 Zstd-1</td><td class="n">4,830.4</td><td class="n">+45.7%</td><td class="n">65.1</td><td class="n">499.3</td><td class="n">17.85</td><td class="n">742.6</td><td class="n">2,132.2</td></tr>
+      <tr><td>Int4-Unique-200K</td><td>GA</td><td class="n">608.5</td><td class="n">base</td><td class="n">38.7</td><td class="n">15,655.7</td><td class="n">17.98</td><td class="n">194.9</td><td class="n">822.4</td></tr>
+      <tr><td>Int4-Unique-200K</td><td>JA v3</td><td class="n">783.8</td><td class="n">+28.8%</td><td class="n">29.4</td><td class="n">339.4</td><td class="n">2.76</td><td class="n">139.2</td><td class="n">307.8</td></tr>
+      <tr class="row-ja"><td>Int4-Unique-200K</td><td><strong>JA v4</strong></td><td class="n"><strong>503.9</strong></td><td class="n"><strong>&minus;17.2%</strong></td><td class="n"><strong>29.5</strong></td><td class="n"><strong>259.0</strong> (60.4&times;)</td><td class="n"><strong>3.12</strong></td><td class="n"><strong>106.7</strong></td><td class="n"><strong>455.4</strong></td></tr>
+      <tr><td>Int4-Unique-200K</td><td>JA v4 Zstd-1</td><td class="n"><strong>314.4</strong></td><td class="n"><strong>&minus;48.3%</strong></td><td class="n">29.6</td><td class="n">1,038.9</td><td class="n">4.83</td><td class="n"><strong>92.3</strong></td><td class="n"><strong>413.3</strong></td></tr>
+      <tr><td>Int4-Rand-1M</td><td>GA</td><td class="n">6,657.3</td><td class="n">base</td><td class="n">250.0</td><td class="n">15,305.6</td><td class="n">53.07</td><td class="n">7,429.8</td><td class="n">29,397.4</td></tr>
+      <tr><td>Int4-Rand-1M</td><td>JA v3</td><td class="n">7,917.9</td><td class="n">+18.9%</td><td class="n">246.8</td><td class="n">303.7</td><td class="n">6.98</td><td class="n">1,699.2</td><td class="n">8,701.6</td></tr>
+      <tr class="row-ja"><td>Int4-Rand-1M</td><td><strong>JA v4</strong></td><td class="n"><strong>6,849.8</strong></td><td class="n">+2.9%</td><td class="n"><strong>70.7</strong></td><td class="n"><strong>307.5</strong> (49.8&times;)</td><td class="n"><strong>8.59</strong></td><td class="n"><strong>1,488.6</strong></td><td class="n"><strong>9,069.1</strong></td></tr>
+      <tr><td>Int4-Rand-1M</td><td>JA v4 Zstd-1</td><td class="n"><strong>6,556.0</strong></td><td class="n"><strong>&minus;1.5%</strong></td><td class="n">86.0</td><td class="n">431.6</td><td class="n">8.24</td><td class="n"><strong>1,471.2</strong></td><td class="n">9,102.7</td></tr>
+      <tr><td>Int4-200K</td><td>GA</td><td class="n">637.5</td><td class="n">base</td><td class="n">36.0</td><td class="n">15,819.4</td><td class="n">18.05</td><td class="n">194.5</td><td class="n">822.3</td></tr>
+      <tr><td>Int4-200K</td><td>JA v3</td><td class="n">960.1</td><td class="n">+50.6%</td><td class="n">16.6</td><td class="n">283.1</td><td class="n">2.46</td><td class="n">200.7</td><td class="n">320.7</td></tr>
+      <tr class="row-ja"><td>Int4-200K</td><td><strong>JA v4</strong></td><td class="n">980.5</td><td class="n">+53.8%</td><td class="n"><strong>16.6</strong></td><td class="n"><strong>233.4</strong> (67.8&times;)</td><td class="n"><strong>2.87</strong></td><td class="n">209.6</td><td class="n"><strong>442.5</strong></td></tr>
+      <tr><td>Int4-200K</td><td>JA v4 Zstd-1</td><td class="n">908.4</td><td class="n">+42.5%</td><td class="n">16.6</td><td class="n">328.7</td><td class="n">3.10</td><td class="n">239.2</td><td class="n">466.8</td></tr>
+      <tr><td>Int4-Rep50-200K</td><td>GA</td><td class="n">839.0</td><td class="n">base</td><td class="n">47.4</td><td class="n">14,789.0</td><td class="n">19.00</td><td class="n">251.4</td><td class="n">961.1</td></tr>
+      <tr><td>Int4-Rep50-200K</td><td>JA v3</td><td class="n">469.1</td><td class="n">&minus;44.1%</td><td class="n">13.4</td><td class="n">398.0</td><td class="n">3.13</td><td class="n">188.0</td><td class="n">524.9</td></tr>
+      <tr class="row-ja"><td>Int4-Rep50-200K</td><td><strong>JA v4</strong></td><td class="n"><strong>458.8</strong></td><td class="n"><strong>&minus;45.3%</strong></td><td class="n"><strong>12.3</strong></td><td class="n"><strong>413.6</strong> (35.8&times;)</td><td class="n"><strong>3.31</strong></td><td class="n"><strong>183.5</strong></td><td class="n"><strong>577.5</strong></td></tr>
+      <tr><td>Int4-Rep50-200K</td><td>JA v4 Zstd-1</td><td class="n"><strong>426.2</strong></td><td class="n"><strong>&minus;49.2%</strong></td><td class="n">12.5</td><td class="n">598.8</td><td class="n">3.73</td><td class="n">196.4</td><td class="n">622.6</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="tbl"><table>
+    <thead>
+      <tr>
+        <th>1D Numerics (x86-64 mmap)</th><th>Variant</th><th class="n">Disk KiB</th><th class="n">Build ms</th>
+        <th class="n">Eq ns</th><th class="n">Narrow &mu;s</th><th class="n">10% &mu;s</th><th class="n">50% &mu;s</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>Bigint8-TS-1M-Sorted</td><td>GA / <strong>JA v4</strong> / Zstd-1</td><td class="n">3,289 / <strong>3,327</strong> / <strong>1,784</strong></td><td class="n">279.4 / <strong>90.3</strong> / 104.8</td><td class="n">17,893 / <strong>295</strong> / 976</td><td class="n">63.1 / <strong>10.5</strong> / 10.4</td><td class="n">911 / <strong>465</strong> / 873</td><td class="n">4,079 / <strong>1,505</strong> / 1,513</td></tr>
+      <tr><td>Bigint8-TS-1M-Jitter</td><td>GA / <strong>JA v4</strong> / Zstd-1</td><td class="n">3,315 / 5,244 / 4,830</td><td class="n">175.3 / <strong>60.3</strong> / 68.5</td><td class="n">17,335 / <strong>341</strong> / 383</td><td class="n">46.0 / <strong>17.7</strong> / 19.8</td><td class="n">842 / <strong>534</strong> / 747</td><td class="n">3,994 / <strong>1,863</strong> / 2,067</td></tr>
+      <tr class="row-ja"><td>Int4-Unique-200K</td><td>GA / <strong>JA v4</strong> / Zstd-1</td><td class="n">609 / <strong>504</strong> / <strong>314</strong></td><td class="n">36.5 / <strong>29.7</strong> / 32.2</td><td class="n">17,312 / <strong>230</strong> / 763</td><td class="n">19.7 / <strong>3.9</strong> / 5.1</td><td class="n">196 / <strong>101</strong> / 138</td><td class="n">821 / <strong>454</strong> / 419</td></tr>
+      <tr class="row-ja"><td>Int4-Rand-1M</td><td>GA / <strong>JA v4</strong> / Zstd-1</td><td class="n">6,657 / <strong>6,850</strong> / <strong>6,556</strong></td><td class="n">220.7 / <strong>85.3</strong> / 79.0</td><td class="n">17,124 / <strong>234</strong> / 309</td><td class="n">44.5 / <strong>8.3</strong> / 7.8</td><td class="n">4,066 / <strong>1,453</strong> / 1,438</td><td class="n">16,587 / <strong>9,045</strong> / 9,157</td></tr>
+      <tr><td>Int4-200K</td><td>GA / <strong>JA v4</strong> / Zstd-1</td><td class="n">638 / 981 / 908</td><td class="n">35.9 / <strong>16.4</strong> / 17.2</td><td class="n">17,482 / <strong>206</strong> / 271</td><td class="n">20.0 / <strong>2.7</strong> / 3.1</td><td class="n">197 / <strong>195</strong> / 234</td><td class="n">820 / <strong>434</strong> / 462</td></tr>
+      <tr class="row-ja"><td>Int4-Rep50-200K</td><td>GA / <strong>JA v4</strong> / Zstd-1</td><td class="n">839 / <strong>459</strong> / <strong>426</strong></td><td class="n">46.4 / <strong>12.6</strong> / 12.9</td><td class="n">14,652 / <strong>374</strong> / 539</td><td class="n">19.0 / <strong>3.1</strong> / 3.6</td><td class="n">225 / <strong>171</strong> / 201</td><td class="n">874 / <strong>565</strong> / 625</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note"><strong>Numeric disk tradeoffs.</strong> On random/jittered unique columns whose row IDs span wide ranges within each leaf (<code>Bigint8-TS-1M-Jitter</code> and uniform <code>Int4-200K</code>), <code>JA</code> v4 uses <code>42%&ndash;58%</code> more disk than <code>GA</code>'s 1,024-point BKD leaves because <code>JA</code> retains both per-key Section B row-ID slots and the single-pass <code>V10RowIdSet</code> aux pyramid for range acceleration (giving <code>44&times;&ndash;85&times;</code> faster equality and <code>1.86&times;&ndash;2.14&times;</code> faster 50% ranges, with <code>Int4-200K</code> 10% range roughly level at <code>209.6</code> vs <code>194.5 &mu;s</code> on <code>ChunkCache</code>).</p>
+
+  <h4>Large Posting Lists (<code>JA</code> v3 BP128+Bitset vs <code>JA</code> v4 PFOR-128 with Exceptions)</h4>
+  <p>Replacing plain BP128 + <code>BLOCK_BITSET_1024</code> with <strong>PFOR-128 + up to 31 patched exceptions</strong> shrinks outlier-heavy lists (<code>Skewed-Gaps-200K</code>) by <strong>70.2%</strong> and cuts BM25 frequency-bearing lists (<code>BM25-Freqs-200K</code>) by <strong>26.2%</strong> while making full scans <strong>1.38&times; faster</strong>. Dropping <code>BLOCK_BITSET_1024</code> carries an explicit tradeoff on 50%-dense boolean columns (<code>Bool-50pct-1M</code> grows <code>+72.4%</code> from <code>137.9</code> to <code>237.7 KiB</code>; in isolated A/B tests, 25%-dense enums add only <code>+6.8%</code> and 2%-dense terms shrink by <code>&minus;6.0%</code>), simplifying the posting codec around one unified PFOR-128 engine.</p>
+
+  <figure>
+    <div class="svg-scroll"><svg viewBox="0 0 960 206" role="img" aria-label="Large posting lists disk size and scan time comparing JA v3 BP128+Bitset against JA v4 PFOR-128 with exceptions">
+<text x="16" y="24" class="t b">Large Postings Disk Size (KiB, lower is smaller)</text>
+<text x="944" y="24" text-anchor="end" class="t b">Full Scan Time (ms, ChunkCache)</text>
+<line x1="138.0" y1="48" x2="138.0" y2="174" class="grid" stroke-dasharray="3 3"/>
+<text x="138.0" y="43" text-anchor="middle" class="t xs">0 KiB</text>
+<line x1="216.1" y1="48" x2="216.1" y2="174" class="grid" stroke-dasharray="3 3"/>
+<text x="216.1" y="43" text-anchor="middle" class="t xs">150 KiB</text>
+<line x1="294.2" y1="48" x2="294.2" y2="174" class="grid" stroke-dasharray="3 3"/>
+<text x="294.2" y="43" text-anchor="middle" class="t xs">300 KiB</text>
+<line x1="372.4" y1="48" x2="372.4" y2="174" class="grid" stroke-dasharray="3 3"/>
+<text x="372.4" y="43" text-anchor="middle" class="t xs">450 KiB</text>
+<line x1="602.0" y1="48" x2="602.0" y2="174" class="grid" stroke-dasharray="3 3"/>
+<text x="602.0" y="43" text-anchor="middle" class="t xs">0 ms</text>
+<line x1="654.7" y1="48" x2="654.7" y2="174" class="grid" stroke-dasharray="3 3"/>
+<text x="654.7" y="43" text-anchor="middle" class="t xs">1 ms</text>
+<line x1="707.5" y1="48" x2="707.5" y2="174" class="grid" stroke-dasharray="3 3"/>
+<text x="707.5" y="43" text-anchor="middle" class="t xs">2 ms</text>
+<line x1="760.2" y1="48" x2="760.2" y2="174" class="grid" stroke-dasharray="3 3"/>
+<text x="760.2" y="43" text-anchor="middle" class="t xs">3 ms</text>
+<line x1="812.9" y1="48" x2="812.9" y2="174" class="grid" stroke-dasharray="3 3"/>
+<text x="812.9" y="43" text-anchor="middle" class="t xs">4 ms</text>
+<text x="130" y="76" text-anchor="end" class="t xs b">Skewed-Gaps-200K</text>
+<rect x="138" y="58" width="206.8" height="12" rx="2" class="bar-zstd"/>
+<text x="349.8" y="67.5" class="t mono-xs">397.1 KiB</text>
+<rect x="138" y="73" width="61.7" height="12" rx="2" class="bar-ok"/>
+<text x="204.7" y="82.5" class="t mono-xs b">118.4 KiB (-70.2%)</text>
+<rect x="602" y="58" width="86.5" height="12" rx="2" class="bar-zstd"/>
+<text x="693.5" y="67.5" class="t mono-xs">1.64 ms</text>
+<rect x="602" y="73" width="88.1" height="12" rx="2" class="bar-ja"/>
+<text x="695.1" y="82.5" class="t mono-xs b">1.67 ms (0.98×)</text>
+<text x="130" y="116" text-anchor="end" class="t xs b">BM25-Freqs-200K</text>
+<rect x="138" y="98" width="225.5" height="12" rx="2" class="bar-zstd"/>
+<text x="368.5" y="107.5" class="t mono-xs">433.0 KiB</text>
+<rect x="138" y="113" width="166.4" height="12" rx="2" class="bar-ok"/>
+<text x="309.4" y="122.5" class="t mono-xs b">319.5 KiB (-26.2%)</text>
+<rect x="602" y="98" width="201.4" height="12" rx="2" class="bar-zstd"/>
+<text x="808.4" y="107.5" class="t mono-xs">3.82 ms</text>
+<rect x="602" y="113" width="145.5" height="12" rx="2" class="bar-ok"/>
+<text x="752.5" y="122.5" class="t mono-xs b">2.76 ms (1.38×)</text>
+<text x="130" y="156" text-anchor="end" class="t xs b">Bool-50pct-1M</text>
+<rect x="138" y="138" width="71.8" height="12" rx="2" class="bar-zstd"/>
+<text x="214.8" y="147.5" class="t mono-xs">137.9 KiB</text>
+<rect x="138" y="153" width="123.8" height="12" rx="2" class="bar-ga"/>
+<text x="266.8" y="162.5" class="t mono-xs b">237.7 KiB (+72.4%)</text>
+<rect x="602" y="138" width="60.6" height="12" rx="2" class="bar-zstd"/>
+<text x="667.6" y="147.5" class="t mono-xs">1.15 ms</text>
+<rect x="602" y="153" width="81.7" height="12" rx="2" class="bar-ja"/>
+<text x="688.7" y="162.5" class="t mono-xs b">1.55 ms (0.74×)</text>
+<rect x="16" y="186" width="11" height="11" rx="2" class="bar-zstd"/><text x="31" y="195" class="t xs">JA v3 (BP128 + Bitset-1024)</text>
+<rect x="218" y="186" width="11" height="11" rx="2" class="bar-ok"/><text x="233" y="195" class="t xs">JA v4 (PFOR-128 + exceptions, win)</text>
+<rect x="444" y="186" width="11" height="11" rx="2" class="bar-ga"/><text x="459" y="195" class="t xs">JA v4 (dense boolean tradeoff)</text>
+</svg></div>
+    <figcaption>Chart 4. Large posting-list disk size and <code>ChunkCache</code> scan latency comparing <code>JA</code> v3 (BP128 + 1,024-row bitset) against <code>JA</code> v4 (unified PFOR-128 with patched exceptions) on x86-64 Zen 5.</figcaption>
+  </figure>
+
+  <div class="tbl"><table>
+    <thead>
+      <tr>
+        <th>Large Postings (x86-64)</th><th>I/O</th><th class="n">v3 KiB</th><th class="n">v4 KiB</th><th class="n">Disk &Delta;</th>
+        <th class="n">v3 Scan ms</th><th class="n">v4 Scan ms</th><th class="n">v3 Adv &mu;s</th><th class="n">v4 Adv &mu;s</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr class="row-ja"><td>Skewed-Gaps-200K</td><td>ChunkCache</td><td class="n">397.1</td><td class="n"><strong>118.4</strong></td><td class="n"><strong>&minus;70.2%</strong></td><td class="n">1.64</td><td class="n">1.67</td><td class="n">57.42</td><td class="n">74.09</td></tr>
+      <tr><td>Skewed-Gaps-200K</td><td>mmap</td><td class="n">397.1</td><td class="n"><strong>118.4</strong></td><td class="n"><strong>&minus;70.2%</strong></td><td class="n">1.54</td><td class="n">1.61</td><td class="n">29.71</td><td class="n">37.33</td></tr>
+      <tr class="row-ja"><td>BM25-Freqs-200K</td><td>ChunkCache</td><td class="n">433.0</td><td class="n"><strong>319.5</strong></td><td class="n"><strong>&minus;26.2%</strong></td><td class="n">3.82</td><td class="n"><strong>2.76</strong> (1.38&times;)</td><td class="n">61.49</td><td class="n">71.82</td></tr>
+      <tr><td>BM25-Freqs-200K</td><td>mmap</td><td class="n">433.0</td><td class="n"><strong>319.5</strong></td><td class="n"><strong>&minus;26.2%</strong></td><td class="n">3.69</td><td class="n"><strong>2.68</strong> (1.38&times;)</td><td class="n">33.67</td><td class="n">40.28</td></tr>
+      <tr><td>Bool-50pct-1M</td><td>ChunkCache</td><td class="n">137.9</td><td class="n">237.7</td><td class="n">+72.4%</td><td class="n">1.15</td><td class="n">1.55</td><td class="n">40.28</td><td class="n">75.74</td></tr>
+      <tr><td>Bool-50pct-1M</td><td>mmap</td><td class="n">137.9</td><td class="n">237.7</td><td class="n">+72.4%</td><td class="n">1.16</td><td class="n">1.53</td><td class="n">15.62</td><td class="n">30.10</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 id="bench-wand">3. BM25 Block-Max WAND (1M &amp; 250K Docs — x86-64 Zen 5 XFS NVMe &amp; arm64)</h3>
   <div class="callout ok">
-    <p><strong>Exact top-K parity verified.</strong> Across all 60 runs (250K and 1M documents, both <code>mmap</code> and <code>ChunkCache</code>, including top-50 shadowed 2-pass refill queries), <code>JA + BMW</code> produced <strong><code>EXACT(0)</code></strong> &mdash; zero score differences and zero primary-key differences against <code>GA</code>. On 1M documents (20,009 distinct terms, 21,596,113 postings, <code>avgDocLen = 76.94</code>), <code>JA + BMW</code> is <strong>48.1% smaller than <code>GA</code></strong> (29.56 MB vs 56.99 MB), adding only <strong>+961,936 B (+3.20% total)</strong> over <code>JA</code> v4 without impacts.</p>
+    <p><strong>Exact top-K parity verified across both architectures.</strong> Across all 15 queries on both 1M and 250K documents and over both <code>ChunkCache</code> and <code>mmap</code> (including top-50 shadowed 2-pass refill queries), <code>JA + BMW</code> produced <strong><code>EXACT(0)</code></strong> &mdash; zero score differences and zero primary-key differences against <code>GA</code>. On 1M documents (20,009 distinct terms, 21,596,113 postings, <code>avgDocLen = 76.94</code>), <code>JA + BMW</code> is <strong>48.1% smaller than <code>GA</code></strong> (<code>29.56 MB</code> vs <code>56.99 MB</code>), adding only <strong>+961,936 B (+3.20% total)</strong> over <code>JA</code> v4 without impacts. On quiet-host x86-64 Zen 5, <code>1-term L10</code> runs <strong>49.4&times; faster on <code>ChunkCache</code> / 52.6&times; faster on <code>mmap</code></strong>, <code>2-term topic L10</code> runs <strong>8.9&times; / 9.1&times; faster</strong>, and <code>1-term top-50 shadowed</code> runs <strong>21.5&times; / 25.0&times; faster</strong>.</p>
   </div>
 
   <figure>
-    <div class="svg-scroll"><svg viewBox="0 0 960 232" role="img" aria-label="1M-document BM25 index on-disk size breakdown and build time for GA, JA v4, and JA with Block-Max WAND">
+    <div class="svg-scroll"><svg viewBox="0 0 960 232" role="img" aria-label="1M-document BM25 index on-disk size breakdown and x86-64 vs arm64 build time for GA, JA v4, and JA with Block-Max WAND">
 <text x="16" y="24" class="t b">1M-Doc Index Size Breakdown (MB, lower is smaller)</text>
 <text x="16" y="40" class="t xs">21.6M postings · JA + BMW is 48.1% smaller than GA (+3.20% vs JA v4)</text>
 <line x1="104.0" y1="62" x2="104.0" y2="192" class="grid" stroke-dasharray="3 3"/>
@@ -2063,8 +2544,8 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="16" y="206" width="11" height="11" rx="2" class="bar-ja"/><text x="31" y="215" class="t xs">TERMS_DATA</text>
 <rect x="120" y="206" width="11" height="11" rx="2" class="bar-ga"/><text x="135" y="215" class="t xs">POSTING_LISTS (+impacts)</text>
 <rect x="296" y="206" width="11" height="11" rx="2" class="bar-zstd"/><text x="311" y="215" class="t xs">DOC_LENGTHS (3.81 MB)</text>
-<text x="536" y="24" class="t b">1M-Doc Segment Build Time (ms, lower is faster)</text>
-<text x="536" y="40" class="t xs">arm64 JDK 25 (pinned cores) · single-pass PFOR-128 + Pareto impacts</text>
+<text x="944" y="24" text-anchor="end" class="t b">1M-Doc Segment Build Time (ChunkCache, ms)</text>
+<text x="944" y="40" text-anchor="end" class="t xs">x86-64 Zen 5 vs arm64 OpenJDK 25 · single-pass PFOR + Pareto</text>
 <line x1="620.0" y1="62" x2="620.0" y2="192" class="grid" stroke-dasharray="3 3"/>
 <text x="620.0" y="57" text-anchor="middle" class="t xs">0 ms</text>
 <line x1="684.4" y1="62" x2="684.4" y2="192" class="grid" stroke-dasharray="3 3"/>
@@ -2074,61 +2555,63 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <line x1="813.3" y1="62" x2="813.3" y2="192" class="grid" stroke-dasharray="3 3"/>
 <text x="813.3" y="57" text-anchor="middle" class="t xs">450 ms</text>
 <text x="610" y="90" text-anchor="end" class="t s b">GA (V9)</text>
-<rect x="620" y="72" width="202.1" height="12" rx="2" class="bar-ja"/>
-<text x="827.1" y="81.5" class="t mono-xs">470.4 ms</text>
+<rect x="620" y="72" width="147.2" height="12" rx="2" class="bar-ja"/>
+<text x="772.2" y="81.5" class="t mono-xs">342.7 ms</text>
 <rect x="620" y="87" width="206.7" height="12" rx="2" class="bar-ok"/>
 <text x="831.7" y="96.5" class="t mono-xs">481.2 ms</text>
 <text x="610" y="130" text-anchor="end" class="t s b">JA v4</text>
-<rect x="620" y="112" width="164.5" height="12" rx="2" class="bar-ja"/>
-<text x="789.5" y="121.5" class="t mono-xs">382.9 ms</text>
+<rect x="620" y="112" width="154.5" height="12" rx="2" class="bar-ja"/>
+<text x="779.5" y="121.5" class="t mono-xs">359.5 ms</text>
 <rect x="620" y="127" width="157.7" height="12" rx="2" class="bar-ok"/>
 <text x="782.7" y="136.5" class="t mono-xs">367.0 ms</text>
 <text x="610" y="170" text-anchor="end" class="t s b">JA + BMW</text>
-<rect x="620" y="152" width="185.3" height="12" rx="2" class="bar-ja"/>
-<text x="810.3" y="161.5" class="t mono-xs">431.3 ms</text>
+<rect x="620" y="152" width="170.5" height="12" rx="2" class="bar-ja"/>
+<text x="795.5" y="161.5" class="t mono-xs">396.9 ms</text>
 <rect x="620" y="167" width="181.2" height="12" rx="2" class="bar-ok"/>
 <text x="806.2" y="176.5" class="t mono-xs">421.7 ms</text>
-<rect x="536" y="206" width="11" height="11" rx="2" class="bar-ja"/><text x="551" y="215" class="t xs">mmap build (ms)</text>
-<rect x="670" y="206" width="11" height="11" rx="2" class="bar-ok"/><text x="685" y="215" class="t xs">ChunkCache build (ms)</text>
+<rect x="536" y="206" width="11" height="11" rx="2" class="bar-ja"/><text x="551" y="215" class="t xs">x86-64 Zen 5 (ChunkCache)</text>
+<rect x="720" y="206" width="11" height="11" rx="2" class="bar-ok"/><text x="735" y="215" class="t xs">arm64 (ChunkCache)</text>
 </svg></div>
-    <figcaption>Chart 1. 1M-document BM25 index size breakdown (<code>TERMS_DATA</code>, <code>POSTING_LISTS</code>, <code>DOC_LENGTHS</code>) and segment build time on arm64 OpenJDK 25. PFOR-128 postings cut <code>POSTING_LISTS</code> from 53.02 MB (<code>GA</code>) to 23.13 MB (<code>JA</code> v4) and 24.04 MB with Pareto multi-level impacts (<code>JA + BMW</code>, 48.1% smaller total than <code>GA</code>).</figcaption>
+    <figcaption>Chart 5. 1M-document BM25 index size breakdown (<code>TERMS_DATA</code>, <code>POSTING_LISTS</code>, <code>DOC_LENGTHS</code>) and <code>ChunkCache</code> segment build time on x86-64 Zen 5 vs arm64 OpenJDK 25. PFOR-128 postings cut <code>POSTING_LISTS</code> from <code>53.02 MB</code> (<code>GA</code>) to <code>23.13 MB</code> (<code>JA</code> v4) and <code>24.04 MB</code> with Pareto multi-level impacts (<code>JA + BMW</code>, 48.1% smaller total than <code>GA</code>).</figcaption>
   </figure>
 
   <figure>
     <div class="ctrl-row">
-      <strong style="font-size:13.5px;">Select I/O path (1M-doc BM25 top-K)</strong>
+      <strong style="font-size:13.5px;">Select architecture &amp; I/O path (1M-doc BM25 top-K)</strong>
       <div class="seg-bar" data-chart-group="wand-lat">
-        <button class="seg-btn active" type="button" data-pane="wand-cc">ChunkCache (network storage)</button>
-        <button class="seg-btn" type="button" data-pane="wand-mm">mmap (local page cache)</button>
+        <button class="seg-btn active" type="button" data-pane="wand-x86-cc">x86-64 ChunkCache</button>
+        <button class="seg-btn" type="button" data-pane="wand-x86-mm">x86-64 mmap</button>
+        <button class="seg-btn" type="button" data-pane="wand-arm-cc">arm64 ChunkCache</button>
+        <button class="seg-btn" type="button" data-pane="wand-arm-mm">arm64 mmap</button>
       </div>
     </div>
-    <div id="wand-cc" class="chart-pane active svg-scroll"><svg viewBox="0 0 960 578" role="img" aria-label="1M-document BM25 top-K latency on chunkcache comparing GA, JA v4, and JA with Pareto Block-Max WAND">
+    <div id="wand-x86-cc" class="chart-pane active svg-scroll"><svg viewBox="0 0 960 578" role="img" aria-label="1M-document BM25 top-K latency on x86 chunkcache comparing GA, JA v4, and JA with Pareto Block-Max WAND">
 <rect x="16" y="10" width="12" height="12" rx="2" class="bar-ga"/>
 <text x="33" y="20" class="t s">GA (V9)</text>
 <rect x="104" y="10" width="12" height="12" rx="2" class="bar-ja"/>
 <text x="121" y="20" class="t s">JA v4 (no WAND)</text>
 <rect x="242" y="10" width="12" height="12" rx="2" class="bar-ok"/>
 <text x="259" y="20" class="t s">JA + Block-Max WAND</text>
-<text x="944" y="20" text-anchor="end" class="t xs">ChunkCache (network-storage path, 1M docs)</text>
+<text x="944" y="20" text-anchor="end" class="t xs">x86-64 Zen 5 · ChunkCache (1M docs)</text>
 <text x="16" y="48" class="t b">Query Latency (ms, lower is faster · EXACT(0) parity vs GA)</text>
 <text x="944" y="48" text-anchor="end" class="t b">WAND Pruning (Blocks / DocLens)</text>
 <line x1="174.0" y1="76" x2="174.0" y2="566" class="grid" stroke-dasharray="3 3"/>
 <text x="174.0" y="70" text-anchor="middle" class="t xs">0 ms</text>
-<line x1="266.2" y1="76" x2="266.2" y2="566" class="grid" stroke-dasharray="3 3"/>
-<text x="266.2" y="70" text-anchor="middle" class="t xs">4 ms</text>
-<line x1="358.4" y1="76" x2="358.4" y2="566" class="grid" stroke-dasharray="3 3"/>
-<text x="358.4" y="70" text-anchor="middle" class="t xs">8 ms</text>
-<line x1="450.6" y1="76" x2="450.6" y2="566" class="grid" stroke-dasharray="3 3"/>
-<text x="450.6" y="70" text-anchor="middle" class="t xs">12 ms</text>
-<line x1="542.8" y1="76" x2="542.8" y2="566" class="grid" stroke-dasharray="3 3"/>
-<text x="542.8" y="70" text-anchor="middle" class="t xs">16 ms</text>
+<line x1="271.3" y1="76" x2="271.3" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="271.3" y="70" text-anchor="middle" class="t xs">8 ms</text>
+<line x1="368.7" y1="76" x2="368.7" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="368.7" y="70" text-anchor="middle" class="t xs">16 ms</text>
+<line x1="466.0" y1="76" x2="466.0" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="466.0" y="70" text-anchor="middle" class="t xs">24 ms</text>
+<line x1="563.3" y1="76" x2="563.3" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="563.3" y="70" text-anchor="middle" class="t xs">32 ms</text>
 <text x="164" y="103" text-anchor="end" class="t s b">1-term freq L10</text>
-<rect x="174" y="80" width="355.5" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="534.5" y="89.2" class="t mono-xs">15.42 ms</text>
-<rect x="174" y="94" width="366.1" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="545.1" y="103.2" class="t mono-xs">15.88 ms</text>
-<rect x="174" y="108" width="9.0" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="188.0" y="117.2" class="t mono-xs">0.39 ms (39.3× vs GA)</text>
+<rect x="174" y="80" width="225.4" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="404.4" y="89.2" class="t mono-xs">18.53 ms</text>
+<rect x="174" y="94" width="195.7" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="374.7" y="103.2" class="t mono-xs">16.09 ms</text>
+<rect x="174" y="108" width="4.6" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="183.6" y="117.2" class="t mono-xs">0.38 ms (49.4× vs GA)</text>
 <rect x="758" y="82" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="82" width="168.9" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="92.2" class="t mono-xs">Blks skipped: 91.8%</text>
@@ -2136,12 +2619,12 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="100" width="183.8" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="110.2" class="t mono-xs">DocLens skip: 99.9%</text>
 <text x="164" y="157" text-anchor="end" class="t s b">1-term freq L50</text>
-<rect x="174" y="134" width="355.3" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="534.3" y="143.2" class="t mono-xs">15.41 ms</text>
-<rect x="174" y="148" width="334.7" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="513.7" y="157.2" class="t mono-xs">14.52 ms</text>
-<rect x="174" y="162" width="14.6" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="193.6" y="171.2" class="t mono-xs">0.64 ms (24.3× vs GA)</text>
+<rect x="174" y="134" width="226.8" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="405.8" y="143.2" class="t mono-xs">18.64 ms</text>
+<rect x="174" y="148" width="199.9" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="378.9" y="157.2" class="t mono-xs">16.43 ms</text>
+<rect x="174" y="162" width="6.7" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="185.7" y="171.2" class="t mono-xs">0.55 ms (33.8× vs GA)</text>
 <rect x="758" y="136" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="136" width="159.9" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="146.2" class="t mono-xs">Blks skipped: 86.9%</text>
@@ -2149,12 +2632,12 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="154" width="183.4" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="164.2" class="t mono-xs">DocLens skip: 99.7%</text>
 <text x="164" y="211" text-anchor="end" class="t s b">2-term topic L10</text>
-<rect x="174" y="188" width="321.8" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="500.8" y="197.2" class="t mono-xs">13.96 ms</text>
-<rect x="174" y="202" width="199.2" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="378.2" y="211.2" class="t mono-xs">8.64 ms</text>
-<rect x="174" y="216" width="35.8" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="214.8" y="225.2" class="t mono-xs">1.55 ms (9.0× vs GA)</text>
+<rect x="174" y="188" width="184.1" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="363.1" y="197.2" class="t mono-xs">15.13 ms</text>
+<rect x="174" y="202" width="125.1" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="304.1" y="211.2" class="t mono-xs">10.28 ms</text>
+<rect x="174" y="216" width="20.8" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="199.8" y="225.2" class="t mono-xs">1.71 ms (8.8× vs GA)</text>
 <rect x="758" y="190" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="190" width="124.0" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="200.2" class="t mono-xs">Blks skipped: 67.4%</text>
@@ -2162,12 +2645,12 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="208" width="180.0" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="218.2" class="t mono-xs">DocLens skip: 97.8%</text>
 <text x="164" y="265" text-anchor="end" class="t s b">2-term topic L50</text>
-<rect x="174" y="242" width="311.7" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="490.7" y="251.2" class="t mono-xs">13.52 ms</text>
-<rect x="174" y="256" width="186.3" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="365.3" y="265.2" class="t mono-xs">8.08 ms</text>
-<rect x="174" y="270" width="46.1" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="225.1" y="279.2" class="t mono-xs">2.00 ms (6.8× vs GA)</text>
+<rect x="174" y="242" width="185.7" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="364.7" y="251.2" class="t mono-xs">15.26 ms</text>
+<rect x="174" y="256" width="125.2" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="304.2" y="265.2" class="t mono-xs">10.29 ms</text>
+<rect x="174" y="270" width="26.8" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="205.8" y="279.2" class="t mono-xs">2.20 ms (6.9× vs GA)</text>
 <rect x="758" y="244" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="244" width="91.4" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="254.2" class="t mono-xs">Blks skipped: 49.7%</text>
@@ -2175,12 +2658,12 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="262" width="175.0" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="272.2" class="t mono-xs">DocLens skip: 95.1%</text>
 <text x="164" y="319" text-anchor="end" class="t s b">3-term topic L10</text>
-<rect x="174" y="296" width="273.2" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="452.2" y="305.2" class="t mono-xs">11.85 ms</text>
-<rect x="174" y="310" width="120.2" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="299.2" y="319.2" class="t mono-xs">5.21 ms</text>
-<rect x="174" y="324" width="74.8" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="253.8" y="333.2" class="t mono-xs">3.25 ms (3.7× vs GA)</text>
+<rect x="174" y="296" width="149.1" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="328.1" y="305.2" class="t mono-xs">12.26 ms</text>
+<rect x="174" y="310" width="75.7" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="254.7" y="319.2" class="t mono-xs">6.22 ms</text>
+<rect x="174" y="324" width="44.0" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="223.0" y="333.2" class="t mono-xs">3.61 ms (3.4× vs GA)</text>
 <rect x="758" y="298" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="298" width="32.4" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="308.2" class="t mono-xs">Blks skipped: 17.6%</text>
@@ -2188,12 +2671,12 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="316" width="172.2" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="326.2" class="t mono-xs">DocLens skip: 93.6%</text>
 <text x="164" y="373" text-anchor="end" class="t s b">2-term indep L10</text>
-<rect x="174" y="350" width="374.3" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="553.3" y="359.2" class="t mono-xs">16.24 ms</text>
-<rect x="174" y="364" width="230.5" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="409.5" y="373.2" class="t mono-xs">10.00 ms</text>
-<rect x="174" y="378" width="105.4" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="284.4" y="387.2" class="t mono-xs">4.57 ms (3.6× vs GA)</text>
+<rect x="174" y="350" width="415.3" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="594.3" y="359.2" class="t mono-xs">34.14 ms</text>
+<rect x="174" y="364" width="154.0" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="333.0" y="373.2" class="t mono-xs">12.66 ms</text>
+<rect x="174" y="378" width="57.8" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="236.8" y="387.2" class="t mono-xs">4.75 ms (7.2× vs GA)</text>
 <rect x="758" y="352" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="352" width="11.6" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="362.2" class="t mono-xs">Blks skipped: 6.3%</text>
@@ -2201,12 +2684,12 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="370" width="183.4" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="380.2" class="t mono-xs">DocLens skip: 99.7%</text>
 <text x="164" y="427" text-anchor="end" class="t s b">5-term indep L10</text>
-<rect x="174" y="404" width="195.2" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="374.2" y="413.2" class="t mono-xs">8.47 ms</text>
-<rect x="174" y="418" width="63.8" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="242.8" y="427.2" class="t mono-xs">2.77 ms</text>
-<rect x="174" y="432" width="87.0" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="266.0" y="441.2" class="t mono-xs">3.77 ms (2.2× vs GA)</text>
+<rect x="174" y="404" width="98.6" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="277.6" y="413.2" class="t mono-xs">8.10 ms</text>
+<rect x="174" y="418" width="38.4" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="217.4" y="427.2" class="t mono-xs">3.15 ms</text>
+<rect x="174" y="432" width="48.0" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="227.0" y="441.2" class="t mono-xs">3.94 ms (2.1× vs GA)</text>
 <rect x="758" y="406" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="406" width="57.0" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="416.2" class="t mono-xs">Blks skipped: 31.0%</text>
@@ -2214,12 +2697,12 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="424" width="110.4" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="434.2" class="t mono-xs">DocLens skip: 60.0%</text>
 <text x="164" y="481" text-anchor="end" class="t s b">1-term shadowed (2-pass)</text>
-<rect x="174" y="458" width="401.7" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="580.7" y="467.2" class="t mono-xs">17.43 ms</text>
-<rect x="174" y="472" width="382.0" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="561.0" y="481.2" class="t mono-xs">16.57 ms</text>
-<rect x="174" y="486" width="21.9" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="200.9" y="495.2" class="t mono-xs">0.95 ms (18.4× vs GA)</text>
+<rect x="174" y="458" width="230.1" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="409.1" y="467.2" class="t mono-xs">18.91 ms</text>
+<rect x="174" y="472" width="231.0" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="410.0" y="481.2" class="t mono-xs">18.99 ms</text>
+<rect x="174" y="486" width="10.7" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="189.7" y="495.2" class="t mono-xs">0.88 ms (21.5× vs GA)</text>
 <rect x="758" y="460" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="460" width="162.5" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="470.2" class="t mono-xs">Blks skipped: 88.3%</text>
@@ -2227,12 +2710,12 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="478" width="183.3" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="488.2" class="t mono-xs">DocLens skip: 99.6%</text>
 <text x="164" y="535" text-anchor="end" class="t s b">2-term shadowed (2-pass)</text>
-<rect x="174" y="512" width="313.7" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="492.7" y="521.2" class="t mono-xs">13.61 ms</text>
-<rect x="174" y="526" width="184.0" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="363.0" y="535.2" class="t mono-xs">7.98 ms</text>
-<rect x="174" y="540" width="78.4" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="257.4" y="549.2" class="t mono-xs">3.40 ms (4.0× vs GA)</text>
+<rect x="174" y="512" width="180.5" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="359.5" y="521.2" class="t mono-xs">14.83 ms</text>
+<rect x="174" y="526" width="122.4" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="301.4" y="535.2" class="t mono-xs">10.06 ms</text>
+<rect x="174" y="540" width="48.1" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="227.1" y="549.2" class="t mono-xs">3.95 ms (3.8× vs GA)</text>
 <rect x="758" y="514" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="514" width="104.0" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="524.2" class="t mono-xs">Blks skipped: 56.5%</text>
@@ -2240,33 +2723,33 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="532" width="176.3" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="542.2" class="t mono-xs">DocLens skip: 95.8%</text>
 </svg></div>
-    <div id="wand-mm" class="chart-pane svg-scroll"><svg viewBox="0 0 960 578" role="img" aria-label="1M-document BM25 top-K latency on mmap comparing GA, JA v4, and JA with Pareto Block-Max WAND">
+    <div id="wand-x86-mm" class="chart-pane svg-scroll"><svg viewBox="0 0 960 578" role="img" aria-label="1M-document BM25 top-K latency on x86 mmap comparing GA, JA v4, and JA with Pareto Block-Max WAND">
 <rect x="16" y="10" width="12" height="12" rx="2" class="bar-ga"/>
 <text x="33" y="20" class="t s">GA (V9)</text>
 <rect x="104" y="10" width="12" height="12" rx="2" class="bar-ja"/>
 <text x="121" y="20" class="t s">JA v4 (no WAND)</text>
 <rect x="242" y="10" width="12" height="12" rx="2" class="bar-ok"/>
 <text x="259" y="20" class="t s">JA + Block-Max WAND</text>
-<text x="944" y="20" text-anchor="end" class="t xs">mmap (local page cache, 1M docs)</text>
+<text x="944" y="20" text-anchor="end" class="t xs">x86-64 Zen 5 · mmap (1M docs)</text>
 <text x="16" y="48" class="t b">Query Latency (ms, lower is faster · EXACT(0) parity vs GA)</text>
 <text x="944" y="48" text-anchor="end" class="t b">WAND Pruning (Blocks / DocLens)</text>
 <line x1="174.0" y1="76" x2="174.0" y2="566" class="grid" stroke-dasharray="3 3"/>
 <text x="174.0" y="70" text-anchor="middle" class="t xs">0 ms</text>
-<line x1="266.2" y1="76" x2="266.2" y2="566" class="grid" stroke-dasharray="3 3"/>
-<text x="266.2" y="70" text-anchor="middle" class="t xs">4 ms</text>
-<line x1="358.4" y1="76" x2="358.4" y2="566" class="grid" stroke-dasharray="3 3"/>
-<text x="358.4" y="70" text-anchor="middle" class="t xs">8 ms</text>
-<line x1="450.6" y1="76" x2="450.6" y2="566" class="grid" stroke-dasharray="3 3"/>
-<text x="450.6" y="70" text-anchor="middle" class="t xs">12 ms</text>
-<line x1="542.8" y1="76" x2="542.8" y2="566" class="grid" stroke-dasharray="3 3"/>
-<text x="542.8" y="70" text-anchor="middle" class="t xs">16 ms</text>
+<line x1="283.5" y1="76" x2="283.5" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="283.5" y="70" text-anchor="middle" class="t xs">5 ms</text>
+<line x1="393.0" y1="76" x2="393.0" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="393.0" y="70" text-anchor="middle" class="t xs">10 ms</text>
+<line x1="502.5" y1="76" x2="502.5" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="502.5" y="70" text-anchor="middle" class="t xs">15 ms</text>
+<line x1="612.0" y1="76" x2="612.0" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="612.0" y="70" text-anchor="middle" class="t xs">20 ms</text>
 <text x="164" y="103" text-anchor="end" class="t s b">1-term freq L10</text>
-<rect x="174" y="80" width="356.9" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="535.9" y="89.2" class="t mono-xs">15.48 ms</text>
-<rect x="174" y="94" width="335.3" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="514.3" y="103.2" class="t mono-xs">14.54 ms</text>
-<rect x="174" y="108" width="8.3" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="187.3" y="117.2" class="t mono-xs">0.36 ms (43.1× vs GA)</text>
+<rect x="174" y="80" width="385.8" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="564.8" y="89.2" class="t mono-xs">17.62 ms</text>
+<rect x="174" y="94" width="346.2" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="525.2" y="103.2" class="t mono-xs">15.81 ms</text>
+<rect x="174" y="108" width="7.3" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="186.3" y="117.2" class="t mono-xs">0.34 ms (52.6× vs GA)</text>
 <rect x="758" y="82" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="82" width="168.9" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="92.2" class="t mono-xs">Blks skipped: 91.8%</text>
@@ -2274,12 +2757,12 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="100" width="183.8" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="110.2" class="t mono-xs">DocLens skip: 99.9%</text>
 <text x="164" y="157" text-anchor="end" class="t s b">1-term freq L50</text>
-<rect x="174" y="134" width="340.9" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="519.9" y="143.2" class="t mono-xs">14.79 ms</text>
-<rect x="174" y="148" width="328.8" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="507.8" y="157.2" class="t mono-xs">14.26 ms</text>
-<rect x="174" y="162" width="11.4" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="190.4" y="171.2" class="t mono-xs">0.49 ms (29.9× vs GA)</text>
+<rect x="174" y="134" width="388.7" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="567.7" y="143.2" class="t mono-xs">17.75 ms</text>
+<rect x="174" y="148" width="352.6" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="531.6" y="157.2" class="t mono-xs">16.10 ms</text>
+<rect x="174" y="162" width="9.7" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="188.7" y="171.2" class="t mono-xs">0.44 ms (40.1× vs GA)</text>
 <rect x="758" y="136" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="136" width="159.9" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="146.2" class="t mono-xs">Blks skipped: 86.9%</text>
@@ -2287,12 +2770,12 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="154" width="183.4" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="164.2" class="t mono-xs">DocLens skip: 99.7%</text>
 <text x="164" y="211" text-anchor="end" class="t s b">2-term topic L10</text>
-<rect x="174" y="188" width="268.4" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="447.4" y="197.2" class="t mono-xs">11.64 ms</text>
-<rect x="174" y="202" width="179.7" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="358.7" y="211.2" class="t mono-xs">7.80 ms</text>
-<rect x="174" y="216" width="37.3" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="216.3" y="225.2" class="t mono-xs">1.62 ms (7.2× vs GA)</text>
+<rect x="174" y="188" width="299.0" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="478.0" y="197.2" class="t mono-xs">13.65 ms</text>
+<rect x="174" y="202" width="212.5" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="391.5" y="211.2" class="t mono-xs">9.70 ms</text>
+<rect x="174" y="216" width="32.7" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="211.7" y="225.2" class="t mono-xs">1.49 ms (9.1× vs GA)</text>
 <rect x="758" y="190" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="190" width="124.0" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="200.2" class="t mono-xs">Blks skipped: 67.4%</text>
@@ -2300,12 +2783,12 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="208" width="180.0" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="218.2" class="t mono-xs">DocLens skip: 97.8%</text>
 <text x="164" y="265" text-anchor="end" class="t s b">2-term topic L50</text>
-<rect x="174" y="242" width="262.7" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="441.7" y="251.2" class="t mono-xs">11.40 ms</text>
-<rect x="174" y="256" width="192.9" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="371.9" y="265.2" class="t mono-xs">8.37 ms</text>
-<rect x="174" y="270" width="41.2" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="220.2" y="279.2" class="t mono-xs">1.79 ms (6.4× vs GA)</text>
+<rect x="174" y="242" width="296.9" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="475.9" y="251.2" class="t mono-xs">13.56 ms</text>
+<rect x="174" y="256" width="211.5" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="390.5" y="265.2" class="t mono-xs">9.66 ms</text>
+<rect x="174" y="270" width="43.8" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="222.8" y="279.2" class="t mono-xs">2.00 ms (6.8× vs GA)</text>
 <rect x="758" y="244" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="244" width="91.4" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="254.2" class="t mono-xs">Blks skipped: 49.7%</text>
@@ -2313,12 +2796,12 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="262" width="175.0" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="272.2" class="t mono-xs">DocLens skip: 95.1%</text>
 <text x="164" y="319" text-anchor="end" class="t s b">3-term topic L10</text>
-<rect x="174" y="296" width="203.9" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="382.9" y="305.2" class="t mono-xs">8.84 ms</text>
-<rect x="174" y="310" width="110.5" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="289.5" y="319.2" class="t mono-xs">4.79 ms</text>
-<rect x="174" y="324" width="69.6" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="248.6" y="333.2" class="t mono-xs">3.02 ms (2.9× vs GA)</text>
+<rect x="174" y="296" width="212.9" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="391.9" y="305.2" class="t mono-xs">9.72 ms</text>
+<rect x="174" y="310" width="122.2" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="301.2" y="319.2" class="t mono-xs">5.58 ms</text>
+<rect x="174" y="324" width="68.4" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="247.4" y="333.2" class="t mono-xs">3.12 ms (3.1× vs GA)</text>
 <rect x="758" y="298" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="298" width="32.4" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="308.2" class="t mono-xs">Blks skipped: 17.6%</text>
@@ -2326,12 +2809,12 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="316" width="172.2" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="326.2" class="t mono-xs">DocLens skip: 93.6%</text>
 <text x="164" y="373" text-anchor="end" class="t s b">2-term indep L10</text>
-<rect x="174" y="350" width="325.2" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="504.2" y="359.2" class="t mono-xs">14.11 ms</text>
-<rect x="174" y="364" width="237.9" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="416.9" y="373.2" class="t mono-xs">10.32 ms</text>
-<rect x="174" y="378" width="96.2" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="275.2" y="387.2" class="t mono-xs">4.17 ms (3.4× vs GA)</text>
+<rect x="174" y="350" width="360.9" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="539.9" y="359.2" class="t mono-xs">16.48 ms</text>
+<rect x="174" y="364" width="266.3" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="445.3" y="373.2" class="t mono-xs">12.16 ms</text>
+<rect x="174" y="378" width="98.6" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="277.6" y="387.2" class="t mono-xs">4.50 ms (3.7× vs GA)</text>
 <rect x="758" y="352" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="352" width="11.6" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="362.2" class="t mono-xs">Blks skipped: 6.3%</text>
@@ -2339,12 +2822,12 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="370" width="183.4" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="380.2" class="t mono-xs">DocLens skip: 99.7%</text>
 <text x="164" y="427" text-anchor="end" class="t s b">5-term indep L10</text>
-<rect x="174" y="404" width="144.2" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="323.2" y="413.2" class="t mono-xs">6.26 ms</text>
-<rect x="174" y="418" width="56.1" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="235.1" y="427.2" class="t mono-xs">2.43 ms</text>
-<rect x="174" y="432" width="79.9" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="258.9" y="441.2" class="t mono-xs">3.47 ms (1.8× vs GA)</text>
+<rect x="174" y="404" width="143.4" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="322.4" y="413.2" class="t mono-xs">6.55 ms</text>
+<rect x="174" y="418" width="64.4" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="243.4" y="427.2" class="t mono-xs">2.94 ms</text>
+<rect x="174" y="432" width="80.4" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="259.4" y="441.2" class="t mono-xs">3.67 ms (1.8× vs GA)</text>
 <rect x="758" y="406" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="406" width="57.0" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="416.2" class="t mono-xs">Blks skipped: 31.0%</text>
@@ -2352,12 +2835,12 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="424" width="110.4" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="434.2" class="t mono-xs">DocLens skip: 60.0%</text>
 <text x="164" y="481" text-anchor="end" class="t s b">1-term shadowed (2-pass)</text>
-<rect x="174" y="458" width="391.9" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="570.9" y="467.2" class="t mono-xs">17.00 ms</text>
-<rect x="174" y="472" width="398.7" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="577.7" y="481.2" class="t mono-xs">17.30 ms</text>
-<rect x="174" y="486" width="17.4" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="196.4" y="495.2" class="t mono-xs">0.76 ms (22.5× vs GA)</text>
+<rect x="174" y="458" width="401.2" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="580.2" y="467.2" class="t mono-xs">18.32 ms</text>
+<rect x="174" y="472" width="353.1" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="532.1" y="481.2" class="t mono-xs">16.12 ms</text>
+<rect x="174" y="486" width="16.1" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="195.1" y="495.2" class="t mono-xs">0.73 ms (25.0× vs GA)</text>
 <rect x="758" y="460" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="460" width="162.5" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="470.2" class="t mono-xs">Blks skipped: 88.3%</text>
@@ -2365,12 +2848,12 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="478" width="183.3" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="488.2" class="t mono-xs">DocLens skip: 99.6%</text>
 <text x="164" y="535" text-anchor="end" class="t s b">2-term shadowed (2-pass)</text>
-<rect x="174" y="512" width="263.0" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="442.0" y="521.2" class="t mono-xs">11.41 ms</text>
-<rect x="174" y="526" width="179.3" height="11.5" rx="2.5" class="bar-ja"/>
-<text x="358.3" y="535.2" class="t mono-xs">7.78 ms</text>
-<rect x="174" y="540" width="67.9" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="246.9" y="549.2" class="t mono-xs">2.94 ms (3.9× vs GA)</text>
+<rect x="174" y="512" width="296.6" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="475.6" y="521.2" class="t mono-xs">13.54 ms</text>
+<rect x="174" y="526" width="212.0" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="391.0" y="535.2" class="t mono-xs">9.68 ms</text>
+<rect x="174" y="540" width="83.2" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="262.2" y="549.2" class="t mono-xs">3.80 ms (3.6× vs GA)</text>
 <rect x="758" y="514" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="514" width="104.0" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="524.2" class="t mono-xs">Blks skipped: 56.5%</text>
@@ -2378,82 +2861,363 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="532" width="176.3" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="542.2" class="t mono-xs">DocLens skip: 95.8%</text>
 </svg></div>
-    <figcaption>Chart 2. 1M-document BM25 top-K query latency (milliseconds) and WAND block / <code>DOC_LENGTHS</code> skip rates comparing <code>GA</code>, <code>JA</code> v4 (unpruned), and <code>JA + Block-Max WAND</code> across 1-term, 2-term, 3-term, 5-term, and top-50 shadowed 2-pass refill queries.</figcaption>
+    <div id="wand-arm-cc" class="chart-pane svg-scroll"><svg viewBox="0 0 960 578" role="img" aria-label="1M-document BM25 top-K latency on arm64 chunkcache comparing GA, JA v4, and JA with Pareto Block-Max WAND">
+<rect x="16" y="10" width="12" height="12" rx="2" class="bar-ga"/>
+<text x="33" y="20" class="t s">GA (V9)</text>
+<rect x="104" y="10" width="12" height="12" rx="2" class="bar-ja"/>
+<text x="121" y="20" class="t s">JA v4 (no WAND)</text>
+<rect x="242" y="10" width="12" height="12" rx="2" class="bar-ok"/>
+<text x="259" y="20" class="t s">JA + Block-Max WAND</text>
+<text x="944" y="20" text-anchor="end" class="t xs">arm64 · ChunkCache (1M docs)</text>
+<text x="16" y="48" class="t b">Query Latency (ms, lower is faster · EXACT(0) parity vs GA)</text>
+<text x="944" y="48" text-anchor="end" class="t b">WAND Pruning (Blocks / DocLens)</text>
+<line x1="174.0" y1="76" x2="174.0" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="174.0" y="70" text-anchor="middle" class="t xs">0 ms</text>
+<line x1="283.5" y1="76" x2="283.5" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="283.5" y="70" text-anchor="middle" class="t xs">5 ms</text>
+<line x1="393.0" y1="76" x2="393.0" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="393.0" y="70" text-anchor="middle" class="t xs">10 ms</text>
+<line x1="502.5" y1="76" x2="502.5" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="502.5" y="70" text-anchor="middle" class="t xs">15 ms</text>
+<line x1="612.0" y1="76" x2="612.0" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="612.0" y="70" text-anchor="middle" class="t xs">20 ms</text>
+<text x="164" y="103" text-anchor="end" class="t s b">1-term freq L10</text>
+<rect x="174" y="80" width="337.7" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="516.7" y="89.2" class="t mono-xs">15.42 ms</text>
+<rect x="174" y="94" width="347.8" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="526.8" y="103.2" class="t mono-xs">15.88 ms</text>
+<rect x="174" y="108" width="8.6" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="187.6" y="117.2" class="t mono-xs">0.39 ms (39.3× vs GA)</text>
+<rect x="758" y="82" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="82" width="168.9" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="92.2" class="t mono-xs">Blks skipped: 91.8%</text>
+<rect x="758" y="100" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="100" width="183.8" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="110.2" class="t mono-xs">DocLens skip: 99.9%</text>
+<text x="164" y="157" text-anchor="end" class="t s b">1-term freq L50</text>
+<rect x="174" y="134" width="337.5" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="516.5" y="143.2" class="t mono-xs">15.41 ms</text>
+<rect x="174" y="148" width="317.9" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="496.9" y="157.2" class="t mono-xs">14.52 ms</text>
+<rect x="174" y="162" width="13.9" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="192.9" y="171.2" class="t mono-xs">0.64 ms (24.3× vs GA)</text>
+<rect x="758" y="136" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="136" width="159.9" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="146.2" class="t mono-xs">Blks skipped: 86.9%</text>
+<rect x="758" y="154" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="154" width="183.4" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="164.2" class="t mono-xs">DocLens skip: 99.7%</text>
+<text x="164" y="211" text-anchor="end" class="t s b">2-term topic L10</text>
+<rect x="174" y="188" width="305.7" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="484.7" y="197.2" class="t mono-xs">13.96 ms</text>
+<rect x="174" y="202" width="189.2" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="368.2" y="211.2" class="t mono-xs">8.64 ms</text>
+<rect x="174" y="216" width="34.0" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="213.0" y="225.2" class="t mono-xs">1.55 ms (9.0× vs GA)</text>
+<rect x="758" y="190" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="190" width="124.0" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="200.2" class="t mono-xs">Blks skipped: 67.4%</text>
+<rect x="758" y="208" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="208" width="180.0" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="218.2" class="t mono-xs">DocLens skip: 97.8%</text>
+<text x="164" y="265" text-anchor="end" class="t s b">2-term topic L50</text>
+<rect x="174" y="242" width="296.1" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="475.1" y="251.2" class="t mono-xs">13.52 ms</text>
+<rect x="174" y="256" width="177.0" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="356.0" y="265.2" class="t mono-xs">8.08 ms</text>
+<rect x="174" y="270" width="43.8" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="222.8" y="279.2" class="t mono-xs">2.00 ms (6.8× vs GA)</text>
+<rect x="758" y="244" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="244" width="91.4" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="254.2" class="t mono-xs">Blks skipped: 49.7%</text>
+<rect x="758" y="262" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="262" width="175.0" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="272.2" class="t mono-xs">DocLens skip: 95.1%</text>
+<text x="164" y="319" text-anchor="end" class="t s b">3-term topic L10</text>
+<rect x="174" y="296" width="259.5" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="438.5" y="305.2" class="t mono-xs">11.85 ms</text>
+<rect x="174" y="310" width="114.2" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="293.2" y="319.2" class="t mono-xs">5.21 ms</text>
+<rect x="174" y="324" width="71.1" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="250.1" y="333.2" class="t mono-xs">3.25 ms (3.7× vs GA)</text>
+<rect x="758" y="298" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="298" width="32.4" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="308.2" class="t mono-xs">Blks skipped: 17.6%</text>
+<rect x="758" y="316" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="316" width="172.2" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="326.2" class="t mono-xs">DocLens skip: 93.6%</text>
+<text x="164" y="373" text-anchor="end" class="t s b">2-term indep L10</text>
+<rect x="174" y="350" width="355.6" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="534.6" y="359.2" class="t mono-xs">16.24 ms</text>
+<rect x="174" y="364" width="219.0" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="398.0" y="373.2" class="t mono-xs">10.00 ms</text>
+<rect x="174" y="378" width="100.1" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="279.1" y="387.2" class="t mono-xs">4.57 ms (3.6× vs GA)</text>
+<rect x="758" y="352" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="352" width="11.6" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="362.2" class="t mono-xs">Blks skipped: 6.3%</text>
+<rect x="758" y="370" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="370" width="183.4" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="380.2" class="t mono-xs">DocLens skip: 99.7%</text>
+<text x="164" y="427" text-anchor="end" class="t s b">5-term indep L10</text>
+<rect x="174" y="404" width="185.5" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="364.5" y="413.2" class="t mono-xs">8.47 ms</text>
+<rect x="174" y="418" width="60.6" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="239.6" y="427.2" class="t mono-xs">2.77 ms</text>
+<rect x="174" y="432" width="82.7" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="261.7" y="441.2" class="t mono-xs">3.77 ms (2.2× vs GA)</text>
+<rect x="758" y="406" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="406" width="57.0" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="416.2" class="t mono-xs">Blks skipped: 31.0%</text>
+<rect x="758" y="424" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="424" width="110.4" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="434.2" class="t mono-xs">DocLens skip: 60.0%</text>
+<text x="164" y="481" text-anchor="end" class="t s b">1-term shadowed (2-pass)</text>
+<rect x="174" y="458" width="381.6" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="560.6" y="467.2" class="t mono-xs">17.43 ms</text>
+<rect x="174" y="472" width="362.9" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="541.9" y="481.2" class="t mono-xs">16.57 ms</text>
+<rect x="174" y="486" width="20.8" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="199.8" y="495.2" class="t mono-xs">0.95 ms (18.4× vs GA)</text>
+<rect x="758" y="460" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="460" width="162.5" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="470.2" class="t mono-xs">Blks skipped: 88.3%</text>
+<rect x="758" y="478" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="478" width="183.3" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="488.2" class="t mono-xs">DocLens skip: 99.6%</text>
+<text x="164" y="535" text-anchor="end" class="t s b">2-term shadowed (2-pass)</text>
+<rect x="174" y="512" width="298.0" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="477.0" y="521.2" class="t mono-xs">13.61 ms</text>
+<rect x="174" y="526" width="174.8" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="353.8" y="535.2" class="t mono-xs">7.98 ms</text>
+<rect x="174" y="540" width="74.5" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="253.5" y="549.2" class="t mono-xs">3.40 ms (4.0× vs GA)</text>
+<rect x="758" y="514" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="514" width="104.0" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="524.2" class="t mono-xs">Blks skipped: 56.5%</text>
+<rect x="758" y="532" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="532" width="176.3" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="542.2" class="t mono-xs">DocLens skip: 95.8%</text>
+</svg></div>
+    <div id="wand-arm-mm" class="chart-pane svg-scroll"><svg viewBox="0 0 960 578" role="img" aria-label="1M-document BM25 top-K latency on arm64 mmap comparing GA, JA v4, and JA with Pareto Block-Max WAND">
+<rect x="16" y="10" width="12" height="12" rx="2" class="bar-ga"/>
+<text x="33" y="20" class="t s">GA (V9)</text>
+<rect x="104" y="10" width="12" height="12" rx="2" class="bar-ja"/>
+<text x="121" y="20" class="t s">JA v4 (no WAND)</text>
+<rect x="242" y="10" width="12" height="12" rx="2" class="bar-ok"/>
+<text x="259" y="20" class="t s">JA + Block-Max WAND</text>
+<text x="944" y="20" text-anchor="end" class="t xs">arm64 · mmap (1M docs)</text>
+<text x="16" y="48" class="t b">Query Latency (ms, lower is faster · EXACT(0) parity vs GA)</text>
+<text x="944" y="48" text-anchor="end" class="t b">WAND Pruning (Blocks / DocLens)</text>
+<line x1="174.0" y1="76" x2="174.0" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="174.0" y="70" text-anchor="middle" class="t xs">0 ms</text>
+<line x1="283.5" y1="76" x2="283.5" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="283.5" y="70" text-anchor="middle" class="t xs">5 ms</text>
+<line x1="393.0" y1="76" x2="393.0" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="393.0" y="70" text-anchor="middle" class="t xs">10 ms</text>
+<line x1="502.5" y1="76" x2="502.5" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="502.5" y="70" text-anchor="middle" class="t xs">15 ms</text>
+<line x1="612.0" y1="76" x2="612.0" y2="566" class="grid" stroke-dasharray="3 3"/>
+<text x="612.0" y="70" text-anchor="middle" class="t xs">20 ms</text>
+<text x="164" y="103" text-anchor="end" class="t s b">1-term freq L10</text>
+<rect x="174" y="80" width="339.1" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="518.1" y="89.2" class="t mono-xs">15.48 ms</text>
+<rect x="174" y="94" width="318.5" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="497.5" y="103.2" class="t mono-xs">14.54 ms</text>
+<rect x="174" y="108" width="7.9" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="186.9" y="117.2" class="t mono-xs">0.36 ms (43.1× vs GA)</text>
+<rect x="758" y="82" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="82" width="168.9" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="92.2" class="t mono-xs">Blks skipped: 91.8%</text>
+<rect x="758" y="100" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="100" width="183.8" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="110.2" class="t mono-xs">DocLens skip: 99.9%</text>
+<text x="164" y="157" text-anchor="end" class="t s b">1-term freq L50</text>
+<rect x="174" y="134" width="323.9" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="502.9" y="143.2" class="t mono-xs">14.79 ms</text>
+<rect x="174" y="148" width="312.3" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="491.3" y="157.2" class="t mono-xs">14.26 ms</text>
+<rect x="174" y="162" width="10.8" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="189.8" y="171.2" class="t mono-xs">0.49 ms (29.9× vs GA)</text>
+<rect x="758" y="136" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="136" width="159.9" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="146.2" class="t mono-xs">Blks skipped: 86.9%</text>
+<rect x="758" y="154" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="154" width="183.4" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="164.2" class="t mono-xs">DocLens skip: 99.7%</text>
+<text x="164" y="211" text-anchor="end" class="t s b">2-term topic L10</text>
+<rect x="174" y="188" width="255.0" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="434.0" y="197.2" class="t mono-xs">11.64 ms</text>
+<rect x="174" y="202" width="170.7" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="349.7" y="211.2" class="t mono-xs">7.80 ms</text>
+<rect x="174" y="216" width="35.5" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="214.5" y="225.2" class="t mono-xs">1.62 ms (7.2× vs GA)</text>
+<rect x="758" y="190" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="190" width="124.0" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="200.2" class="t mono-xs">Blks skipped: 67.4%</text>
+<rect x="758" y="208" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="208" width="180.0" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="218.2" class="t mono-xs">DocLens skip: 97.8%</text>
+<text x="164" y="265" text-anchor="end" class="t s b">2-term topic L50</text>
+<rect x="174" y="242" width="249.6" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="428.6" y="251.2" class="t mono-xs">11.40 ms</text>
+<rect x="174" y="256" width="183.3" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="362.3" y="265.2" class="t mono-xs">8.37 ms</text>
+<rect x="174" y="270" width="39.2" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="218.2" y="279.2" class="t mono-xs">1.79 ms (6.4× vs GA)</text>
+<rect x="758" y="244" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="244" width="91.4" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="254.2" class="t mono-xs">Blks skipped: 49.7%</text>
+<rect x="758" y="262" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="262" width="175.0" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="272.2" class="t mono-xs">DocLens skip: 95.1%</text>
+<text x="164" y="319" text-anchor="end" class="t s b">3-term topic L10</text>
+<rect x="174" y="296" width="193.7" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="372.7" y="305.2" class="t mono-xs">8.84 ms</text>
+<rect x="174" y="310" width="104.9" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="283.9" y="319.2" class="t mono-xs">4.79 ms</text>
+<rect x="174" y="324" width="66.1" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="245.1" y="333.2" class="t mono-xs">3.02 ms (2.9× vs GA)</text>
+<rect x="758" y="298" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="298" width="32.4" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="308.2" class="t mono-xs">Blks skipped: 17.6%</text>
+<rect x="758" y="316" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="316" width="172.2" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="326.2" class="t mono-xs">DocLens skip: 93.6%</text>
+<text x="164" y="373" text-anchor="end" class="t s b">2-term indep L10</text>
+<rect x="174" y="350" width="309.0" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="488.0" y="359.2" class="t mono-xs">14.11 ms</text>
+<rect x="174" y="364" width="226.0" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="405.0" y="373.2" class="t mono-xs">10.32 ms</text>
+<rect x="174" y="378" width="91.4" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="270.4" y="387.2" class="t mono-xs">4.17 ms (3.4× vs GA)</text>
+<rect x="758" y="352" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="352" width="11.6" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="362.2" class="t mono-xs">Blks skipped: 6.3%</text>
+<rect x="758" y="370" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="370" width="183.4" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="380.2" class="t mono-xs">DocLens skip: 99.7%</text>
+<text x="164" y="427" text-anchor="end" class="t s b">5-term indep L10</text>
+<rect x="174" y="404" width="137.0" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="316.0" y="413.2" class="t mono-xs">6.26 ms</text>
+<rect x="174" y="418" width="53.3" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="232.3" y="427.2" class="t mono-xs">2.43 ms</text>
+<rect x="174" y="432" width="75.9" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="254.9" y="441.2" class="t mono-xs">3.47 ms (1.8× vs GA)</text>
+<rect x="758" y="406" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="406" width="57.0" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="416.2" class="t mono-xs">Blks skipped: 31.0%</text>
+<rect x="758" y="424" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="424" width="110.4" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="434.2" class="t mono-xs">DocLens skip: 60.0%</text>
+<text x="164" y="481" text-anchor="end" class="t s b">1-term shadowed (2-pass)</text>
+<rect x="174" y="458" width="372.3" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="551.3" y="467.2" class="t mono-xs">17.00 ms</text>
+<rect x="174" y="472" width="378.8" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="557.8" y="481.2" class="t mono-xs">17.30 ms</text>
+<rect x="174" y="486" width="16.5" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="195.5" y="495.2" class="t mono-xs">0.76 ms (22.5× vs GA)</text>
+<rect x="758" y="460" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="460" width="162.5" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="470.2" class="t mono-xs">Blks skipped: 88.3%</text>
+<rect x="758" y="478" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="478" width="183.3" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="488.2" class="t mono-xs">DocLens skip: 99.6%</text>
+<text x="164" y="535" text-anchor="end" class="t s b">2-term shadowed (2-pass)</text>
+<rect x="174" y="512" width="249.8" height="11.5" rx="2.5" class="bar-ga"/>
+<text x="428.8" y="521.2" class="t mono-xs">11.41 ms</text>
+<rect x="174" y="526" width="170.4" height="11.5" rx="2.5" class="bar-ja"/>
+<text x="349.4" y="535.2" class="t mono-xs">7.78 ms</text>
+<rect x="174" y="540" width="64.5" height="11.5" rx="2.5" class="bar-ok"/>
+<text x="243.5" y="549.2" class="t mono-xs">2.94 ms (3.9× vs GA)</text>
+<rect x="758" y="514" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="514" width="104.0" height="14" rx="3" class="bar-ja" opacity="0.28"/>
+<text x="764" y="524.2" class="t mono-xs">Blks skipped: 56.5%</text>
+<rect x="758" y="532" width="184" height="14" rx="3" class="card-neu"/>
+<rect x="758" y="532" width="176.3" height="14" rx="3" class="bar-ok" opacity="0.28"/>
+<text x="764" y="542.2" class="t mono-xs">DocLens skip: 95.8%</text>
+</svg></div>
+    <figcaption>Chart 6. 1M-document BM25 top-K query latency (milliseconds) and WAND block / <code>DOC_LENGTHS</code> skip rates on quiet-host x86-64 Zen 5 XFS NVMe and arm64 OpenJDK 25 comparing <code>GA</code>, <code>JA</code> v4 (unpruned), and <code>JA + Block-Max WAND</code>.</figcaption>
   </figure>
 
   <div class="callout warn">
-    <p><strong>Honest tradeoff on high-term-count independent intersections.</strong> On 5-term independent queries (<code>5-term indep L10 / L50</code>), <code>JA + BMW</code> is still <strong>1.80&times;&ndash;2.27&times; faster than <code>GA</code></strong> (3.33&ndash;3.77 ms vs 6.15&ndash;8.47 ms), while running behind unpruned <code>JA</code> v4 (<code>0.70&times;&ndash;0.75&times;</code> vs 2.42&ndash;2.78 ms) because intersecting five independent posting lists already prunes almost all rows by doc-ID conjunction before BM25 upper-bound checks pay off. On 1-term, 2-term, 3-term, and shadowed refill queries, <code>JA + BMW</code> outperforms both <code>GA</code> (<strong>1.5&times;&ndash;43.1&times;</strong>) and unpruned <code>JA</code> v4 (<strong>1.1&times;&ndash;40.5&times;</strong>).</p>
+    <p><strong>Honest tradeoff on high-term-count independent intersections.</strong> On 5-term independent queries (<code>5-term indep L10 / L50</code>), <code>JA + BMW</code> stays <strong>1.78&times;&ndash;2.07&times; faster than <code>GA</code> on x86-64</strong> (<code>1.80&times;&ndash;2.27&times;</code> on arm64), while running at <strong><code>0.80&times;&ndash;0.82&times;</code></strong> vs unpruned <code>JA</code> v4 on x86-64 (<code>0.70&times;&ndash;0.75&times;</code> on arm64) because intersecting five independent posting lists already prunes almost all rows by doc-ID conjunction before BM25 upper-bound checks pay off. On 1-term, 2-term, 3-term, and shadowed refill queries, <code>JA + BMW</code> beats both <code>GA</code> and unpruned <code>JA</code> v4 on every query.</p>
   </div>
 
   <div class="tbl"><table>
     <thead>
       <tr>
-        <th>1M-Doc BM25 Query (ChunkCache)</th><th class="n">GA (ms)</th><th class="n">JA v4 (ms)</th><th class="n">JA + BMW (ms)</th>
+        <th>1M-Doc BM25 — x86-64 Zen 5 (ChunkCache)</th><th class="n">GA ms</th><th class="n">JA v4 ms</th><th class="n">JA+BMW ms</th>
         <th class="n">vs GA</th><th class="n">vs JA v4</th><th class="n">Blk Skip</th><th class="n">DocLen Skip</th><th class="n">Passes</th><th>Parity</th>
       </tr>
     </thead>
     <tbody>
-      <tr class="row-ja"><td>1-term freq (df~35%) L10</td><td class="n">15.421</td><td class="n">15.881</td><td class="n"><strong>0.392</strong></td><td class="n"><strong>39.34&times;</strong></td><td class="n"><strong>40.51&times;</strong></td><td class="n">91.8%</td><td class="n">99.9%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr class="row-ja"><td>1-term freq (df~35%) L50</td><td class="n">15.412</td><td class="n">14.518</td><td class="n"><strong>0.635</strong></td><td class="n"><strong>24.26&times;</strong></td><td class="n"><strong>22.85&times;</strong></td><td class="n">86.9%</td><td class="n">99.7%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr class="row-ja"><td>2-term topic (df~30+22%) L10</td><td class="n">13.961</td><td class="n">8.640</td><td class="n"><strong>1.551</strong></td><td class="n"><strong>9.00&times;</strong></td><td class="n"><strong>5.57&times;</strong></td><td class="n">67.4%</td><td class="n">97.8%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr class="row-ja"><td>2-term topic (df~30+22%) L50</td><td class="n">13.520</td><td class="n">8.083</td><td class="n"><strong>2.000</strong></td><td class="n"><strong>6.76&times;</strong></td><td class="n"><strong>4.04&times;</strong></td><td class="n">49.7%</td><td class="n">95.1%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr><td>3-term topic (30+22+15%) L10</td><td class="n">11.851</td><td class="n">5.215</td><td class="n"><strong>3.246</strong></td><td class="n">3.65&times;</td><td class="n">1.61&times;</td><td class="n">17.6%</td><td class="n">93.6%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr><td>2-term indep freq+freq L10</td><td class="n">16.237</td><td class="n">10.000</td><td class="n"><strong>4.571</strong></td><td class="n">3.55&times;</td><td class="n">2.19&times;</td><td class="n">6.3%</td><td class="n">99.7%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr><td>2-term indep freq+freq L50</td><td class="n">16.118</td><td class="n">9.866</td><td class="n"><strong>4.950</strong></td><td class="n">3.26&times;</td><td class="n">1.99&times;</td><td class="n">0.6%</td><td class="n">99.0%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr><td>2-term indep freq+med L10</td><td class="n">5.892</td><td class="n">2.810</td><td class="n"><strong>1.774</strong></td><td class="n">3.32&times;</td><td class="n">1.58&times;</td><td class="n">4.3%</td><td class="n">99.0%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr><td>2-term indep freq+med L50</td><td class="n">5.828</td><td class="n">2.783</td><td class="n"><strong>1.862</strong></td><td class="n">3.13&times;</td><td class="n">1.50&times;</td><td class="n">0.1%</td><td class="n">96.5%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr><td>3-term indep L10</td><td class="n">13.239</td><td class="n">5.829</td><td class="n"><strong>4.941</strong></td><td class="n">2.68&times;</td><td class="n">1.18&times;</td><td class="n">0.0%</td><td class="n">98.7%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr><td>5-term indep L10</td><td class="n">8.469</td><td class="n"><strong>2.768</strong></td><td class="n">3.774</td><td class="n">2.24&times;</td><td class="n">0.73&times;</td><td class="n">31.0%</td><td class="n">60.0%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr><td>5-term indep L50</td><td class="n">8.376</td><td class="n"><strong>2.776</strong></td><td class="n">3.686</td><td class="n">2.27&times;</td><td class="n">0.75&times;</td><td class="n">31.0%</td><td class="n">7.2%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr class="row-ja"><td>1-term L10 top-50 shadowed (60)</td><td class="n">17.425</td><td class="n">16.572</td><td class="n"><strong>0.949</strong></td><td class="n"><strong>18.35&times;</strong></td><td class="n"><strong>17.45&times;</strong></td><td class="n">88.3%</td><td class="n">99.6%</td><td class="n">2</td><td>EXACT(0)</td></tr>
-      <tr class="row-ja"><td>2-term topic L10 shadowed (60)</td><td class="n">13.609</td><td class="n">7.980</td><td class="n"><strong>3.401</strong></td><td class="n"><strong>4.00&times;</strong></td><td class="n"><strong>2.35&times;</strong></td><td class="n">56.5%</td><td class="n">95.8%</td><td class="n">2</td><td>EXACT(0)</td></tr>
-      <tr><td>2-term indep L10 shadowed (60)</td><td class="n">16.580</td><td class="n">10.348</td><td class="n"><strong>9.484</strong></td><td class="n">1.75&times;</td><td class="n">1.09&times;</td><td class="n">3.3%</td><td class="n">99.2%</td><td class="n">2</td><td>EXACT(0)</td></tr>
+      <tr class="row-ja"><td>1-term freq (df~35%) L10</td><td class="n">18.530</td><td class="n">16.089</td><td class="n"><strong>0.375</strong></td><td class="n"><strong>49.42&times;</strong></td><td class="n"><strong>42.91&times;</strong></td><td class="n">91.8%</td><td class="n">99.9%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr class="row-ja"><td>1-term freq (df~35%) L50</td><td class="n">18.640</td><td class="n">16.428</td><td class="n"><strong>0.551</strong></td><td class="n"><strong>33.81&times;</strong></td><td class="n"><strong>29.80&times;</strong></td><td class="n">86.9%</td><td class="n">99.7%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr class="row-ja"><td>2-term topic (df~30+22%) L10</td><td class="n">15.129</td><td class="n">10.283</td><td class="n"><strong>1.710</strong></td><td class="n"><strong>8.85&times;</strong></td><td class="n"><strong>6.01&times;</strong></td><td class="n">67.4%</td><td class="n">97.8%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr class="row-ja"><td>2-term topic (df~30+22%) L50</td><td class="n">15.264</td><td class="n">10.290</td><td class="n"><strong>2.203</strong></td><td class="n"><strong>6.93&times;</strong></td><td class="n"><strong>4.67&times;</strong></td><td class="n">49.7%</td><td class="n">95.1%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr><td>3-term topic (30+22+15%) L10</td><td class="n">12.256</td><td class="n">6.224</td><td class="n"><strong>3.613</strong></td><td class="n">3.39&times;</td><td class="n">1.72&times;</td><td class="n">17.6%</td><td class="n">93.6%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr><td>2-term indep freq+freq L10</td><td class="n">34.136</td><td class="n">12.656</td><td class="n"><strong>4.750</strong></td><td class="n">7.19&times;</td><td class="n">2.66&times;</td><td class="n">6.3%</td><td class="n">99.7%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr><td>2-term indep freq+freq L50</td><td class="n">17.909</td><td class="n">12.499</td><td class="n"><strong>5.305</strong></td><td class="n">3.38&times;</td><td class="n">2.36&times;</td><td class="n">0.6%</td><td class="n">99.0%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr><td>2-term indep freq+med L10</td><td class="n">6.387</td><td class="n">3.612</td><td class="n"><strong>1.884</strong></td><td class="n">3.39&times;</td><td class="n">1.92&times;</td><td class="n">4.3%</td><td class="n">99.0%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr><td>2-term indep freq+med L50</td><td class="n">6.383</td><td class="n">3.585</td><td class="n"><strong>2.054</strong></td><td class="n">3.11&times;</td><td class="n">1.75&times;</td><td class="n">0.1%</td><td class="n">96.5%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr><td>3-term indep L10</td><td class="n">13.203</td><td class="n">6.992</td><td class="n"><strong>5.048</strong></td><td class="n">2.62&times;</td><td class="n">1.39&times;</td><td class="n">0.0%</td><td class="n">98.7%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr><td>5-term indep L10</td><td class="n">8.101</td><td class="n"><strong>3.155</strong></td><td class="n">3.943</td><td class="n">2.05&times;</td><td class="n">0.80&times;</td><td class="n">31.0%</td><td class="n">60.0%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr><td>5-term indep L50</td><td class="n">8.083</td><td class="n"><strong>3.150</strong></td><td class="n">3.900</td><td class="n">2.07&times;</td><td class="n">0.81&times;</td><td class="n">31.0%</td><td class="n">7.2%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr class="row-ja"><td>1-term L10 top-50 shadowed (60)</td><td class="n">18.915</td><td class="n">18.988</td><td class="n"><strong>0.879</strong></td><td class="n"><strong>21.52&times;</strong></td><td class="n"><strong>21.61&times;</strong></td><td class="n">88.3%</td><td class="n">99.6%</td><td class="n">2</td><td>EXACT(0)</td></tr>
+      <tr class="row-ja"><td>2-term topic L10 shadowed (60)</td><td class="n">14.832</td><td class="n">10.063</td><td class="n"><strong>3.952</strong></td><td class="n"><strong>3.75&times;</strong></td><td class="n"><strong>2.55&times;</strong></td><td class="n">56.5%</td><td class="n">95.8%</td><td class="n">2</td><td>EXACT(0)</td></tr>
+      <tr><td>2-term indep L10 shadowed (60)</td><td class="n">17.789</td><td class="n">12.402</td><td class="n"><strong>10.073</strong></td><td class="n">1.77&times;</td><td class="n">1.23&times;</td><td class="n">3.3%</td><td class="n">99.2%</td><td class="n">2</td><td>EXACT(0)</td></tr>
     </tbody>
   </table></div>
 
   <div class="tbl"><table>
     <thead>
       <tr>
-        <th>1M-Doc BM25 Query (mmap)</th><th class="n">GA (ms)</th><th class="n">JA v4 (ms)</th><th class="n">JA + BMW (ms)</th>
+        <th>1M-Doc BM25 — x86-64 Zen 5 (mmap)</th><th class="n">GA ms</th><th class="n">JA v4 ms</th><th class="n">JA+BMW ms</th>
         <th class="n">vs GA</th><th class="n">vs JA v4</th><th class="n">Blk Skip</th><th class="n">DocLen Skip</th><th class="n">Passes</th><th>Parity</th>
       </tr>
     </thead>
     <tbody>
-      <tr class="row-ja"><td>1-term freq (df~35%) L10</td><td class="n">15.482</td><td class="n">14.545</td><td class="n"><strong>0.359</strong></td><td class="n"><strong>43.12&times;</strong></td><td class="n"><strong>40.51&times;</strong></td><td class="n">91.8%</td><td class="n">99.9%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr class="row-ja"><td>1-term freq (df~35%) L50</td><td class="n">14.788</td><td class="n">14.262</td><td class="n"><strong>0.495</strong></td><td class="n"><strong>29.88&times;</strong></td><td class="n"><strong>28.82&times;</strong></td><td class="n">86.9%</td><td class="n">99.7%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr class="row-ja"><td>2-term topic (df~30+22%) L10</td><td class="n">11.645</td><td class="n">7.796</td><td class="n"><strong>1.619</strong></td><td class="n"><strong>7.19&times;</strong></td><td class="n"><strong>4.81&times;</strong></td><td class="n">67.4%</td><td class="n">97.8%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr class="row-ja"><td>2-term topic (df~30+22%) L50</td><td class="n">11.397</td><td class="n">8.369</td><td class="n"><strong>1.789</strong></td><td class="n"><strong>6.37&times;</strong></td><td class="n"><strong>4.68&times;</strong></td><td class="n">49.7%</td><td class="n">95.1%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr><td>3-term topic (30+22+15%) L10</td><td class="n">8.844</td><td class="n">4.792</td><td class="n"><strong>3.018</strong></td><td class="n">2.93&times;</td><td class="n">1.59&times;</td><td class="n">17.6%</td><td class="n">93.6%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr><td>2-term indep freq+freq L10</td><td class="n">14.109</td><td class="n">10.320</td><td class="n"><strong>4.175</strong></td><td class="n">3.38&times;</td><td class="n">2.47&times;</td><td class="n">6.3%</td><td class="n">99.7%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr><td>2-term indep freq+freq L50</td><td class="n">13.513</td><td class="n">9.530</td><td class="n"><strong>4.641</strong></td><td class="n">2.91&times;</td><td class="n">2.05&times;</td><td class="n">0.6%</td><td class="n">99.0%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr><td>2-term indep freq+med L10</td><td class="n">4.441</td><td class="n">2.544</td><td class="n"><strong>1.674</strong></td><td class="n">2.65&times;</td><td class="n">1.52&times;</td><td class="n">4.3%</td><td class="n">99.0%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr><td>2-term indep freq+med L50</td><td class="n">4.768</td><td class="n">2.720</td><td class="n"><strong>1.719</strong></td><td class="n">2.77&times;</td><td class="n">1.58&times;</td><td class="n">0.1%</td><td class="n">96.5%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr><td>3-term indep L10</td><td class="n">10.168</td><td class="n">5.416</td><td class="n"><strong>4.651</strong></td><td class="n">2.19&times;</td><td class="n">1.16&times;</td><td class="n">0.0%</td><td class="n">98.7%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr><td>5-term indep L10</td><td class="n">6.256</td><td class="n"><strong>2.432</strong></td><td class="n">3.467</td><td class="n">1.80&times;</td><td class="n">0.70&times;</td><td class="n">31.0%</td><td class="n">60.0%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr><td>5-term indep L50</td><td class="n">6.151</td><td class="n"><strong>2.415</strong></td><td class="n">3.333</td><td class="n">1.85&times;</td><td class="n">0.72&times;</td><td class="n">31.0%</td><td class="n">7.2%</td><td class="n">1</td><td>EXACT(0)</td></tr>
-      <tr class="row-ja"><td>1-term L10 top-50 shadowed (60)</td><td class="n">17.001</td><td class="n">17.297</td><td class="n"><strong>0.755</strong></td><td class="n"><strong>22.51&times;</strong></td><td class="n"><strong>22.91&times;</strong></td><td class="n">88.3%</td><td class="n">99.6%</td><td class="n">2</td><td>EXACT(0)</td></tr>
-      <tr class="row-ja"><td>2-term topic L10 shadowed (60)</td><td class="n">11.407</td><td class="n">7.779</td><td class="n"><strong>2.944</strong></td><td class="n"><strong>3.87&times;</strong></td><td class="n"><strong>2.64&times;</strong></td><td class="n">56.5%</td><td class="n">95.8%</td><td class="n">2</td><td>EXACT(0)</td></tr>
-      <tr><td>2-term indep L10 shadowed (60)</td><td class="n">13.364</td><td class="n">9.727</td><td class="n"><strong>8.862</strong></td><td class="n">1.51&times;</td><td class="n">1.10&times;</td><td class="n">3.3%</td><td class="n">99.2%</td><td class="n">2</td><td>EXACT(0)</td></tr>
+      <tr class="row-ja"><td>1-term freq (df~35%) L10</td><td class="n">17.618</td><td class="n">15.808</td><td class="n"><strong>0.335</strong></td><td class="n"><strong>52.55&times;</strong></td><td class="n"><strong>47.15&times;</strong></td><td class="n">91.8%</td><td class="n">99.9%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr class="row-ja"><td>1-term freq (df~35%) L50</td><td class="n">17.748</td><td class="n">16.102</td><td class="n"><strong>0.443</strong></td><td class="n"><strong>40.08&times;</strong></td><td class="n"><strong>36.36&times;</strong></td><td class="n">86.9%</td><td class="n">99.7%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr class="row-ja"><td>2-term topic (df~30+22%) L10</td><td class="n">13.653</td><td class="n">9.704</td><td class="n"><strong>1.493</strong></td><td class="n"><strong>9.14&times;</strong></td><td class="n"><strong>6.50&times;</strong></td><td class="n">67.4%</td><td class="n">97.8%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr class="row-ja"><td>2-term topic (df~30+22%) L50</td><td class="n">13.556</td><td class="n">9.658</td><td class="n"><strong>2.001</strong></td><td class="n"><strong>6.77&times;</strong></td><td class="n"><strong>4.83&times;</strong></td><td class="n">49.7%</td><td class="n">95.1%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr><td>3-term topic (30+22+15%) L10</td><td class="n">9.721</td><td class="n">5.579</td><td class="n"><strong>3.123</strong></td><td class="n">3.11&times;</td><td class="n">1.79&times;</td><td class="n">17.6%</td><td class="n">93.6%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr><td>2-term indep freq+freq L10</td><td class="n">16.478</td><td class="n">12.160</td><td class="n"><strong>4.504</strong></td><td class="n">3.66&times;</td><td class="n">2.70&times;</td><td class="n">6.3%</td><td class="n">99.7%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr><td>2-term indep freq+freq L50</td><td class="n">16.369</td><td class="n">12.067</td><td class="n"><strong>5.073</strong></td><td class="n">3.23&times;</td><td class="n">2.38&times;</td><td class="n">0.6%</td><td class="n">99.0%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr><td>2-term indep freq+med L10</td><td class="n">5.268</td><td class="n">3.325</td><td class="n"><strong>1.769</strong></td><td class="n">2.98&times;</td><td class="n">1.88&times;</td><td class="n">4.3%</td><td class="n">99.0%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr><td>2-term indep freq+med L50</td><td class="n">5.263</td><td class="n">3.293</td><td class="n"><strong>1.916</strong></td><td class="n">2.75&times;</td><td class="n">1.72&times;</td><td class="n">0.1%</td><td class="n">96.5%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr><td>3-term indep L10</td><td class="n">11.246</td><td class="n">6.607</td><td class="n"><strong>4.813</strong></td><td class="n">2.34&times;</td><td class="n">1.37&times;</td><td class="n">0.0%</td><td class="n">98.7%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr><td>5-term indep L10</td><td class="n">6.549</td><td class="n"><strong>2.942</strong></td><td class="n">3.672</td><td class="n">1.78&times;</td><td class="n">0.80&times;</td><td class="n">31.0%</td><td class="n">60.0%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr><td>5-term indep L50</td><td class="n">6.562</td><td class="n"><strong>2.938</strong></td><td class="n">3.576</td><td class="n">1.83&times;</td><td class="n">0.82&times;</td><td class="n">31.0%</td><td class="n">7.2%</td><td class="n">1</td><td>EXACT(0)</td></tr>
+      <tr class="row-ja"><td>1-term L10 top-50 shadowed (60)</td><td class="n">18.318</td><td class="n">16.123</td><td class="n"><strong>0.734</strong></td><td class="n"><strong>24.96&times;</strong></td><td class="n"><strong>21.97&times;</strong></td><td class="n">88.3%</td><td class="n">99.6%</td><td class="n">2</td><td>EXACT(0)</td></tr>
+      <tr class="row-ja"><td>2-term topic L10 shadowed (60)</td><td class="n">13.545</td><td class="n">9.680</td><td class="n"><strong>3.797</strong></td><td class="n"><strong>3.57&times;</strong></td><td class="n"><strong>2.55&times;</strong></td><td class="n">56.5%</td><td class="n">95.8%</td><td class="n">2</td><td>EXACT(0)</td></tr>
+      <tr><td>2-term indep L10 shadowed (60)</td><td class="n">16.390</td><td class="n">12.061</td><td class="n"><strong>9.553</strong></td><td class="n">1.72&times;</td><td class="n">1.26&times;</td><td class="n">3.3%</td><td class="n">99.2%</td><td class="n">2</td><td>EXACT(0)</td></tr>
     </tbody>
   </table></div>
-  <p class="note"><strong>250K-document corpus (20,009 distinct terms, 5,397,236 postings, <code>avgDocLen = 76.75</code>):</strong> Total disk size drops from <code>14.54 MB</code> (<code>GA</code>, 241.8&ndash;262.9 ms build) to <code>7.42 MB</code> (<code>JA</code> v4, 186.3&ndash;200.7 ms) and <code>7.63 MB</code> (<code>JA + BMW</code>, 158.2&ndash;181.9 ms; +2.91% vs <code>JA</code> v4, 47.5% smaller than <code>GA</code>). Key speedups (<code>mmap</code> / <code>ChunkCache</code>): 1-term L10 <code>0.278 / 0.252 ms</code> (<strong>16.6&times; / 17.4&times;</strong> vs <code>GA</code>, 87.8% blocks / 99.7% <code>DOC_LENGTHS</code> skipped); 1-term L50 <code>0.324 / 0.319 ms</code> (<strong>12.7&times; / 12.8&times;</strong>); 2-term topic L10 <code>0.556 / 0.775 ms</code> (<strong>5.9&times; / 4.6&times;</strong>); 1-term top-50 shadowed <code>0.324 / 0.326 ms</code> (<strong>13.9&times; / 15.0&times;</strong>, 2 passes, <code>EXACT(0)</code>).</p>
+  <p class="note"><strong>250K-document corpus on x86-64 Zen 5 (20,009 distinct terms, 5,397,236 postings, <code>avgDocLen = 76.75</code>).</strong> Disk size drops from <code>14.54 MB</code> (<code>GA</code>, <code>194.5 / 212.3 ms</code> build) to <code>7.42 MB</code> (<code>JA</code> v4, <code>159.5 / 157.1 ms</code>) and <code>7.63 MB</code> (<code>JA + BMW</code>, <code>140.1 / 141.7 ms</code>; +2.91% vs <code>JA</code> v4, 47.5% smaller than <code>GA</code>). Key speedups (<code>mmap / ChunkCache</code>): 1-term L10 <code>0.122 / 0.242 ms</code> (<strong>36.97&times; / 18.74&times;</strong> vs <code>GA</code>, 87.8% blocks / 99.7% <code>DOC_LENGTHS</code> skipped); 1-term L50 <code>0.172 / 0.192 ms</code> (<strong>25.43&times; / 23.30&times;</strong>); 2-term topic L10 <code>0.679 / 0.709 ms</code> (<strong>5.10&times; / 5.24&times;</strong>); 1-term top-50 shadowed <code>0.253 / 0.294 ms</code> (<strong>17.96&times; / 15.39&times;</strong>, 2 passes, <code>EXACT(0)</code>).</p>
 
-  <!-- V4_BENCH_PLACEHOLDER -->
-  <h3 id="bench-v4-strnum">2. String &amp; 1D Numeric Benchmarks (<code>GA</code> vs <code>JA</code> v4, arm64 OpenJDK 25)</h3>
-  <div class="placeholder-box">
-    <h4>JA v4 String &amp; Numeric Benchmark Results — Run In Progress</h4>
-    <p>Isolated arm64 OpenJDK 25 runs comparing <code>GA</code> against <code>JA</code> v4 (uncompressed, LZ4, and Zstd-1) across high-cardinality strings (<code>UUID-200K</code>, <code>URL-200K</code>, <code>English-200K</code>, <code>UUID-1M</code>), Prefix/<code>LIKE</code> DFA scans, realistic 1D numeric distributions (<code>Int4-Zipf</code>, <code>Int4-Rep50</code>, <code>Int4-Unique</code>, <code>Int4-Rand-200K/1M</code>, <code>Bigint8-TS-1M</code>, <code>Decimal24-100K</code>), and large PFOR-128 posting scans are currently running.</p>
-    <p>Exact SVG bar charts and complete <code>ChunkCache</code> / <code>mmap</code> tables will be added here once the current isolated run finishes.</p>
-  </div>
-  <!-- /V4_BENCH_PLACEHOLDER -->
-
-  <!-- X86_BENCH_PLACEHOLDER -->
-  <h3 id="bench-x86">3. Quiet-Host x86-64 XFS NVMe Benchmarks</h3>
-  <div class="placeholder-box">
-    <h4>Quiet-Host x86-64 XFS NVMe Validation — Upcoming</h4>
-    <p>Dedicated x86-64 XFS NVMe benchmark tables covering warm and cold uncached lookups, 1D numeric ranges, and 1M-doc BM25 Block-Max WAND will be added here once collected.</p>
-  </div>
-  <!-- /X86_BENCH_PLACEHOLDER -->
+  <h4>arm64 OpenJDK 25 Cross-Check (1M &amp; 250K Docs BM25 Block-Max WAND)</h4>
+  <div class="tbl"><table>
+    <thead>
+      <tr>
+        <th>1M-Doc BM25 — arm64 (CC / mmap)</th><th class="n">GA ms (CC/mm)</th><th class="n">JA v4 ms (CC/mm)</th><th class="n">JA+BMW ms (CC/mm)</th>
+        <th class="n">vs GA (CC/mm)</th><th class="n">vs JA v4 (CC/mm)</th><th>Parity</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr class="row-ja"><td>1-term freq (df~35%) L10</td><td class="n">15.421 / 15.482</td><td class="n">15.881 / 14.545</td><td class="n"><strong>0.392 / 0.359</strong></td><td class="n"><strong>39.34&times; / 43.12&times;</strong></td><td class="n"><strong>40.51&times; / 40.51&times;</strong></td><td>EXACT(0)</td></tr>
+      <tr class="row-ja"><td>1-term freq (df~35%) L50</td><td class="n">15.412 / 14.788</td><td class="n">14.518 / 14.262</td><td class="n"><strong>0.635 / 0.495</strong></td><td class="n"><strong>24.26&times; / 29.88&times;</strong></td><td class="n"><strong>22.85&times; / 28.82&times;</strong></td><td>EXACT(0)</td></tr>
+      <tr class="row-ja"><td>2-term topic (df~30+22%) L10</td><td class="n">13.961 / 11.645</td><td class="n">8.640 / 7.796</td><td class="n"><strong>1.551 / 1.619</strong></td><td class="n"><strong>9.00&times; / 7.19&times;</strong></td><td class="n"><strong>5.57&times; / 4.81&times;</strong></td><td>EXACT(0)</td></tr>
+      <tr class="row-ja"><td>2-term topic (df~30+22%) L50</td><td class="n">13.520 / 11.397</td><td class="n">8.083 / 8.369</td><td class="n"><strong>2.000 / 1.789</strong></td><td class="n"><strong>6.76&times; / 6.37&times;</strong></td><td class="n"><strong>4.04&times; / 4.68&times;</strong></td><td>EXACT(0)</td></tr>
+      <tr><td>3-term topic (30+22+15%) L10</td><td class="n">11.851 / 8.844</td><td class="n">5.215 / 4.792</td><td class="n"><strong>3.246 / 3.018</strong></td><td class="n">3.65&times; / 2.93&times;</td><td class="n">1.61&times; / 1.59&times;</td><td>EXACT(0)</td></tr>
+      <tr><td>2-term indep freq+freq L10</td><td class="n">16.237 / 14.109</td><td class="n">10.000 / 10.320</td><td class="n"><strong>4.571 / 4.175</strong></td><td class="n">3.55&times; / 3.38&times;</td><td class="n">2.19&times; / 2.47&times;</td><td>EXACT(0)</td></tr>
+      <tr><td>5-term indep L10</td><td class="n">8.469 / 6.256</td><td class="n"><strong>2.768 / 2.432</strong></td><td class="n">3.774 / 3.467</td><td class="n">2.24&times; / 1.80&times;</td><td class="n">0.73&times; / 0.70&times;</td><td>EXACT(0)</td></tr>
+      <tr class="row-ja"><td>1-term L10 top-50 shadowed (60)</td><td class="n">17.425 / 17.001</td><td class="n">16.572 / 17.297</td><td class="n"><strong>0.949 / 0.755</strong></td><td class="n"><strong>18.35&times; / 22.51&times;</strong></td><td class="n"><strong>17.45&times; / 22.91&times;</strong></td><td>EXACT(0)</td></tr>
+      <tr class="row-ja"><td>2-term topic L10 shadowed (60)</td><td class="n">13.609 / 11.407</td><td class="n">7.980 / 7.779</td><td class="n"><strong>3.401 / 2.944</strong></td><td class="n"><strong>4.00&times; / 3.87&times;</strong></td><td class="n"><strong>2.35&times; / 2.64&times;</strong></td><td>EXACT(0)</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note"><strong>250K-document corpus on arm64.</strong> Total disk matches x86-64 byte-for-byte (<code>14.54 MB GA &rarr; 7.42 MB JA v4 / 7.63 MB JA + BMW</code>), with 1-term L10 at <code>0.278 / 0.252 ms</code> (<strong>16.6&times; / 17.4&times;</strong> vs <code>GA</code>), 2-term topic L10 at <code>0.556 / 0.775 ms</code> (<strong>5.9&times; / 4.6&times;</strong>), and 1-term top-50 shadowed at <code>0.324 / 0.326 ms</code> (<strong>13.9&times; / 15.0&times;</strong>, 2 passes, <code>EXACT(0)</code>).</p>
 
 
   <footer>

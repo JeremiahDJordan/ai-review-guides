@@ -122,72 +122,94 @@ Key-only compressed compact (12 B header, 0 B inner block CRC; 20 B if FLAG_WIDE
   3. Drop and recreate any indexes using the `compression` option without it.
   4. Run `nodetool upgradesstables -a` to rewrite SSTable SAI components.
 
-## Measured Benchmarks (arm64, OpenJDK 25)
+## Measured Benchmarks (x86-64 Zen 5 XFS NVMe & arm64, OpenJDK 25)
 
-### 1. BM25 Block-Max WAND (1,000,000 Docs, Pareto Multi-Level Impacts)
+All runs execute pure Java (zero JNI) on OpenJDK 25.0.5 over both `ChunkCache` and `mmap`. Strings, 1D Numerics, Large Postings, and Bloom Filter tables report **3-round medians across isolated JVMs** on a quiet 32-core x86-64 (Zen 5) XFS NVMe host. The 1M-doc and 250K-doc BM25 Block-Max WAND tables report isolated-JVM steady-state benchmark medians on both 32-core x86-64 (Zen 5, XFS NVMe) and arm64 Linux.
 
-Isolated arm64 Linux host (Amazon Corretto JDK 25.0.5.1, pinned cores, pure Java, zero JNI). Corpus: 1,000,000 docs, 20,009 distinct terms, 21,596,113 postings (`avgDocLen = 76.94`). Parity vs `GA`: **`EXACT(0)`** across all 60 runs (250K & 1M, `mmap` & `ChunkCache`, including shadowed 2-pass refills).
+### 1. Strings (x86-64 Zen 5, `ChunkCache` & `mmap`, 3-Round Isolated-JVM Medians)
+
+| Dataset | Variant | Total KiB (vs GA) | Build ms (CC/mm) | Hit ns (CC/mm) | In-Miss ns (CC/mm) | Prefix us (CC/mm) | LIKE us (CC/mm) | 4K H / M (CC) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| English-200K | GA | 1,290.3 (base) | 105.7 / 112.1 | 382.9 / 262.3 | 239.6 / 167.6 | 1,736.1 / 1,237.5 | 1,665.6 / 1,545.9 | 3.00 / 2.00 |
+| English-200K | **JA v4** | **811.5 (-37.1%)** | 63.0 / 63.7 | 468.3 / 414.2 | **88.0 / 78.3** | **295.2 / 294.1** | **555.6 / 540.6** | 3.00 / **1.00** |
+| English-200K | JA v4 LZ4 / Zstd-1 | 735.5 / **719.5 (-44.2%)** | 65.0 / 73.9 (CC) | 828.7 / 2,520.2 (CC) | 82.9 / 87.0 (CC) | 305.4 / 307.7 (CC) | **472.3** / 684.4 (CC) | 3.88 / 1.00 |
+| URL-200K | GA | 7,963.8 (base) | 211.5 / 216.6 | 795.8 / 773.0 | 585.5 / 479.0 | 551.9 / 528.1 | 74,372.3 / 72,130.9 | 3.53 / 2.48 |
+| URL-200K | **JA v4** | **2,728.1 (-65.7%)** | **63.0 / 62.6** | 1,046.5 / 929.4 | **89.7 / 82.7** | **37.5 / 35.2** | **2,294.4 / 2,234.7** | 3.94 / **1.05** |
+| URL-200K | JA v4 LZ4 / Zstd-1 | 1,320.1 / **1,088.1 (-86.3%)** | 64.4 / 69.6 (CC) | 1,616.8 / 3,663.4 (CC) | 93.5 / 109.9 (CC) | **34.6** / 36.9 (CC) | 3,224.7 / 15,253.3 (CC) | 4.16 / 1.03 |
+| UUID-200K | GA | 20,362.7 (base) | 312.2 / 316.0 | 610.2 / 467.3 | 270.8 / 194.8 | 419.9 / 401.2 | 97,634.3 / 93,095.9 | 3.86 / 2.88 |
+| UUID-200K | **JA v4** | **8,172.1 (-59.9%)** | **41.0 / 35.0** | **426.6 / 360.8** | **72.9 / 60.1** | **10.8 / 14.8** | **10,833.9 / 10,568.6** | 3.95 / **1.00** |
+| UUID-200K | JA v4 LZ4 / Zstd-1 | 7,652.1 / **4,780.1 (-76.5%)** | 38.3 / 47.0 (CC) | 601.7 / 3,799.3 (CC) | 79.8 / 103.6 (CC) | 36.1 / 18.9 (CC) | 10,846.3 / 16,273.6 (CC) | 4.64 / 1.00 |
+| UUID-1M | GA | 92,474.9 (base) | 1,371.6 / 1,322.7 | 640.1 / 500.5 | 323.9 / 230.9 | — | — | 4.00 / 3.00 |
+| UUID-1M | **JA v4** | **41,380.5 (-55.3%)** | **155.7 / 124.7** | **494.6 / 365.9** | **88.4 / 99.3** | — | — | 4.00 / **1.00** |
+| UUID-1M | JA v4 LZ4 / Zstd-1 | 38,688.5 / **24,540.5 (-73.5%)** | 133.4 / 171.4 (CC) | 871.8 / 3,965.2 (CC) | 76.9 / 79.2 (CC) | — | — | 4.61 / 1.00 |
+
+- Warm single-hit CPU tradeoff (`JA` v4 vs `JA` v3): adopting Cassandra's shared `IncrementalTrieWriterPageAware` + `Walker` adds `+65-304 ns` (up to `+500 ns` on deep URL paths) while cutting UUID upper-trie size by `27%-30%`, and unifying `mmap` on `CheckedMmapRebufferer` adds `+81.7 ns` per 3-hop lookup in exchange for per-load `InlinePageCheck` CRC32C protection across every page.
+
+#### Bloom Filter (`V10SegmentFilter` ON vs OFF, x86-64 Zen 5)
+
+| Dataset | Segs | Filter KiB (%) | CC Hit On/Off (ns) | CC Miss On/Off (ns) | 4K Hit On/Off | 4K Miss On/Off | Coal 32K |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| English-200K | 1 / 8 / 16 | 32.0 (4.9-5.2%) | 1,049/476 · **1,115**/2,832 · **2,340**/5,622 | **86**/353 · **662**/2,620 · **1,366**/5,326 | 3.0/2.0 · **10.0**/15.9 · **18.0**/31.3 | **1.0**/2.0 · **8.0**/15.9 · **16.1**/31.3 | 98.8-100% |
+| URL-200K | 1 / 8 / 16 | 256.0 (7.1-9.4%) | 1,181/1,090 · **1,680**/7,818 · **2,488**/14,461 | **86**/1,047 · **627**/7,780 · **1,503**/14,295 | 3.9/2.9 · **10.9**/22.9 · **18.9**/39.0 | **1.0**/2.9 · **8.3**/22.4 · **16.1**/41.0 | 9.4-100% |
+| UUID-200K | 1 / 8 / 16 | 256.0 (3.0-3.1%) | 1,884/1,002 · **1,400**/2,723 · **1,900**/4,053 | **107**/373 · **604**/2,632 · **1,180**/4,357 | 3.9/2.9 · **10.9**/21.7 · **18.3**/32.0 | **1.0**/2.9 · **8.2**/21.6 · **16.3**/32.0 | 14.8-100% |
+| UUID-1M | 1 / 8 | 2,048.0 (4.8-4.9%) | 956/516 · **1,522**/4,252 | **106**/522 · **763**/4,548 | 4.0/3.0 · **10.9**/22.7 | **1.0**/3.0 · **8.0**/22.8 | 1.6-12.1% |
+
+Multi-segment lookups issue one 1-RTT parallel `Prefetches` batch over all segment Bloom pages; single-segment lookups can speculatively pair Bloom + trie root in one concurrent fetch.
+
+### 2. 1D Numerics & Large Postings (x86-64 Zen 5, 3-Round Isolated-JVM Medians)
+
+| Dataset (ChunkCache) | GA KiB | v3 KiB | JA v4 KiB (Zstd-1) | Build ms (GA/v4) | Eq ns (GA / v4) | Narrow us (GA / v4) | 10% us (GA / v4) | 50% us (GA / v4) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Bigint8-TS-1M-Sorted | 3,289.0 | 5,214.9 | **3,327.3** (**1,783.9**) | 290.8 / **88.3** | 16,400 / **395** (41.5x) | 60.05 / **11.71** | 912.6 / **359.1** | 4,046.1 / **1,480.9** |
+| Bigint8-TS-1M-Jitter | 3,314.5 | 5,349.3 | 5,243.7 (4,830.4) | 169.5 / **59.8** | 16,000 / **362** (44.2x) | 42.78 / **18.34** | 851.4 / **626.2** | 3,986.4 / **1,926.3** |
+| Int4-Unique-200K | 608.5 | 783.8 | **503.9** (**314.4**) | 38.7 / **29.5** | 15,656 / **259** (60.4x) | 17.98 / **3.12** | 194.9 / **106.7** | 822.4 / **455.4** |
+| Int4-Rand-1M | 6,657.3 | 7,917.9 | **6,849.8** (**6,556.0**) | 250.0 / **70.7** | 15,306 / **308** (49.8x) | 53.07 / **8.59** | 7,429.8 / **1,488.6** | 29,397.4 / **9,069.1** |
+| Int4-200K | 637.5 | 960.1 | 980.5 (908.4) | 36.0 / **16.6** | 15,819 / **233** (67.8x) | 18.05 / **2.87** | 194.5 / 209.6 | 822.3 / **442.5** |
+| Int4-Rep50-200K | 839.0 | 469.1 | **458.8** (**426.2**) | 47.4 / **12.3** | 14,789 / **414** (35.8x) | 19.00 / **3.31** | 251.4 / **183.5** | 961.1 / **577.5** |
+
+On `mmap`, `JA` v4 equality runs **39.2x-84.8x faster** (`206-374 ns` vs `14,652-17,893 ns`), narrow ranges run **2.6x-7.5x faster**, and 50% ranges run **1.55x-2.71x faster**.
+
+#### Large Posting Lists (`JA` v3 BP128+Bitset vs `JA` v4 PFOR-128 with Exceptions)
+
+| Dataset | v3 KiB | v4 KiB (Delta) | Scan ms CC (v3 / v4) | Scan ms mmap (v3 / v4) | Adv us CC (v3 / v4) |
+|---|---:|---:|---:|---:|---:|
+| Skewed-Gaps-200K | 397.1 | **118.4 (-70.2%)** | 1.64 / 1.67 | 1.54 / 1.61 | 57.42 / 74.09 |
+| BM25-Freqs-200K | 433.0 | **319.5 (-26.2%)** | 3.82 / **2.76 (1.38x)** | 3.69 / **2.68 (1.38x)** | 61.49 / 71.82 |
+| Bool-50pct-1M | 137.9 | 237.7 (+72.4%) | 1.15 / 1.55 | 1.16 / 1.53 | 40.28 / 75.74 |
+
+### 3. BM25 Block-Max WAND (1M & 250K Docs — x86-64 Zen 5 XFS NVMe & arm64)
+
+Corpus: 1,000,000 docs, 20,009 distinct terms, 21,596,113 postings (`avgDocLen = 76.94`). Parity vs `GA`: **`EXACT(0)`** across all 15 queries on both architectures and both I/O modes.
 
 #### Disk Size & Build Time (1M Docs)
 
-| Variant | Terms | Postings | DocLens | Total | vs GA | Build (mmap / ChunkCache) |
+| Variant | Terms | Postings | DocLens | Total (vs GA) | x86-64 Build (mmap / CC) | arm64 Build (mmap / CC) |
 |---|---:|---:|---:|---:|---:|---:|
-| GA (V9) | 0.16 MB | 53.02 MB | 3.81 MB | 56.99 MB | base | 470.4 ms / 481.2 ms |
-| JA v4 | 1.71 MB | 23.13 MB | 3.81 MB | 28.65 MB | -49.7% | 382.9 ms / 367.0 ms |
-| **JA + BMW** | 1.71 MB | 24.04 MB | 3.81 MB | **29.56 MB** | **-48.1%** | 431.3 ms / 421.7 ms |
+| GA (V9) | 0.16 MB | 53.02 MB | 3.81 MB | 56.99 MB (base) | 341.8 / 342.7 ms | 470.4 / 481.2 ms |
+| JA v4 | 1.71 MB | 23.13 MB | 3.81 MB | 28.65 MB (-49.7%) | 358.1 / 359.5 ms | 382.9 / 367.0 ms |
+| **JA + BMW** | 1.71 MB | 24.04 MB | 3.81 MB | **29.56 MB (-48.1%)** | 404.4 / 396.9 ms | 431.3 / 421.7 ms |
 
 Impact overhead vs `JA` v4: `+961,936 B` (`+3.97%` postings, `+3.20%` total).
 
-#### Query Latency — 1M Docs (`ChunkCache`)
+#### Query Latency — 1M Docs, x86-64 Zen 5 (`ChunkCache` / `mmap`)
 
-| Query | GA (ms) | JA v4 (ms) | JA + BMW (ms) | vs GA | vs JA v4 | Blk Skip | DocLen Skip | Passes | Parity |
+| Query | GA ms (CC / mm) | JA v4 ms (CC / mm) | JA + BMW ms (CC / mm) | vs GA (CC / mm) | vs JA v4 (CC / mm) | Blk Skip | DL Skip | Passes | Parity |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| 1-term freq (df~35%) L10 | 15.421 | 15.881 | **0.392** | **39.34x** | **40.51x** | 91.8% | 99.9% | 1 | EXACT(0) |
-| 1-term freq (df~35%) L50 | 15.412 | 14.518 | **0.635** | **24.26x** | **22.85x** | 86.9% | 99.7% | 1 | EXACT(0) |
-| 2-term topic (df~30+22%) L10 | 13.961 | 8.640 | **1.551** | **9.00x** | **5.57x** | 67.4% | 97.8% | 1 | EXACT(0) |
-| 2-term topic (df~30+22%) L50 | 13.520 | 8.083 | **2.000** | **6.76x** | **4.04x** | 49.7% | 95.1% | 1 | EXACT(0) |
-| 3-term topic (30+22+15%) L10 | 11.851 | 5.215 | **3.246** | 3.65x | 1.61x | 17.6% | 93.6% | 1 | EXACT(0) |
-| 2-term indep freq+freq L10 | 16.237 | 10.000 | **4.571** | 3.55x | 2.19x | 6.3% | 99.7% | 1 | EXACT(0) |
-| 2-term indep freq+freq L50 | 16.118 | 9.866 | **4.950** | 3.26x | 1.99x | 0.6% | 99.0% | 1 | EXACT(0) |
-| 2-term indep freq+med L10 | 5.892 | 2.810 | **1.774** | 3.32x | 1.58x | 4.3% | 99.0% | 1 | EXACT(0) |
-| 2-term indep freq+med L50 | 5.828 | 2.783 | **1.862** | 3.13x | 1.50x | 0.1% | 96.5% | 1 | EXACT(0) |
-| 3-term indep L10 | 13.239 | 5.829 | **4.941** | 2.68x | 1.18x | 0.0% | 98.7% | 1 | EXACT(0) |
-| 5-term indep L10 | 8.469 | **2.768** | 3.774 | 2.24x | 0.73x | 31.0% | 60.0% | 1 | EXACT(0) |
-| 5-term indep L50 | 8.376 | **2.776** | 3.686 | 2.27x | 0.75x | 31.0% | 7.2% | 1 | EXACT(0) |
-| 1-term L10 top-50 shadowed (60) | 17.425 | 16.572 | **0.949** | **18.35x** | **17.45x** | 88.3% | 99.6% | 2 | EXACT(0) |
-| 2-term topic L10 shadowed (60) | 13.609 | 7.980 | **3.401** | **4.00x** | **2.35x** | 56.5% | 95.8% | 2 | EXACT(0) |
-| 2-term indep L10 shadowed (60) | 16.580 | 10.348 | **9.484** | 1.75x | 1.09x | 3.3% | 99.2% | 2 | EXACT(0) |
+| 1-term freq (df~35%) L10 | 18.530 / 17.618 | 16.089 / 15.808 | **0.375 / 0.335** | **49.42x / 52.55x** | **42.91x / 47.15x** | 91.8% | 99.9% | 1 | EXACT(0) |
+| 1-term freq (df~35%) L50 | 18.640 / 17.748 | 16.428 / 16.102 | **0.551 / 0.443** | **33.81x / 40.08x** | **29.80x / 36.36x** | 86.9% | 99.7% | 1 | EXACT(0) |
+| 2-term topic (df~30+22%) L10 | 15.129 / 13.653 | 10.283 / 9.704 | **1.710 / 1.493** | **8.85x / 9.14x** | **6.01x / 6.50x** | 67.4% | 97.8% | 1 | EXACT(0) |
+| 2-term topic (df~30+22%) L50 | 15.264 / 13.556 | 10.290 / 9.658 | **2.203 / 2.001** | **6.93x / 6.77x** | **4.67x / 4.83x** | 49.7% | 95.1% | 1 | EXACT(0) |
+| 3-term topic (30+22+15%) L10 | 12.256 / 9.721 | 6.224 / 5.579 | **3.613 / 3.123** | 3.39x / 3.11x | 1.72x / 1.79x | 17.6% | 93.6% | 1 | EXACT(0) |
+| 2-term indep freq+freq L10 | 34.136 / 16.478 | 12.656 / 12.160 | **4.750 / 4.504** | 7.19x / 3.66x | 2.66x / 2.70x | 6.3% | 99.7% | 1 | EXACT(0) |
+| 2-term indep freq+freq L50 | 17.909 / 16.369 | 12.499 / 12.067 | **5.305 / 5.073** | 3.38x / 3.23x | 2.36x / 2.38x | 0.6% | 99.0% | 1 | EXACT(0) |
+| 2-term indep freq+med L10 | 6.387 / 5.268 | 3.612 / 3.325 | **1.884 / 1.769** | 3.39x / 2.98x | 1.92x / 1.88x | 4.3% | 99.0% | 1 | EXACT(0) |
+| 2-term indep freq+med L50 | 6.383 / 5.263 | 3.585 / 3.293 | **2.054 / 1.916** | 3.11x / 2.75x | 1.75x / 1.72x | 0.1% | 96.5% | 1 | EXACT(0) |
+| 3-term indep L10 | 13.203 / 11.246 | 6.992 / 6.607 | **5.048 / 4.813** | 2.62x / 2.34x | 1.39x / 1.37x | 0.0% | 98.7% | 1 | EXACT(0) |
+| 5-term indep L10 | 8.101 / 6.549 | **3.155 / 2.942** | 3.943 / 3.672 | 2.05x / 1.78x | 0.80x / 0.80x | 31.0% | 60.0% | 1 | EXACT(0) |
+| 5-term indep L50 | 8.083 / 6.562 | **3.150 / 2.938** | 3.900 / 3.576 | 2.07x / 1.83x | 0.81x / 0.82x | 31.0% | 7.2% | 1 | EXACT(0) |
+| 1-term L10 top-50 shadowed (60) | 18.915 / 18.318 | 18.988 / 16.123 | **0.879 / 0.734** | **21.52x / 24.96x** | **21.61x / 21.97x** | 88.3% | 99.6% | 2 | EXACT(0) |
+| 2-term topic L10 shadowed (60) | 14.832 / 13.545 | 10.063 / 9.680 | **3.952 / 3.797** | **3.75x / 3.57x** | **2.55x / 2.55x** | 56.5% | 95.8% | 2 | EXACT(0) |
+| 2-term indep L10 shadowed (60) | 17.789 / 16.390 | 12.402 / 12.061 | **10.073 / 9.553** | 1.77x / 1.72x | 1.23x / 1.26x | 3.3% | 99.2% | 2 | EXACT(0) |
 
-#### Query Latency — 1M Docs (`mmap`)
-
-| Query | GA (ms) | JA v4 (ms) | JA + BMW (ms) | vs GA | vs JA v4 | Blk Skip | DocLen Skip | Passes | Parity |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| 1-term freq (df~35%) L10 | 15.482 | 14.545 | **0.359** | **43.12x** | **40.51x** | 91.8% | 99.9% | 1 | EXACT(0) |
-| 1-term freq (df~35%) L50 | 14.788 | 14.262 | **0.495** | **29.88x** | **28.82x** | 86.9% | 99.7% | 1 | EXACT(0) |
-| 2-term topic (df~30+22%) L10 | 11.645 | 7.796 | **1.619** | **7.19x** | **4.81x** | 67.4% | 97.8% | 1 | EXACT(0) |
-| 2-term topic (df~30+22%) L50 | 11.397 | 8.369 | **1.789** | **6.37x** | **4.68x** | 49.7% | 95.1% | 1 | EXACT(0) |
-| 3-term topic (30+22+15%) L10 | 8.844 | 4.792 | **3.018** | 2.93x | 1.59x | 17.6% | 93.6% | 1 | EXACT(0) |
-| 2-term indep freq+freq L10 | 14.109 | 10.320 | **4.175** | 3.38x | 2.47x | 6.3% | 99.7% | 1 | EXACT(0) |
-| 2-term indep freq+freq L50 | 13.513 | 9.530 | **4.641** | 2.91x | 2.05x | 0.6% | 99.0% | 1 | EXACT(0) |
-| 2-term indep freq+med L10 | 4.441 | 2.544 | **1.674** | 2.65x | 1.52x | 4.3% | 99.0% | 1 | EXACT(0) |
-| 2-term indep freq+med L50 | 4.768 | 2.720 | **1.719** | 2.77x | 1.58x | 0.1% | 96.5% | 1 | EXACT(0) |
-| 3-term indep L10 | 10.168 | 5.416 | **4.651** | 2.19x | 1.16x | 0.0% | 98.7% | 1 | EXACT(0) |
-| 5-term indep L10 | 6.256 | **2.432** | 3.467 | 1.80x | 0.70x | 31.0% | 60.0% | 1 | EXACT(0) |
-| 5-term indep L50 | 6.151 | **2.415** | 3.333 | 1.85x | 0.72x | 31.0% | 7.2% | 1 | EXACT(0) |
-| 1-term L10 top-50 shadowed (60) | 17.001 | 17.297 | **0.755** | **22.51x** | **22.91x** | 88.3% | 99.6% | 2 | EXACT(0) |
-| 2-term topic L10 shadowed (60) | 11.407 | 7.779 | **2.944** | **3.87x** | **2.64x** | 56.5% | 95.8% | 2 | EXACT(0) |
-| 2-term indep L10 shadowed (60) | 13.364 | 9.727 | **8.862** | 1.51x | 1.10x | 3.3% | 99.2% | 2 | EXACT(0) |
-
-On the **250K-document corpus** (20,009 distinct terms, 5,397,236 postings, `avgDocLen = 76.75`), `JA + BMW` is `7.63 MB` vs `14.54 MB` for `GA` (`-47.5%`, `+2.91%` vs `JA` v4 `7.42 MB`), with 1-term L10 at `0.278 / 0.252 ms` (`16.6x / 17.4x` vs `GA`), 2-term topic L10 at `0.556 / 0.775 ms` (`5.9x / 4.6x`), and 1-term top-50 shadowed at `0.324 / 0.326 ms` (`13.9x / 15.0x`, 2 passes, `EXACT(0)`).
-
-<!-- V4_BENCH_PLACEHOLDER -->
-### 2. String & 1D Numeric Benchmarks (`GA` vs `JA` v4, arm64 OpenJDK 25)
-
-*Run in progress — exact `GA` vs `JA` v4 string (`UUID-200K`, `URL-200K`, `English-200K`, `UUID-1M`), Prefix/`LIKE` DFA, realistic 1D numeric (`Int4-Zipf`, `Int4-Rep50`, `Int4-Unique`, `Int4-Rand-200K/1M`, `Bigint8-TS-1M`, `Decimal24-100K`), and large PFOR-128 posting tables will be added here once the current isolated run finishes.*
-<!-- /V4_BENCH_PLACEHOLDER -->
-
-<!-- X86_BENCH_PLACEHOLDER -->
-### 3. Quiet-Host x86-64 XFS NVMe Benchmarks
-
-*Upcoming: quiet-host x86-64 XFS NVMe results across warm/cold lookups, 1D numeric ranges, and 1M-doc BM25 Block-Max WAND will be added here once collected.*
-<!-- /X86_BENCH_PLACEHOLDER -->
+- **250K-doc corpus on x86-64 Zen 5** (`14.54 MB GA -> 7.42 MB JA v4 / 7.63 MB JA + BMW`, `-47.5%`): 1-term L10 `0.242 ms CC / 0.122 ms mmap` (**18.74x / 36.97x** vs `GA`), 1-term L50 `0.192 / 0.172 ms` (**23.30x / 25.43x**), 2-term topic L10 `0.709 / 0.679 ms` (**5.24x / 5.10x**), 1-term top-50 shadowed `0.294 / 0.253 ms` (**15.39x / 17.96x**, 2 passes, `EXACT(0)`).
+- **arm64 OpenJDK 25 cross-check (1M docs):** 1-term L10 `0.392 ms CC / 0.359 ms mmap` (**39.34x / 43.12x** vs `GA`), 2-term topic L10 `1.551 / 1.619 ms` (**9.00x / 7.19x**), 1-term top-50 shadowed `0.949 / 0.755 ms` (**18.35x / 22.51x**), 5-term indep L10 `3.774 / 3.467 ms` (`2.24x / 1.80x` vs `GA`, `0.73x / 0.70x` vs `JA` v4), `EXACT(0)` across all 60 runs.
