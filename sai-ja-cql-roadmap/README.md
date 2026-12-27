@@ -1,60 +1,67 @@
-# SAI `JA` CQL Search and Full-Text Roadmap
+# CQL search and full-text roadmap for SAI `JA`
 
-Interactive design proposal and 7-track parallel execution roadmap:
-<https://jeremiahdjordan.github.io/ai-review-guides/sai-ja-cql-roadmap/>
+This proposal explores how Cassandra could rank search results, find phrases and misspellings, and combine keyword and vector search on ordinary tables.
 
-Updated 27 December 2026. Grounded in standard Cassandra CQL grammar (`Parser.g`, `Operator.java`, `SelectStatement.java`, `StatementRestrictions.java`, `CreateIndexStatement.java`, `SelectOptions.java`) and the **upcoming `JA` v4 + Block-Max WAND iteration** (`V10OnDiskFormat`, `V10Bm25Scorer`, `V10Bm25Impacts`, `V10UpperTrie`, `DfaLiveTable`, `V10DictionaryReader`, `V10PostingsWriter`, `V10PageChecksums`, `InlinePageCheck`).
+[Explore the queries and interactive roadmap](https://jeremiahdjordan.github.io/ai-review-guides/sai-ja-cql-roadmap/)
 
-> **Version clarity:** This proposal builds on the upcoming `JA` v4 + Block-Max WAND iteration on top of `poc/sai-ja-format`, which is now documented on the companion [SAI GA & JA On-Disk File Formats](../sai-ja-format/README.md) page (covering `V10Bm25Scorer`, `V10Bm25Impacts`, `DfaLiveTable`, `InlinePageCheck`, and reserved `DIR_FLAG_HAS_POSITIONS`). Changing `Version.LATEST` from `GA` to `JA` remains an **open decision** (`ga` stays the default until explicitly changed).
+The proposal builds on the upcoming `JA` index format. `GA` remains the default unless that decision changes. See the [format guide](../sai-ja-format/README.md) for the storage design.
 
-## Block-Max WAND On-Disk Default & Runtime Scorer Decision
+Updated 27 December 2026.
 
-- **Always-on on-disk impacts for analyzed text indexes (zero reindex):** In `JA` v4, Pareto Block-Max WAND impacts are written unconditionally by default for every BM25-eligible index (`isLiteral && isAnalyzed && !isCollection`), with no opt-in index option. Anyone who creates an analyzed text index automatically gets Block-Max WAND when running `ORDER BY ... BM25 OF ...` queries later, with no reindex required. On-disk overhead is only **+2.9% to +3.2%** over `JA` v4 without impacts (still **-48% smaller than `GA`**), and non-BM25 queries (`=`, prefix, `LIKE`, filter-only) open directly at `blocksStart` with zero cost. Unanalyzed literal columns (UUIDs, URLs, enums) and numerics still omit `DOC_LENGTHS`, term frequencies, and impacts (saving an extra open file and ~3.8 MB per 1M rows), because switching an unanalyzed column to full-text BM25 requires adding an analyzer and rebuilding anyway.
-- **Per-segment runtime scorer decision (no on-disk toggle or CQL planner change):** Choosing block-max pruning versus plain conjunctive posting galloping is a lightweight runtime scorer choice inside `V10Bm25Scorer`. For selective multi-term independent conjunctions (for example `termCount >= 4` or a small rarest-term posting count, where conjunctive intersection alone eliminates almost all candidates and block-max overhead caused ~0.80x vs plain `JA` v4 while still beating `GA` by ~1.8x to 2.1x), the scorer can bypass impact decoding or bail out adaptively if the first few blocks do not prune. That keeps always-on on-disk impacts while picking the fastest execution path on every query shape.
+## How ranking works
 
-## CQL Grammar vs Native Protocol Impact
+`JA` always stores Block-Max WAND scoring data for analyzed, non-collection text indexes. You can begin using BM25 later without rebuilding the index. Unanalyzed values and numbers omit this scoring data, term frequencies and document lengths.
 
-- **Zero native protocol version change** for every Tier 1 feature, every Tier 2 feature, and 3 out of 4 Tier 3 areas (`BM25_SCORE`/`SIMILARITY_SCORE`, `SNIPPET`, `SUGGEST`, standalone `GROUP BY`/`SELECT FACET(...)`, and `RRF`/`HYBRID`). New CQL syntax strings use standard bind types and return standard `ROWS` frames; client driver query-builder DSL updates are optional convenience only.
-- **Combined multi-result queries (such as `SELECT ... ORDER BY ... FACET BY ...`):**
-  - **Native protocol v4/v5:** Deliver secondary result data (facet buckets, etc.) via the existing `custom_payload` map (zero protocol version bump; works on all existing v4/v5 drivers), or execute a separate `SELECT FACET(...)` query returning standard `ROWS`.
-  - **Native protocol v6+:** Introduce a **generic multi-result-set `RESULT` kind** (not facet-specific) carrying one primary `ROWS` result set plus one or more typed, named secondary `ROWS` result sets. Keeping the frame generic benefits other Cassandra features as well, including combined `FACET BY` hits + bucket tables, `BATCH` per-statement LWT/CAS results, `SELECT` + `SUGGEST` or query telemetry, and multi-statement or diagnostic payloads.
+For each index segment, Cassandra decides whether checking score bounds or directly finding rows containing every search term will save more work. It can stop checking bounds when the first few blocks eliminate too few rows. This choice needs no index option or change to the CQL query planner.
 
-## Overview
+The scoring data adds 2.9%–3.2% to the measured size of `JA` without it. The resulting index remains 48% smaller than `GA` in those measurements. Queries that do not rank by BM25 skip the scoring data.
 
-SAI format **`JA`** (`V10OnDiskFormat`) combines four primitives on standard Cassandra tables:
+## Client protocol
 
-1. **Unified page-aligned two-section dictionary** (`V10UpperTrie`, `V10BlockCodec`, `V10StringLeafBlock`, `V10NumericLeafBlock`, `V10SectionB`) with an optional single-pass numeric auxiliary pyramid.
-2. **Streaming PFOR-128 postings with Pareto Block-Max WAND** (`V10PostingsWriter`, `V10PostingList`, `V10Bm25Impacts`, `V10Bm25Scorer`) and reserved `DIR_FLAG_HAS_POSITIONS` (`1 << 3`).
-3. **Direct DFA-guided upper-trie traversal and 8-entry restart-bucket skipping** (`V10UpperTrie.collectAutomatonBlocks`, `DfaLiveTable`, `V10StringLeafBlock.scanAutomatonTerms`).
-4. **Chunk-cache-native integrity and batch prefetching** (`V10PageChecksums`, `InlinePageCheck`, `V10DictionaryReader.probeTermsToLeaves`, `askLeafBlocks`, `askExternalPostings`, `setEncodedNorms`).
+New CQL syntax and options can use existing native protocol versions and standard bound values, returning ordinary `ROWS` frames.
 
-## Rollout Tiers
+Standalone `GROUP BY` and `SELECT FACET(...)` queries return ordinary `ROWS`. Combined queries that return matching rows together with grouped counts (`SELECT ... ORDER BY ... FACET BY ...`) need special handling:
 
-### Tier 1: Zero New CQL Syntax (Zero Native Protocol Change)
+- **Native protocol v4/v5:** Return the matching rows normally and place the extra counts in `custom_payload`, an existing map for additional response data. Applications can also issue a separate query for the counts.
+- **Proposed native protocol v6+:** Add a generic multi-result `RESULT` kind carrying a primary `ROWS` result and one or more named, typed secondary `ROWS` results. Other features returning several result sets (such as per-statement LWT batch results, query suggestions or telemetry, and diagnostic payloads) could share the same mechanism.
 
-1. **Block-Max WAND for conjunctive `BM25 OF`** (in `JA` v4; always-on impacts for analyzed text with zero reindex and per-segment runtime scorer bypass on selective conjunctions; changing `Version.LATEST` from `GA` to `JA` remains an open decision).
-2. **Filtered BM25 (`WHERE ... ORDER BY BM25`)** using segment-local filter bitsets inside `V10Bm25Scorer`, enforcing multi-SSTable overwrite safety.
-3. **DFA-accelerated `LIKE`** wiring existing `collectAutomatonBlocks` and `DfaLiveTable` into `V10DictionaryReader.rangeMatch` and `OrderedPostingsIterator`.
-4. **Literal string ranges (`<, <=, >, >=`) and `ORDER BY text_col ASC/DESC`** lifting regular-column restrictions on static/PK columns and adding `inet` decoding (`BETWEEN` is placed in Tier 2 as zero-wire parser sugar).
-5. **`COUNT(*)` pushdown** over `V10SectionB` and numeric `auxLevelCounts`, strictly separating provably exact zero-base-read invariants from minimal-column reconciled reads and explicit approximate opt-in.
-6. **Optional `'compression'` index option and 16 KiB per-segment Zstd dictionaries** via `ZstdDictTrainer` stored page-checksummed in `TERMS_DATA`.
-7. **1-byte `SmallFloat` norms, per-load 4 KiB CRC32C (`PageCheck`), and single-wait multi-term `Prefetches`** wired into `V10LiteralIndexSearcher.orderByBM25`.
+## What `JA` provides
 
-### Tier 2: Low-Friction CQL Grammar / `WITH` Extensions (Zero Native Protocol Change)
+- An ordered dictionary for finding strings and numeric ranges.
+- Lists of matching rows with scoring information for skipping uncompetitive results.
+- Pattern matching that skips groups of values that cannot match.
+- Page checks and batched reads that reduce waits on network storage.
 
-1. **Disjunctive (`OR`) and `minimum_should_match` BM25** via `WITH bm25_options = {'operator': 'or', 'minimum_should_match': '2'}` (extensible bitflag serializer on `RowFilter`), pivot-based Block-Max WAND, `df == 0` guards, and optional Phase 3 global IDF pre-flight RPC.
-2. **Phrase and proximity search** activating `DIR_FLAG_HAS_POSITIONS` behind `'positions': 'true'`, exposed via `PHRASE(col, query, slop)` and `WITH bm25_options = {'match_type': 'phrase', 'slop': 3}`.
-3. **Fuzzy (`~1`, `~2`), `REGEX`/`RLIKE`, and `BETWEEN`** riding `Expression.Op.AUTOMATON` with mandatory determinization, edit-distance, minimum-length, and term-expansion guardrails.
-4. **Multi-column composite SAI `(title, body)` and field boosts** reusing existing multi-target `CREATE CUSTOM INDEX` parsing, 1-byte `fieldId` prefixes inside one `TERMS_DATA` + `POSTING_LISTS` pair, `setEncodedNorms`, and weighted BM25 / BM25F.
+## Rollout tiers
 
-### Tier 3: CEP Scope (v4/v5 `custom_payload` and v6+ Generic Multi-Result `RESULT` Kind for Dual-Result `FACET BY`)
+### Tier 1 — Existing CQL syntax
 
-1. **Score projection (`BM25_SCORE`, `SIMILARITY_SCORE`) and `SNIPPET` highlighting** (score projection fast-tracks in Phase 1 with zero wire or protocol changes by exposing existing `syntheticScoreColumn`; `SNIPPET` runs on the coordinator over final top-K rows).
-2. **Prefix autocomplete and term suggestions (`SELECT SUGGEST(...)`)** over `visitPrefix` / `visitAutomaton` with explicit approximate-count semantics and standard `ROWS` responses.
-3. **Faceted counts and range buckets** (`GROUP BY indexed_col` and `SELECT FACET(...)` return standard `ROWS` with zero protocol change; combined dual-result `FACET BY` uses existing `custom_payload` on native protocol v4/v5 and a generic multi-result-set `RESULT` kind on v6+ shared with LWT batches, query telemetry, and diagnostic payloads).
-4. **Hybrid Vector + BM25 fusion (`ORDER BY RRF(...)` / `HYBRID(...)`)** starting with scale-invariant coordinator dual-top-K Reciprocal Rank Fusion before optional single-RPC replica fusion, returning standard `ROWS` frames.
+1. Rank text with BM25 and skip groups that cannot reach the top results.
+2. Apply safe `WHERE` filters while ranking.
+3. Speed up `LIKE` by skipping impossible matches.
+4. Extend indexed sorting to more column types.
+5. Count directly from the index when the result is provably exact.
+6. Compress repeated values with an optional 16 KiB Zstd dictionary.
+7. Check pages on load, fetch several terms together and optionally store shorter document lengths.
 
-## Parallel Execution Summary
+### Tier 2 — New search options and operators
 
-- **Phase 0 (Must-Serialize Prerequisites):** `JA` on-disk flag/attribute freeze (`Version.LATEST` cutover from `GA` to `JA` is an open decision), `MessagingService`/`RowFilter`/`StorageCompatibilityMode` peer-guard registry, and extensible `BM25Options` bitflag serializer.
-- **Tracks A through G (Independent Parallel Execution):** Storage & I/O (`A`), Automaton Query Engine (`B`), WAND Scorer (`C`), Positional Postings (`D`), Composite SAI (`E`), Projections & Count Pushdown (`F`), and Coordinator Search Aggregations (`G`) across Phases 1 through 3 (19 total deliverables).
+1. Match any term or a minimum number using `WITH bm25_options`.
+2. Find phrases and nearby words using an index that stores word positions.
+3. Match spelling variants with `FUZZY`, patterns with `REGEX` or `RLIKE`, and inclusive ranges with `BETWEEN`.
+4. Search several columns together and give selected columns more weight.
+
+### Tier 3 — New queries and result columns
+
+1. Return relevance scores and highlighted passages. Scores can arrive in Phase 1, with snippets following in Phase 3.
+2. Suggest completions with approximate counts.
+3. Group results by category or numeric range, separately or alongside matching rows.
+4. Combine keyword and vector search using reciprocal rank fusion or weighted scores.
+
+## Delivery plan
+
+First, agree on the `JA` storage layout, how nodes check feature support and how replicas receive BM25 options.
+
+Seven tracks can then proceed as their dependencies are ready. They cover storage, pattern matching, ranking, phrase search, multi-column indexes, result columns and counts, and combining results across replicas.
+
+The interactive roadmap shows the dependencies and 19 delivery items across four phases.

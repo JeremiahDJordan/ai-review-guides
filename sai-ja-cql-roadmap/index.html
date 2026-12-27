@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>SAI JA CQL Search &amp; Full-Text Roadmap — Design Proposal</title>
-<meta name="description" content="Grounded design proposal and 7-track parallel execution roadmap for unlocking CQL search, Block-Max WAND, DFA pattern matching, phrase/fuzzy/regex search, composite SAI, and hybrid vector+BM25 fusion on standard Cassandra tables using SAI format JA.">
+<title>Full-text search in CQL with SAI JA</title>
+<meta name="description" content="How Cassandra could rank search results, find phrases and misspellings, suggest completions and combine keyword and vector search on standard tables using SAI JA.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
@@ -673,6 +673,26 @@ svg .dag-edge.edge-dimmed { opacity: 0.08; }
   padding-top: 10px;
   border-top: 1px dashed var(--line);
 }
+details.impl-details {
+  margin-top: 12px;
+  padding: 9px 13px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+details.impl-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--fg);
+}
+details.impl-details p {
+  margin: 8px 0 0;
+}
+details.impl-details p:last-child {
+  margin-bottom: 0;
+}
 
 footer {
   margin-top: 44px;
@@ -723,33 +743,33 @@ footer {
   <a class="home" href="../">&larr; AI review guides</a>
   <div class="toc-group">Overview</div>
   <ol>
-    <li><a class="s" href="#summary">Executive summary</a></li>
+    <li><a class="s" href="#summary">Summary</a></li>
     <li><a class="s" href="#matrix">Capability matrix</a></li>
-    <li><a class="s" href="#dag">Dependency DAG &amp; tracks</a></li>
+    <li><a class="s" href="#dag">What depends on what</a></li>
   </ol>
-  <div class="toc-group">Tier 1 &middot; Zero Syntax</div>
+  <div class="toc-group">Tier 1 &middot; Existing CQL</div>
   <ol>
-    <li><a class="s" href="#t1-wand">2.1 Block-Max WAND BM25</a></li>
-    <li><a class="s" href="#t1-filtered">2.2 Filtered BM25 bitset</a></li>
-    <li><a class="s" href="#t1-like">2.3 DFA-guided LIKE</a></li>
-    <li><a class="s" href="#t1-ranges">2.4 Literal ranges &amp; ORDER BY</a></li>
-    <li><a class="s" href="#t1-count">2.5 COUNT(*) pushdown</a></li>
-    <li><a class="s" href="#t1-zstd">2.6 Compression &amp; Zstd dicts</a></li>
-    <li><a class="s" href="#t1-norms">2.7 Norms, CRC32C &amp; prefetch</a></li>
+    <li><a class="s" href="#t1-wand">2.1 Rank with BM25</a></li>
+    <li><a class="s" href="#t1-filtered">2.2 Filter while ranking</a></li>
+    <li><a class="s" href="#t1-like">2.3 Speed up LIKE</a></li>
+    <li><a class="s" href="#t1-ranges">2.4 Ranges &amp; ORDER BY</a></li>
+    <li><a class="s" href="#t1-count">2.5 Faster COUNT(*)</a></li>
+    <li><a class="s" href="#t1-zstd">2.6 Shared compression</a></li>
+    <li><a class="s" href="#t1-norms">2.7 Storage &amp; read waits</a></li>
   </ol>
-  <div class="toc-group">Tier 2 &middot; Low Friction</div>
+  <div class="toc-group">Tier 2 &middot; New Options</div>
   <ol>
-    <li><a class="s" href="#t2-or">3.1 Disjunctive OR &amp; MSM</a></li>
-    <li><a class="s" href="#t2-phrase">3.2 Phrase &amp; proximity</a></li>
+    <li><a class="s" href="#t2-or">3.1 Match some terms</a></li>
+    <li><a class="s" href="#t2-phrase">3.2 Phrases &amp; proximity</a></li>
     <li><a class="s" href="#t2-fuzzy">3.3 Fuzzy, REGEX &amp; BETWEEN</a></li>
-    <li><a class="s" href="#t2-composite">3.4 Composite SAI &amp; boosts</a></li>
+    <li><a class="s" href="#t2-composite">3.4 Multi-column ranking</a></li>
   </ol>
-  <div class="toc-group">Tier 3 &middot; CEP Scope</div>
+  <div class="toc-group">Tier 3 &middot; New Queries</div>
   <ol>
-    <li><a class="s" href="#t3-score">4.1 BM25_SCORE &amp; SNIPPET</a></li>
-    <li><a class="s" href="#t3-suggest">4.2 Autocomplete SUGGEST</a></li>
+    <li><a class="s" href="#t3-score">4.1 Scores &amp; SNIPPET</a></li>
+    <li><a class="s" href="#t3-suggest">4.2 Suggest completions</a></li>
     <li><a class="s" href="#t3-facets">4.3 Facets &amp; GROUP BY</a></li>
-    <li><a class="s" href="#t3-hybrid">4.4 Hybrid Vector + BM25</a></li>
+    <li><a class="s" href="#t3-hybrid">4.4 Hybrid vector + BM25</a></li>
   </ol>
   <div class="toc-group">Delivery Plan</div>
   <ol>
@@ -760,71 +780,69 @@ footer {
 <main>
   <div class="topbar">
     <div class="topbar-badges">
-      <span class="badge badge-ja"><i class="sw sw-ja"></i>SAI Format JA (V10OnDiskFormat)</span>
-      <span class="badge badge-t1"><i class="sw sw-t1"></i>7 Zero-Syntax Wins</span>
-      <span class="badge badge-t2"><i class="sw sw-t2"></i>7 Parallel Tracks</span>
+      <span class="badge badge-ja"><i class="sw sw-ja"></i>SAI Format JA</span>
+      <span class="badge badge-t1"><i class="sw sw-t1"></i>7 Existing-CQL Changes</span>
+      <span class="badge badge-t2"><i class="sw sw-t2"></i>7 Delivery Tracks</span>
       <span class="badge">Updated 27 December 2026</span>
     </div>
     <button id="theme-toggle" class="theme-btn" type="button" aria-label="Toggle dark or light color theme">Toggle dark/light</button>
   </div>
 
   <header id="summary">
-    <h1>Unlocking CQL Search and Full-Text Features on SAI Format <code>JA</code></h1>
-    <p class="lead">A codebase-grounded design proposal and 7-track parallel execution roadmap for bringing Block-Max WAND ranking, filtered BM25, DFA upper-trie pattern matching, phrase/fuzzy/regex search, composite multi-column SAI, score projection, facets, and hybrid vector + BM25 fusion directly to standard Cassandra tables via <code>V10OnDiskFormat</code>.</p>
+    <h1>Full-text search in CQL with SAI <code>JA</code></h1>
+    <p class="lead">How could Cassandra rank articles by relevance, find phrases, tolerate spelling mistakes and combine text with vector search? This proposal explains which queries already work, what the upcoming <code>JA</code> index format makes possible and what still needs to change in CQL.</p>
 
     <div class="kpi-grid">
       <div class="kpi">
-        <div class="kpi-label">Foundation Engine</div>
-        <div class="kpi-val">4 Primitives</div>
-        <div class="kpi-sub">Unified trie/leaves, PFOR-128 Pareto WAND, DFA traversal, chunk-cache PageCheck</div>
+        <div class="kpi-label">Index Foundation</div>
+        <div class="kpi-val">4 Capabilities</div>
+        <div class="kpi-sub">Separate value lookup, score skipping, pattern pruning and batched reads</div>
       </div>
       <div class="kpi k-t1">
-        <div class="kpi-label">Tier 1 (Zero New Syntax)</div>
+        <div class="kpi-label">Tier 1 (Existing CQL)</div>
         <div class="kpi-val">7 Features</div>
-        <div class="kpi-sub">Ship directly on today&rsquo;s CQL grammar with zero native protocol changes</div>
+        <div class="kpi-sub">Use existing CQL syntax with no change to the client protocol</div>
       </div>
       <div class="kpi k-t2">
-        <div class="kpi-label">Concurrent Execution</div>
+        <div class="kpi-label">Delivery Structure</div>
         <div class="kpi-val">7 Tracks</div>
-        <div class="kpi-sub">Disjoint file ownership across Tracks A&ndash;G after 3 Phase 0 contracts</div>
+        <div class="kpi-sub">Seven tracks can proceed in parallel once their prerequisites are ready</div>
       </div>
       <div class="kpi k-t3">
         <div class="kpi-label">Phased Roadmap</div>
         <div class="kpi-val">19 Deliverables</div>
-        <div class="kpi-sub">Phases 0&ndash;3 with explicit peer guards and rolling-upgrade safety</div>
+        <div class="kpi-sub">Four phases with mixed-version cluster checks</div>
       </div>
     </div>
 
     <div class="prim-grid">
       <div class="prim-card">
-        <h4><span class="prim-num">1</span>Two-Section Page-Aligned Dictionary</h4>
-        <p><code>V10UpperTrie</code>, <code>V10BlockCodec</code>, <code>V10StringLeafBlock</code>, <code>V10NumericLeafBlock</code>, and <code>V10SectionB</code> separate keys (Section A, optionally compressed) from uncompressed O(1) postings descriptors (all-singleton delta-bitpacking, split slots, inline lists &le;255 rows / 256 B, 20 B external descriptors) plus a single-pass numeric auxiliary pyramid.</p>
+        <h4><span class="prim-num">1</span>Find matching values quickly</h4>
+        <p><code>JA</code> stores indexed values separately from the information needed to find their rows. Cassandra can compress the values while keeping row locations quick to read. For numeric ranges, it also stores counts for groups of values.</p>
       </div>
       <div class="prim-card">
-        <h4><span class="prim-num">2</span>Streaming PFOR-128 &amp; Pareto WAND</h4>
-        <p><code>V10PostingsWriter</code>, <code>V10PostingList</code>, <code>V10Bm25Impacts</code>, and <code>V10Bm25Scorer</code> pair 128-row PFOR-128 docID deltas and lazy frequencies with factor-8 skip trees, up to 4 coarse levels (<code>8^L</code> blocks), Pareto <code>(freq, 1-byte SmallFloat norm)</code> skylines, and reserved <code>DIR_FLAG_HAS_POSITIONS</code> (<code>1 &lt;&lt; 3</code>).</p>
+        <h4><span class="prim-num">2</span>Skip rows that cannot make the top results</h4>
+        <p>BM25 ranks text by how well it matches the search terms. <code>JA</code> records enough information about groups of rows to estimate their highest possible score. Block-Max WAND uses those estimates to skip groups that cannot beat the results already found.</p>
       </div>
       <div class="prim-card">
-        <h4><span class="prim-num">3</span>Direct DFA Upper-Trie Traversal</h4>
-        <p><code>V10UpperTrie.collectAutomatonBlocks</code>, <code>DfaLiveTable</code>, and <code>V10StringLeafBlock.scanAutomatonTerms</code> intersect any Lucene UTF-8 <code>CompiledAutomaton</code> directly with the separator trie and skip dead 8-entry restart buckets inside leaf blocks.</p>
+        <h4><span class="prim-num">3</span>Skip values that cannot match a pattern</h4>
+        <p>Cassandra can follow a search pattern through the index and skip entire groups of values that cannot match it.</p>
       </div>
       <div class="prim-card">
-        <h4><span class="prim-num">4</span>Chunk-Cache Integrity &amp; Multi-Term Prefetch</h4>
-        <p><code>V10PageChecksums</code> and <code>InlinePageCheck</code> verify per-4-KiB-page CRC32C trailers on chunk load through <code>StorageProvider</code> without mmap. <code>V10DictionaryReader</code> already exposes <code>Prefetches</code> batch helpers (<code>probeTermsToLeaves</code>, <code>askLeafBlocks</code>, <code>askExternalPostings</code>) and <code>setEncodedNorms</code> for multi-field file pairs.</p>
+        <h4><span class="prim-num">4</span>Read several search terms together</h4>
+        <p><code>JA</code> checks each 4 KiB page as it loads. It can also request data for several search terms together, reducing waits on network storage.</p>
       </div>
     </div>
 
     <div class="callout">
-      <p><strong>Target Baseline (<code>JA</code> v4 + Block-Max WAND):</strong> This proposal builds on the upcoming <code>JA</code> v4 + Block-Max WAND iteration on top of <code>poc/sai-ja-format</code>, which is now documented on the companion <a href="../sai-ja-format/">SAI GA &amp; JA On-Disk File Formats</a> page (covering <code>V10Bm25Scorer</code>, <code>V10Bm25Impacts</code>, <code>DfaLiveTable</code>, <code>InlinePageCheck</code>, and reserved <code>DIR_FLAG_HAS_POSITIONS</code>). Changing <code>Version.LATEST</code> from <code>GA</code> to <code>JA</code> remains an <strong>open decision</strong> (<code>ga</code> stays the default until explicitly changed).</p>
+      <p><strong>Which format does this proposal use?</strong> This roadmap builds on the upcoming <code>JA</code> format. <code>GA</code> remains the default unless that decision changes. The <a href="../sai-ja-format/">companion format guide</a> explains how both formats store and read index data.</p>
     </div>
-
-    <p class="note">Every grammar, restriction, planner, and storage claim below is verified against Cassandra&rsquo;s <code>Parser.g</code>, <code>Operator.java</code>, <code>SelectStatement.java</code>, <code>StatementRestrictions.java</code>, <code>CreateIndexStatement.java</code>, <code>StorageAttachedIndex.java</code>, <code>IndexContext.java</code>, <code>QueryController.java</code>, <code>TopKProcessor.java</code>, and <code>disk/v10/*</code>.</p>
   </header>
 
   <!-- SECTION 1B: FILTERABLE CAPABILITY MATRIX -->
   <section id="matrix">
-    <h2>Interactive Capability Matrix</h2>
-    <p>Filter the 15 CQL capabilities unlocked by SAI format <code>JA</code> by rollout tier, <strong>CQL grammar</strong> impact, <strong>native protocol</strong> impact, and on-disk layout impact. Every Tier 1 item, every Tier 2 item, and 3 of 4 Tier 3 items (<code>BM25_SCORE</code>/<code>SIMILARITY_SCORE</code>, <code>SNIPPET</code>, <code>SUGGEST</code>, standalone <code>GROUP BY</code>/<code>SELECT FACET(...)</code>, and <code>RRF</code>/<code>HYBRID</code>) require <strong>zero native protocol version change</strong> because new CQL query strings use standard bind types and return standard <code>ROWS</code> frames (driver query-builder DSL updates are optional convenience only). For combined multi-result queries (such as <code>SELECT ... ORDER BY ... FACET BY ...</code>), <strong>native protocol v4/v5</strong> delivers secondary result data via existing <code>custom_payload</code> with zero protocol bump, while <strong>native protocol v6+</strong> introduces a <strong>generic multi-result-set <code>RESULT</code> kind</strong> (not facet-specific) carrying a primary <code>ROWS</code> set plus named, typed secondary <code>ROWS</code> sets.</p>
+    <h2>Capability matrix</h2>
+    <p>Compare the 15 proposed capabilities by rollout tier, CQL syntax, client protocol and index storage. Most return ordinary Cassandra rows. Queries that return both search results and grouped counts need special handling, described in <a href="#t3-facets">Faceted counts</a>.</p>
 
     <div class="filter-panel" role="region" aria-label="Capability matrix filters">
       <div class="filter-group">
@@ -837,28 +855,28 @@ footer {
         </div>
       </div>
       <div class="filter-group">
-        <span class="filter-label">CQL Grammar</span>
+        <span class="filter-label">CQL syntax</span>
         <div class="seg-bar" id="cap-grammar-bar">
           <button type="button" class="seg-btn active" data-cap-grammar="all">All</button>
           <button type="button" class="seg-btn" data-cap-grammar="none">None</button>
-          <button type="button" class="seg-btn" data-cap-grammar="option">WITH / Opt</button>
-          <button type="button" class="seg-btn" data-cap-grammar="grammar">New Grammar</button>
+          <button type="button" class="seg-btn" data-cap-grammar="option">Option</button>
+          <button type="button" class="seg-btn" data-cap-grammar="grammar">New syntax</button>
         </div>
       </div>
       <div class="filter-group">
-        <span class="filter-label">Native Protocol</span>
+        <span class="filter-label">Client protocol</span>
         <div class="seg-bar" id="cap-proto-bar">
           <button type="button" class="seg-btn active" data-cap-proto="all">All</button>
           <button type="button" class="seg-btn" data-cap-proto="none">None</button>
-          <button type="button" class="seg-btn" data-cap-proto="optional-ext">v6+ Multi-Result</button>
+          <button type="button" class="seg-btn" data-cap-proto="optional-ext">Combined results (v6+)</button>
         </div>
       </div>
       <div class="filter-group">
-        <span class="filter-label">On-Disk</span>
+        <span class="filter-label">Index storage</span>
         <div class="seg-bar" id="cap-disk-bar">
           <button type="button" class="seg-btn active" data-cap-disk="all">All</button>
-          <button type="button" class="seg-btn" data-cap-disk="none">None / In JA v4</button>
-          <button type="button" class="seg-btn" data-cap-disk="additive">Additive / Opt-in</button>
+          <button type="button" class="seg-btn" data-cap-disk="none">No change to JA</button>
+          <button type="button" class="seg-btn" data-cap-disk="additive">Additional index data</button>
         </div>
       </div>
       <div class="filter-meta">
@@ -873,143 +891,143 @@ footer {
           <tr>
             <th>Capability</th>
             <th>Tier</th>
-            <th>Primary <code>JA</code> Primitive</th>
-            <th>On-Disk Impact</th>
-            <th>CQL Grammar</th>
-            <th>Native Protocol</th>
+            <th>How it works</th>
+            <th>Index storage</th>
+            <th>CQL syntax</th>
+            <th>Client protocol</th>
           </tr>
         </thead>
         <tbody>
           <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
-            <td><a href="#t1-wand">Block-Max WAND for conjunctive <code>BM25 OF</code></a></td>
+            <td><a href="#t1-wand">Rank results with BM25</a></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
-            <td><code>V10Bm25Scorer</code>, <code>V10Bm25Impacts</code></td>
-            <td>In <code>JA</code> v4</td>
+            <td>Skip groups of rows that cannot reach the top results.</td>
+            <td>Included in <code>JA</code></td>
             <td>None</td>
             <td>None</td>
           </tr>
           <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
-            <td><a href="#t1-filtered">Filtered BM25 (<code>WHERE ... ORDER BY BM25</code>)</a></td>
+            <td><a href="#t1-filtered">Filter while ranking</a></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
-            <td>Filter bitset cursor inside <code>V10Bm25Scorer</code></td>
-            <td>None</td>
+            <td>Skip rows that fail <code>WHERE</code> before scoring them, when safe.</td>
+            <td>No change to <code>JA</code></td>
             <td>None</td>
             <td>None</td>
           </tr>
           <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
-            <td><a href="#t1-like">DFA-accelerated <code>LIKE</code> (<code>%x</code>, <code>%x%</code>, <code>a%b</code>, <code>a_c%</code>)</a></td>
+            <td><a href="#t1-like">Speed up <code>LIKE</code></a></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
-            <td><code>collectAutomatonBlocks</code>, <code>DfaLiveTable</code></td>
-            <td>None</td>
+            <td>Skip indexed values that cannot match the pattern.</td>
+            <td>No change to <code>JA</code></td>
             <td>None</td>
             <td>None</td>
           </tr>
           <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
-            <td><a href="#t1-ranges">Literal ranges (<code>&lt;, &lt;=, &gt;, &gt;=</code>) &amp; <code>ORDER BY text</code></a></td>
+            <td><a href="#t1-ranges">Search ranges and sort text</a></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
-            <td><code>V10DictionaryReader</code> ordered/range scan</td>
-            <td>None</td>
-            <td>None (restriction lifts)</td>
+            <td>Read indexed values in ascending or descending order.</td>
+            <td>No change to <code>JA</code></td>
+            <td>None (lifted limits)</td>
             <td>None</td>
           </tr>
           <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
-            <td><a href="#t1-count"><code>COUNT(*)</code> pushdown (exact fast-path &amp; minimal-col)</a></td>
+            <td><a href="#t1-count">Count matching rows</a></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
-            <td><code>V10SectionB</code> counts + numeric aux pyramid</td>
-            <td>None</td>
-            <td>None (opt. approx hint)</td>
+            <td>Use stored counts when exact, otherwise verify the necessary rows.</td>
+            <td>No change to <code>JA</code></td>
+            <td>None (optional approx.)</td>
             <td>None</td>
           </tr>
           <tr data-tier="1" data-grammar="option" data-proto="none" data-disk="additive">
-            <td><a href="#t1-zstd"><code>'compression'</code> option + 16 KiB Zstd dictionaries</a></td>
+            <td><a href="#t1-zstd">Compress repeated text</a></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
-            <td><code>V10BlockCodec</code>, <code>IndexCompressionOptions</code></td>
-            <td>Additive <code>V10SegmentMeta</code> dict pointer</td>
+            <td>Use a shared 16 KiB Zstd dictionary within each segment.</td>
+            <td>Optional compression dictionary</td>
             <td><code>CREATE INDEX</code> option</td>
             <td>None</td>
           </tr>
           <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="additive">
-            <td><a href="#t1-norms">1-byte <code>SmallFloat</code> norms, <code>PageCheck</code>, multi-term prefetch</a></td>
+            <td><a href="#t1-norms">Reduce index reads and storage</a></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
-            <td><code>V10PageChecksums</code>, <code>Prefetches</code>, <code>V10Bm25Impacts</code></td>
-            <td>Optional norm format flag in <code>META</code></td>
+            <td>Check pages as they load, fetch terms together and optionally store shorter document lengths.</td>
+            <td>Optional document-length encoding</td>
             <td>None</td>
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="option" data-proto="none" data-disk="none">
-            <td><a href="#t2-or">Disjunctive (<code>OR</code>) &amp; <code>minimum_should_match</code> BM25</a></td>
+            <td><a href="#t2-or">Match any or several terms</a></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
-            <td>Pivot Block-Max WAND in <code>V10Bm25Scorer</code></td>
-            <td>None</td>
+            <td>Set the minimum number of search terms a row must contain.</td>
+            <td>No change to <code>JA</code></td>
             <td><code>WITH bm25_options</code></td>
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="additive">
-            <td><a href="#t2-phrase">Phrase &amp; proximity search (<code>"a b"</code>, <code>"a b"~3</code>)</a></td>
+            <td><a href="#t2-phrase">Find phrases and nearby words</a></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
-            <td><code>DIR_FLAG_HAS_POSITIONS</code>, positional PFOR-128</td>
+            <td>Store word positions in the index when requested.</td>
             <td>Opt-in <code>'positions': 'true'</code></td>
             <td><code>PHRASE(...)</code> + <code>bm25_options</code></td>
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="none">
-            <td><a href="#t2-fuzzy">Fuzzy (<code>~1</code>, <code>~2</code>), <code>REGEX</code>/<code>RLIKE</code> &amp; <code>BETWEEN</code></a></td>
+            <td><a href="#t2-fuzzy">Match patterns, typos and ranges</a></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
-            <td><code>CompiledAutomaton</code> &rarr; <code>collectAutomatonBlocks</code></td>
-            <td>None</td>
+            <td>Match spelling variants or regular expressions. <code>BETWEEN</code> uses inclusive range comparisons.</td>
+            <td>No change to <code>JA</code></td>
             <td><code>REGEX</code>, <code>FUZZY(...)</code>, <code>BETWEEN</code></td>
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="additive">
-            <td><a href="#t2-composite">Multi-column composite SAI <code>(title, body)</code> &amp; field boosts</a></td>
+            <td><a href="#t2-composite">Search several columns</a></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
-            <td>Field-prefixed single file pair + <code>setEncodedNorms</code></td>
-            <td>Field-tagged terms + per-field norms</td>
+            <td>Search one index and give selected columns more weight.</td>
+            <td>Terms and lengths stored by column</td>
             <td>Tuple <code>ORDER BY</code> + <code>bm25_options</code></td>
             <td>None</td>
           </tr>
           <tr data-tier="3" data-grammar="grammar" data-proto="none" data-disk="none">
-            <td><a href="#t3-score">Score projection (<code>BM25_SCORE</code>) &amp; <code>SNIPPET</code></a></td>
+            <td><a href="#t3-score">Return scores and highlighted text</a></td>
             <td><span class="pill pill-t3">Tier 3</span></td>
-            <td>Existing <code>syntheticScoreColumn</code> + optional positions</td>
-            <td>None (positions optional)</td>
-            <td>New selectors (Phase 1 fast-track)</td>
-            <td>None (standard <code>ROWS</code>)</td>
+            <td>Expose existing scores and extract matching passages from the final results.</td>
+            <td>No change to <code>JA</code> (positions optional)</td>
+            <td>New selectors (scores in Phase 1, snippets in Phase 3)</td>
+            <td>None (ordinary <code>ROWS</code>)</td>
           </tr>
           <tr data-tier="3" data-grammar="grammar" data-proto="none" data-disk="none">
-            <td><a href="#t3-suggest">Prefix autocomplete &amp; term suggestions (<code>SUGGEST</code>)</a></td>
+            <td><a href="#t3-suggest">Suggest completions</a></td>
             <td><span class="pill pill-t3">Tier 3</span></td>
-            <td><code>V10DictionaryReader.visitPrefix</code> / <code>visitAutomaton</code></td>
-            <td>None</td>
-            <td><code>SUGGEST(...)</code> CEP</td>
-            <td>None (standard <code>ROWS</code>)</td>
+            <td>Find terms matching a prefix and return approximate counts.</td>
+            <td>No change to <code>JA</code></td>
+            <td><code>SUGGEST(...)</code></td>
+            <td>None (ordinary <code>ROWS</code>)</td>
           </tr>
           <tr data-tier="3" data-grammar="grammar" data-proto="optional-ext" data-disk="none">
-            <td><a href="#t3-facets">Faceted counts &amp; range buckets (<code>GROUP BY</code> / <code>FACET BY</code>)</a></td>
+            <td><a href="#t3-facets">Count results by category or range</a></td>
             <td><span class="pill pill-t3">Tier 3</span></td>
-            <td><code>V10SectionB</code> counts + aux pyramid + bitsets</td>
-            <td>None</td>
-            <td><code>GROUP BY</code> lift / <code>FACET BY</code> CEP</td>
-            <td>v4/v5: None (<code>GROUP BY</code>/<code>SELECT FACET</code>) or <code>custom_payload</code>; v6+: generic multi-result <code>RESULT</code> kind</td>
+            <td>Group matches by value or numeric interval.</td>
+            <td>No change to <code>JA</code></td>
+            <td><code>GROUP BY</code> / <code>FACET BY</code></td>
+            <td>Standalone queries return <code>ROWS</code>. Combined results use <code>custom_payload</code> on v4/v5 or the proposed multi-result <code>RESULT</code> on v6+.</td>
           </tr>
           <tr data-tier="3" data-grammar="grammar" data-proto="none" data-disk="none">
-            <td><a href="#t3-hybrid">Hybrid Vector + BM25 fusion (<code>RRF</code> / <code>HYBRID</code>)</a></td>
+            <td><a href="#t3-hybrid">Combine text and vector search</a></td>
             <td><span class="pill pill-t3">Tier 3</span></td>
-            <td>Parallel <code>V10Bm25Scorer</code> + JVector ANN</td>
-            <td>None</td>
-            <td><code>ORDER BY RRF/HYBRID</code> CEP</td>
-            <td>None (standard <code>ROWS</code>)</td>
+            <td>Merge two ranked lists by position or by weighted scores.</td>
+            <td>No change to <code>JA</code></td>
+            <td><code>ORDER BY RRF</code> / <code>HYBRID</code></td>
+            <td>None (ordinary <code>ROWS</code>)</td>
           </tr>
         </tbody>
       </table>
     </div>
-    <p class="note"><strong>On-disk default &amp; runtime scoring note:</strong> In <code>JA</code> v4, Pareto Block-Max WAND impacts are written unconditionally for every BM25-eligible analyzed text index (<code>isLiteral &amp;&amp; isAnalyzed &amp;&amp; !isCollection</code>, +2.9% to +3.2% over plain <code>JA</code> v4, still &minus;48% smaller than <code>GA</code>, zero reindex required when BM25 queries start later), while unanalyzed literals and numerics omit <code>DOC_LENGTHS</code>, frequencies, and impacts. Choosing block-max pruning versus plain conjunctive posting galloping is a lightweight per-segment runtime decision inside <code>V10Bm25Scorer</code> with no on-disk toggle or CQL planner change.</p>
+    <p class="note">Analyzed text indexes in <code>JA</code> always store the scoring data. Cassandra decides separately for each segment whether using it will save work. See <a href="#t1-wand">&sect;2.1</a> for defaults and measurements.</p>
   </section>
 
-  <!-- SECTION 2: INTERACTIVE SVG DEPENDENCY DAG & 7-TRACK PARALLEL ROADMAP -->
+  <!-- SECTION 2: INTERACTIVE DEPENDENCY GRAPH & DELIVERY TRACKS -->
   <section id="dag">
-    <h2>Interactive Dependency DAG &amp; 7-Track Parallel Roadmap</h2>
-    <p>Click any node in the graph to highlight its transitive <strong>upstream prerequisites</strong> (amber) and <strong>downstream unlocks</strong> (emerald), and inspect its size, CQL grammar impact, native protocol impact, rolling-upgrade guard, and codebase files. Use the track bar to isolate any of the 7 concurrent engineering tracks.</p>
+    <h2>What depends on what</h2>
+    <p>Select a feature to see what it needs and which features depend on it. Amber shows related earlier work and green shows later work. Dashed arrows mark optional improvements. Choose a track to focus on one area.</p>
 
     <div class="filter-panel" role="region" aria-label="Dependency graph track filters">
       <div class="filter-group">
@@ -1018,12 +1036,12 @@ footer {
           <button type="button" class="seg-btn active" data-dag-track="all">All (20)</button>
           <button type="button" class="seg-btn" data-dag-track="Core">Core (P0)</button>
           <button type="button" class="seg-btn" data-dag-track="A">A: Storage</button>
-          <button type="button" class="seg-btn" data-dag-track="B">B: Automaton</button>
-          <button type="button" class="seg-btn" data-dag-track="C">C: WAND</button>
-          <button type="button" class="seg-btn" data-dag-track="D">D: Positions</button>
-          <button type="button" class="seg-btn" data-dag-track="E">E: Composite</button>
-          <button type="button" class="seg-btn" data-dag-track="F">F: Projections</button>
-          <button type="button" class="seg-btn" data-dag-track="G">G: Coordinator</button>
+          <button type="button" class="seg-btn" data-dag-track="B">B: Patterns</button>
+          <button type="button" class="seg-btn" data-dag-track="C">C: Ranking</button>
+          <button type="button" class="seg-btn" data-dag-track="D">D: Phrases</button>
+          <button type="button" class="seg-btn" data-dag-track="E">E: Multi-column</button>
+          <button type="button" class="seg-btn" data-dag-track="F">F: Results &amp; counts</button>
+          <button type="button" class="seg-btn" data-dag-track="G">G: Cross-replica</button>
         </div>
       </div>
       <div class="filter-meta">
@@ -1033,7 +1051,7 @@ footer {
 
     <figure class="dag-fig">
       <div class="svg-scroll">
-        <svg id="dag-svg" viewBox="0 0 1180 776" role="img" aria-label="Interactive dependency graph from SAI JA Phase 0 prerequisites to Phases 1 through 3 across 7 parallel tracks">
+        <svg id="dag-svg" viewBox="0 0 1180 776" role="img" aria-label="Interactive dependency graph from Phase 0 prerequisites to Phases 1 through 3 across seven delivery tracks">
           <defs>
             <marker id="mk-bus" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
               <path d="M1,1.5 L9,5 L1,8.5 Z" fill="var(--neu)"></path>
@@ -1055,83 +1073,78 @@ footer {
           <!-- Column Headers -->
           <g id="dag-headers">
             <rect class="dag-col-hdr" x="24" y="12" width="210" height="40" rx="7"></rect>
-            <text class="dag-col-title" x="129" y="29" text-anchor="middle">Phase 0: Must-Serialize</text>
-            <text class="dag-col-sub" x="129" y="44" text-anchor="middle">Format, Peer Guards &amp; Options</text>
+            <text class="dag-col-title" x="129" y="29" text-anchor="middle">Phase 0: Shared prerequisites</text>
+            <text class="dag-col-sub" x="129" y="44" text-anchor="middle">Format, node checks &amp; options</text>
 
             <rect class="dag-col-hdr" x="330" y="12" width="210" height="40" rx="7"></rect>
-            <text class="dag-col-title" x="435" y="29" text-anchor="middle">Phase 1: Immediate Wins</text>
-            <text class="dag-col-sub" x="435" y="44" text-anchor="middle">Tier 1 Wiring + Score</text>
+            <text class="dag-col-title" x="435" y="29" text-anchor="middle">Phase 1: Existing CQL &amp; scores</text>
+            <text class="dag-col-sub" x="435" y="44" text-anchor="middle">Tier 1 &amp; score columns</text>
 
             <rect class="dag-col-hdr" x="636" y="12" width="210" height="40" rx="7"></rect>
-            <text class="dag-col-title" x="741" y="29" text-anchor="middle">Phase 2: Storage &amp; Tier 2</text>
-            <text class="dag-col-sub" x="741" y="44" text-anchor="middle">Zstd, Norms, OR, Phrases</text>
+            <text class="dag-col-title" x="741" y="29" text-anchor="middle">Phase 2: Storage &amp; options</text>
+            <text class="dag-col-sub" x="741" y="44" text-anchor="middle">Compression, OR, phrases</text>
 
             <rect class="dag-col-hdr" x="942" y="12" width="210" height="40" rx="7"></rect>
-            <text class="dag-col-title" x="1047" y="29" text-anchor="middle">Phase 3: Composite &amp; CEPs</text>
-            <text class="dag-col-sub" x="1047" y="44" text-anchor="middle">BM25F, Suggest, Facets, RRF</text>
+            <text class="dag-col-title" x="1047" y="29" text-anchor="middle">Phase 3: Multi-column &amp; new</text>
+            <text class="dag-col-sub" x="1047" y="44" text-anchor="middle">Fields, suggest, facets, RRF</text>
           </g>
 
-          <!-- Open Corridor Labels (positioned strictly clear of all bus trunks and risers) -->
-          <text class="dag-corridor-lbl" x="942" y="76">TOP BUS: JA FORMAT &amp; DFA</text>
-          <text class="dag-corridor-lbl" x="24" y="676">BOTTOM BUS</text>
-          <text class="dag-corridor-lbl" x="24" y="690">PEERS &amp; OPTS</text>
-
-          <!-- Populated cleanly via JS with strictly gutter-routed orthogonal paths -->
+          <!-- Populated via JS with orthogonal paths -->
           <g id="dag-edges"></g>
           <g id="dag-nodes"></g>
 
           <!-- Legend strip at y=740..768 (strictly below bottom bus y=704) -->
           <g id="dag-legend" transform="translate(24, 742)">
             <rect x="0" y="2" width="12" height="12" rx="3" fill="var(--ja)"></rect>
-            <text class="node-sub" x="18" y="12">Core Prereq (P0)</text>
+            <text class="node-sub" x="18" y="12">Prerequisite (P0)</text>
 
             <rect x="148" y="2" width="12" height="12" rx="3" fill="var(--t1)"></rect>
-            <text class="node-sub" x="166" y="12">Tier 1 (Zero Syntax)</text>
+            <text class="node-sub" x="166" y="12">Tier 1 (Existing CQL)</text>
 
-            <rect x="316" y="2" width="12" height="12" rx="3" fill="var(--t2)"></rect>
-            <text class="node-sub" x="334" y="12">Tier 2 (Low Friction)</text>
+            <rect x="322" y="2" width="12" height="12" rx="3" fill="var(--t2)"></rect>
+            <text class="node-sub" x="340" y="12">Tier 2 (New options)</text>
 
-            <rect x="490" y="2" width="12" height="12" rx="3" fill="var(--t3)"></rect>
-            <text class="node-sub" x="508" y="12">Tier 3 (CEP / Protocol)</text>
+            <rect x="492" y="2" width="12" height="12" rx="3" fill="var(--t3)"></rect>
+            <text class="node-sub" x="510" y="12">Tier 3 (New queries)</text>
 
-            <line x1="670" y1="8" x2="700" y2="8" stroke="var(--ja)" stroke-width="2"></line>
-            <text class="node-sub" x="708" y="12">Hard prereq</text>
+            <line x1="668" y1="8" x2="698" y2="8" stroke="var(--ja)" stroke-width="2"></line>
+            <text class="node-sub" x="706" y="12">Required</text>
 
-            <line x1="802" y1="8" x2="832" y2="8" stroke="var(--t3)" stroke-width="2" stroke-dasharray="5 4"></line>
-            <text class="node-sub" x="840" y="12">Optional boost</text>
+            <line x1="784" y1="8" x2="814" y2="8" stroke="var(--t3)" stroke-width="2" stroke-dasharray="5 4"></line>
+            <text class="node-sub" x="822" y="12">Optional improvement</text>
 
-            <rect x="954" y="2" width="12" height="12" rx="3" fill="var(--t2-soft)" stroke="var(--t2)" stroke-width="1.8"></rect>
-            <text class="node-sub" x="972" y="12">Upstream</text>
+            <rect x="974" y="2" width="12" height="12" rx="3" fill="var(--t2-soft)" stroke="var(--t2)" stroke-width="1.8"></rect>
+            <text class="node-sub" x="992" y="12">Earlier</text>
 
-            <rect x="1044" y="2" width="12" height="12" rx="3" fill="var(--t1-soft)" stroke="var(--t1)" stroke-width="1.8"></rect>
-            <text class="node-sub" x="1062" y="12">Downstream</text>
+            <rect x="1054" y="2" width="12" height="12" rx="3" fill="var(--t1-soft)" stroke="var(--t1)" stroke-width="1.8"></rect>
+            <text class="node-sub" x="1072" y="12">Later</text>
           </g>
         </svg>
       </div>
-      <figcaption>All edges route orthogonally through dedicated 96 px vertical column gutters and open top/bottom bus corridors so zero connectors cross behind node boxes or text labels. Click any node (or press Enter while focused) to inspect its dependency chain.</figcaption>
+      <figcaption>Select any feature (or press Enter while focused) to see its dependencies, estimated size and mixed-version behavior. Dashed arrows mark optional improvements rather than hard requirements.</figcaption>
     </figure>
 
     <div id="dag-inspector" class="inspector" aria-live="polite">
       <div class="insp-head">
-        <h4 id="insp-title">Select a node in the DAG to inspect prerequisites and unlocks</h4>
+        <h4 id="insp-title">Select a feature to see its details</h4>
         <div class="insp-pills" id="insp-pills"></div>
       </div>
-      <p id="insp-desc">Click any Phase 0&ndash;3 deliverable above to trace its transitive upstream prerequisites, downstream unlocks, size estimate, CQL grammar and native protocol impact, rolling-upgrade safety guard, and primary codebase files.</p>
+      <p id="insp-desc">Select a feature to see its dependencies, estimated size and upgrade requirements.</p>
       <div class="insp-grid" id="insp-grid" style="display:none;">
         <div>
-          <div class="insp-block-title">Direct Upstream Prerequisites</div>
+          <div class="insp-block-title">Depends on</div>
           <div class="jump-list" id="insp-up"></div>
         </div>
         <div>
-          <div class="insp-block-title">Direct Downstream Unlocks</div>
+          <div class="insp-block-title">Needed by</div>
           <div class="jump-list" id="insp-dn"></div>
         </div>
         <div>
-          <div class="insp-block-title">Rolling-Upgrade &amp; Compatibility Guard</div>
+          <div class="insp-block-title">Mixed-version behavior</div>
           <div id="insp-upgrade" style="font-size:13px; color:var(--fg-2);"></div>
         </div>
         <div>
-          <div class="insp-block-title">Primary Codebase Files</div>
+          <div class="insp-block-title">Implementation files</div>
           <div id="insp-files" style="font-size:12.5px; color:var(--fg-2);"></div>
         </div>
       </div>
@@ -1139,23 +1152,24 @@ footer {
 
     <div class="two-col" style="margin-top:20px;">
       <div class="mini-card safe-c">
-        <h4>Must-Serialize Prerequisites (Phase 0)</h4>
+        <h4>Shared prerequisites (Phase 0)</h4>
         <ul>
-          <li><strong><code>JA</code> On-Disk Flag &amp; Attribute Freeze:</strong> Finalize <code>V10SegmentMeta</code> attributes (<code>dict_start</code>, <code>dict_len</code>, <code>norm_encoding</code>, <code>field_norms_offsets</code>) and <code>V10BlockCodec</code> bits (<code>FLAG_HAS_POSITIONS = 1 &lt;&lt; 11</code>, <code>FLAG_SECTION_A_DICT = 1 &lt;&lt; 12</code>) plus <code>StorageCompatibilityMode</code> checks. Changing <code>Version.LATEST</code> from <code>GA</code> to <code>JA</code> is an <strong>open decision</strong> (<code>GA</code> stays the default until explicitly changed).</li>
-          <li><strong><code>MessagingService</code> &amp; <code>RowFilter</code> Peer-Guard Registry:</strong> Centralize feature-version registration for new <code>Operator</code> IDs (<code>ANALYZER_PHRASE</code>, <code>REGEX</code>, <code>FUZZY</code>), option payloads, and verbs so mixed-version coordinators reject unsupported queries cleanly.</li>
-          <li><strong>Extensible <code>BM25Options</code> Serializer:</strong> Land one 32-bit bitflag serializer on <code>RowFilter</code> (mirroring <code>ANNOptions.Serializer</code>) so Disjunctive/MSM WAND, Phrase BM25, Fuzzy BM25, and Field Weights never collide on wire layout.</li>
+          <li><strong>Finalize <code>JA</code> storage fields:</strong> Agree on how <code>JA</code> records compression dictionaries, optional one-byte document lengths, word positions and per-column lengths, along with compatibility checks. Changing the default format from <code>GA</code> to <code>JA</code> remains an open decision.</li>
+          <li><strong>Check node support in mixed-version clusters:</strong> Register each new operator, option and internal request in one place so a coordinator rejects unsupported queries before contacting older nodes.</li>
+          <li><strong>Share one BM25 options format:</strong> Use one extensible format for <code>WITH bm25_options</code> so matching rules, phrase settings, spelling tolerance and field weights do not conflict on the wire.</li>
         </ul>
       </div>
       <div class="mini-card safe-a">
-        <h4>7 Independent Parallel Tracks (Tracks A&ndash;G)</h4>
+        <h4>Seven delivery tracks (Tracks A&ndash;G)</h4>
+        <p>Seven tracks can proceed in parallel once their prerequisites are ready:</p>
         <ul>
-          <li><strong>Track A (Storage &amp; I/O):</strong> Multi-term <code>Prefetches</code>, 16 KiB Zstd dicts, 1-byte <code>SmallFloat</code> norms.</li>
-          <li><strong>Track B (Automaton Engine):</strong> Wire DFA into <code>rangeMatch</code>/<code>orderedPostings</code>, <code>REGEX</code>/<code>FUZZY</code>, <code>BETWEEN</code>.</li>
-          <li><strong>Track C (WAND Scorer):</strong> Filtered BM25 bitset, Disjunctive/MSM WAND, optional Global IDF RPC.</li>
-          <li><strong>Track D (Positions):</strong> <code>DIR_FLAG_HAS_POSITIONS</code>, analyzer positions, <code>PHRASE</code> predicate.</li>
-          <li><strong>Track E (Composite SAI):</strong> Multi-column <code>IndexContext</code>, field-prefixed <code>JA</code> segments, BM25F.</li>
-          <li><strong>Track F (Projections &amp; Count):</strong> <code>COUNT(*)</code> fast path, <code>BM25_SCORE</code>, <code>SNIPPET</code>, <code>ORDER BY</code> lifts.</li>
-          <li><strong>Track G (Coordinator Aggs):</strong> <code>SUGGEST</code> autocomplete, facets/<code>GROUP BY</code>, Hybrid RRF fusion.</li>
+          <li><strong>Track A (Storage):</strong> Batched term reads, 16 KiB Zstd dictionaries and optional one-byte document lengths.</li>
+          <li><strong>Track B (Patterns):</strong> Faster <code>LIKE</code>, plus <code>REGEX</code>, <code>FUZZY</code> and <code>BETWEEN</code>.</li>
+          <li><strong>Track C (Ranking):</strong> Filtering while ranking, <code>OR</code> / minimum matches and optional shared term statistics.</li>
+          <li><strong>Track D (Phrases):</strong> Optional stored word positions and phrase or proximity queries.</li>
+          <li><strong>Track E (Multi-column):</strong> Indexing several columns together and weighting matches by column.</li>
+          <li><strong>Track F (Results &amp; counts):</strong> Exact <code>COUNT(*)</code>, relevance scores, snippets and wider <code>ORDER BY</code> support.</li>
+          <li><strong>Track G (Cross-replica):</strong> Completion suggestions, category or range counts and hybrid text + vector search.</li>
         </ul>
       </div>
     </div>
@@ -1165,18 +1179,18 @@ footer {
         <thead>
           <tr>
             <th>Track</th>
-            <th>Scope</th>
-            <th>Disjoint Primary File Ownership</th>
+            <th>Focus</th>
+            <th>Main implementation files</th>
           </tr>
         </thead>
         <tbody>
-          <tr><td><span class="pill pill-ja">Track A</span></td><td><code>JA</code> Storage &amp; I/O</td><td><code>disk/v10/V10LiteralIndexSearcher.java</code>, <code>V10BlockCodec.java</code>, <code>V10DictionaryWriter.java</code>, <code>V10SegmentMeta.java</code>, <code>IndexCompressionOptions.java</code>, <code>DocLengthsReader.java</code></td></tr>
-          <tr><td><span class="pill pill-t1">Track B</span></td><td>Automaton Query Engine</td><td><code>disk/v10/dict/V10DictionaryReader.java</code>, <code>V10StringLeafBlock.java</code>, <code>cql3/LikePatterns.java</code>, <code>utils/AutomatonQueries.java</code>, <code>SingleColumnRestriction.java</code></td></tr>
-          <tr><td><span class="pill pill-t1">Track C</span></td><td>WAND Scoring Engine</td><td><code>disk/v10/V10Bm25Scorer.java</code>, <code>utils/BM25Utils.java</code>, <code>utils/DocBm25Stats.java</code>, <code>plan/Plan.java</code>, <code>plan/QueryController.java</code></td></tr>
-          <tr><td><span class="pill pill-t2">Track D</span></td><td>Positional Postings &amp; Phrases</td><td><code>disk/v10/postings/V10PostingsWriter.java</code>, <code>V10PostingList.java</code>, <code>disk/RAMStringIndexer.java</code>, <code>analyzer/LuceneAnalyzer.java</code>, <code>memory/TrieMemtableIndex.java</code></td></tr>
-          <tr><td><span class="pill pill-t2">Track E</span></td><td>Composite Multi-Column SAI</td><td><code>StorageAttachedIndex.java</code>, <code>IndexContext.java</code>, <code>index/TargetParser.java</code>, <code>disk/v10/V10LiteralIndexWriter.java</code></td></tr>
-          <tr><td><span class="pill pill-t3">Track F</span></td><td>Projections &amp; Count Pushdown</td><td><code>cql3/selection/Selectable.java</code>, <code>Selection.java</code>, <code>SelectStatement.java</code>, <code>disk/v10/dict/V10SectionB.java</code>, <code>plan/StorageAttachedIndexSearcher.java</code></td></tr>
-          <tr><td><span class="pill pill-t3">Track G</span></td><td>Coordinator Search Aggregations</td><td><code>cql3/statements/SelectStatement.java</code>, <code>plan/TopKProcessor.java</code>, <code>service/reads/*</code>, <code>db/aggregation/*</code></td></tr>
+          <tr><td><span class="pill pill-ja">Track A</span></td><td>Storage &amp; reads</td><td><code>disk/v10/V10LiteralIndexSearcher.java</code>, <code>V10BlockCodec.java</code>, <code>V10DictionaryWriter.java</code>, <code>V10SegmentMeta.java</code>, <code>IndexCompressionOptions.java</code>, <code>DocLengthsReader.java</code></td></tr>
+          <tr><td><span class="pill pill-t1">Track B</span></td><td>Pattern matching</td><td><code>disk/v10/dict/V10DictionaryReader.java</code>, <code>V10StringLeafBlock.java</code>, <code>cql3/LikePatterns.java</code>, <code>utils/AutomatonQueries.java</code>, <code>SingleColumnRestriction.java</code></td></tr>
+          <tr><td><span class="pill pill-t1">Track C</span></td><td>BM25 ranking</td><td><code>disk/v10/V10Bm25Scorer.java</code>, <code>utils/BM25Utils.java</code>, <code>utils/DocBm25Stats.java</code>, <code>plan/Plan.java</code>, <code>plan/QueryController.java</code></td></tr>
+          <tr><td><span class="pill pill-t2">Track D</span></td><td>Word positions &amp; phrases</td><td><code>disk/v10/postings/V10PostingsWriter.java</code>, <code>V10PostingList.java</code>, <code>disk/RAMStringIndexer.java</code>, <code>analyzer/LuceneAnalyzer.java</code>, <code>memory/TrieMemtableIndex.java</code></td></tr>
+          <tr><td><span class="pill pill-t2">Track E</span></td><td>Multi-column indexes</td><td><code>StorageAttachedIndex.java</code>, <code>IndexContext.java</code>, <code>index/TargetParser.java</code>, <code>disk/v10/V10LiteralIndexWriter.java</code></td></tr>
+          <tr><td><span class="pill pill-t3">Track F</span></td><td>Result columns &amp; counts</td><td><code>cql3/selection/Selectable.java</code>, <code>Selection.java</code>, <code>SelectStatement.java</code>, <code>disk/v10/dict/V10SectionB.java</code>, <code>plan/StorageAttachedIndexSearcher.java</code></td></tr>
+          <tr><td><span class="pill pill-t3">Track G</span></td><td>Cross-replica results</td><td><code>cql3/statements/SelectStatement.java</code>, <code>plan/TopKProcessor.java</code>, <code>service/reads/*</code>, <code>db/aggregation/*</code></td></tr>
         </tbody>
       </table>
     </div>
@@ -1184,184 +1198,243 @@ footer {
 
   <!-- SECTION 3: TIER 1 -->
   <section id="tier1">
-    <h2>Tier 1: Zero New CQL Syntax</h2>
-    <p>Every capability below either runs on unchanged CQL syntax today or lifts planner, searcher, and validation restrictions without modifying <code>src/antlr/Parser.g</code>.</p>
+    <h2>Tier 1: Existing CQL syntax</h2>
+    <p>These changes use existing CQL syntax. Some improve how Cassandra runs a query, while others allow existing syntax on more column types.</p>
 
     <article class="feat-card tier1" id="t1-wand">
       <div class="feat-head">
-        <h3>2.1 Block-Max WAND for Existing <code>ORDER BY col BM25 OF '...' LIMIT K</code></h3>
+        <h3>2.1 Rank results with BM25 (<code>ORDER BY col BM25 OF '...' LIMIT K</code>)</h3>
         <div class="feat-tags">
           <span class="pill pill-t1">Tier 1</span>
           <span class="pill pill-ja">Track C</span>
-          <span class="pill">In JA v4</span>
+          <span class="pill">In JA</span>
         </div>
       </div>
+      <p>Returns the top matching rows ranked by how well their text matches every word in the search query.</p>
       <pre><code>SELECT id, title FROM articles
 ORDER BY body BM25 OF 'distributed consensus'
 LIMIT 10;</code></pre>
-      <p><strong>Current State &amp; Remaining Work:</strong> Implemented on <code>JA</code> v4 segments via <code>V10LiteralIndexSearcher.orderByBM25</code> and <code>V10Bm25Scorer</code> for single-term and conjunctive multi-term queries (<code>scoreSingleTerm</code>, <code>scoreMultiTerm</code>). Updating <code>Plan.Bm25IndexScan.estimateCost</code> reflects block skipping on opt-in <code>JA</code> deployments, while changing <code>Version.LATEST</code> from <code>GA</code> to <code>JA</code> remains an <strong>open decision</strong> (<code>ga</code> stays the default until explicitly changed).</p>
+      <h4>Available today and remaining work</h4>
+      <p>Block-Max WAND scoring already runs on <code>JA</code> segments for single-term and multi-term queries where every word must match. Updating query cost estimates reflects block skipping on opt-in <code>JA</code> indexes. Changing the default index format from <code>GA</code> to <code>JA</code> remains an open decision (<code>GA</code> stays the default unless changed).</p>
       <div class="two-col">
         <div class="mini-card safe-a">
-          <h4>Always-On On-Disk Impacts (Zero Reindex)</h4>
-          <p>In <code>JA</code> v4, Pareto Block-Max WAND impacts are written unconditionally by default for every BM25-eligible index (<code>isLiteral &amp;&amp; isAnalyzed &amp;&amp; !isCollection</code>), with no opt-in index option. Anyone who creates an analyzed text index automatically gets Block-Max WAND when running <code>ORDER BY ... BM25 OF ...</code> queries later, with <strong>no reindex required</strong>.</p>
-          <p>On-disk overhead is only <strong>+2.9% to +3.2%</strong> over <code>JA</code> v4 without impacts (still <strong>&minus;48% smaller than <code>GA</code></strong>), and non-BM25 queries (<code>=</code>, prefix, <code>LIKE</code>, filter-only) open directly at <code>blocksStart</code> with zero impact-decoding cost. Unanalyzed literal columns (UUIDs, URLs, enums) and numerics still omit <code>DOC_LENGTHS</code>, term frequencies, and impacts (saving an extra open file and ~3.8 MB per 1M rows), because switching an unanalyzed column to full-text BM25 requires adding an analyzer and rebuilding anyway.</p>
+          <h4>What the index stores</h4>
+          <p><code>JA</code> always writes Block-Max WAND scoring data for analyzed, non-collection text indexes. You can start ranking results with BM25 later without rebuilding the index.</p>
+          <p>Unanalyzed values (such as UUIDs, URLs and enums) and numbers omit this scoring data, term frequencies and document lengths, saving an extra open file and roughly 3.8 MB per 1M rows, because switching an unanalyzed column to full-text BM25 requires adding an analyzer and rebuilding anyway.</p>
         </div>
         <div class="mini-card safe-b">
-          <h4>Per-Segment Runtime Scorer Decision</h4>
-          <p>Using block-max pruning versus plain conjunctive posting galloping is a lightweight <strong>runtime scorer choice</strong> inside <code>V10Bm25Scorer</code>, with no on-disk toggle and no CQL planner change needed.</p>
-          <p>For selective multi-term independent conjunctions (for example <code>termCount &gt;= 4</code> or a small rarest-term posting count, where conjunctive intersection alone eliminates almost all candidates and block-max overhead caused ~0.80&times; vs plain <code>JA</code> v4 while still beating <code>GA</code> by ~1.8&times; to 2.1&times;), the scorer can bypass impact decoding or bail out adaptively if the first few blocks do not prune. That keeps always-on on-disk impacts while selecting the fastest execution path on every query shape.</p>
+          <h4>How Cassandra chooses a search method</h4>
+          <p>For each index segment, Cassandra decides whether to use the stored score bounds or simply find rows containing every search term. If one term is rare, the second approach can be faster. Cassandra can also stop checking bounds when the first few blocks show little benefit.</p>
+          <p>This choice needs no index option or change to the CQL query planner.</p>
         </div>
       </div>
-      <p><strong>Compatibility &amp; Consistency:</strong> Falls back to <code>InvertedIndexSearcher.orderByBM25</code> when <code>orderer.bm25stats.hasOldFormatIndex()</code> is true (pre-<code>ED</code> SSTables lacking <code>totalTermCount</code>) or when <code>limit</code> is unbounded. Preserves exact <code>(score DESC, rowId ASC)</code> parity with <code>BM25Utils.termScore</code> via <code>FLOAT_ROUNDING_GUARD</code>, <code>Math.nextUp((float) ub) &lt;= thresh</code>, and lazy refill (<code>MAX_WAND_REFILL_PASSES = 3</code> up to <code>MAX_WAND_BATCH = 4096</code>, then full-drain fallback) when rows are discarded due to tombstones or overwrites. Existing top-K rules remain in force (<code>CL</code> downgraded to <code>ONE</code>/<code>LOCAL_ONE</code>/<code>NODE_LOCAL</code>, no <code>OFFSET</code>, no aggregation, <code>LIMIT &lt;= MAX_TOP_K</code>).</p>
+      <h4>Measured overhead</h4>
+      <p>In measured benchmarks, the scoring data makes <code>JA</code> 2.9%&ndash;3.2% larger than <code>JA</code> without scoring data and 48% smaller than <code>GA</code>. Queries that do not rank by BM25 (<code>=</code>, prefix, <code>LIKE</code> or filter-only) open directly at the posting blocks and pay no decoding cost. On selective multi-term searches (for example four or more words or a rare word where intersection alone leaves few candidates), always checking score bounds ran roughly 0.80&times; as fast as <code>JA</code> without scoring data while still outperforming <code>GA</code> by roughly 1.8&times;&ndash;2.1&times;, so bypassing score bounds recovers that overhead.</p>
+      <h4>Fallbacks, ordering and limits</h4>
+      <ul>
+        <li><strong>Fallbacks:</strong> Falls back to standard inverted scoring when older pre-<code>ED</code> SSTables lack total term counts or when a query omits <code>LIMIT</code>.</li>
+        <li><strong>Ordering and deleted candidates:</strong> Produces the same <code>(score DESC, rowId ASC)</code> order as existing BM25 scoring. When deletions or overwrites discard top candidates, Cassandra refills lazily up to three passes before scanning the remaining matches.</li>
+        <li><strong>Existing top-K limits:</strong> Consistency level downgrades to <code>ONE</code>, <code>LOCAL_ONE</code> or <code>NODE_LOCAL</code>, with no <code>OFFSET</code>, no aggregation and <code>LIMIT &lt;= MAX_TOP_K</code>.</li>
+      </ul>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Implemented via <code>V10LiteralIndexSearcher.orderByBM25</code> and <code>V10Bm25Scorer</code> (<code>scoreSingleTerm</code>, <code>scoreMultiTerm</code>) for indexes where <code>isLiteral &amp;&amp; isAnalyzed &amp;&amp; !isCollection</code>. Non-BM25 queries open directly at <code>blocksStart</code>. Falls back to <code>InvertedIndexSearcher.orderByBM25</code> when <code>orderer.bm25stats.hasOldFormatIndex()</code> is true. Preserves exact parity with <code>BM25Utils.termScore</code> via <code>FLOAT_ROUNDING_GUARD</code>, <code>Math.nextUp((float) ub) &lt;= thresh</code> and lazy refill (<code>MAX_WAND_REFILL_PASSES = 3</code> up to <code>MAX_WAND_BATCH = 4096</code>). Updating <code>Plan.Bm25IndexScan.estimateCost</code> reflects skipping on opt-in <code>JA</code> deployments; <code>Version.LATEST</code> remains <code>GA</code> unless changed.</p>
+      </details>
       <div class="files-line"><strong>Files:</strong> <code>Version.java</code>, <code>Plan.java</code>, <code>V10LiteralIndexSearcher.java</code>, <code>V10Bm25Scorer.java</code></div>
     </article>
 
     <article class="feat-card tier1" id="t1-filtered">
       <div class="feat-head">
-        <h3>2.2 Filtered BM25 (<code>WHERE ... ORDER BY BM25</code>) via In-WAND Filter Bitsets</h3>
+        <h3>2.2 Apply filters while ranking (<code>WHERE ... ORDER BY BM25</code>)</h3>
         <div class="feat-tags">
           <span class="pill pill-t1">Tier 1</span>
           <span class="pill pill-ja">Track C</span>
           <span class="pill">Phase 1 &middot; M</span>
         </div>
       </div>
+      <p>Filters rows by ordinary columns and returns the highest-scoring matches in one query.</p>
       <pre><code>SELECT id, title FROM articles
 WHERE tenant_id = 'acme' AND published_at &gt;= '2026-01-01'
 ORDER BY body BM25 OF 'storage attached index'
 LIMIT 20;</code></pre>
-      <p><strong>Current Cliff &amp; Design:</strong> Today <code>QueryController</code> picks either <code>Plan.KeysSort</code> (filter-then-sort through <code>InvertedIndexSearcher.orderResultsByBM25</code>, which reads base SSTable text cells and re-runs the Lucene analyzer on disk data) or <code>Plan.Bm25IndexScan</code> (unfiltered WAND with post-filtering, causing repeated refills on selective filters). Passing a segment-local <code>PostingList</code> or <code>V10RowIdSet</code> bitset directly into <code>V10Bm25Scorer</code> as a zero-IDF conjunctive cursor (<code>idf = 0.0</code>, <code>upperBound = 0.0</code>) lets a sparse filter drive <code>advanceBlockTo</code> and <code>advanceRowInBlock</code> directly, or gates dense filters before frequency decoding and <code>DocLengthsReader</code> I/Os.</p>
+      <h4>Available today and proposed change</h4>
+      <p>Today Cassandra may read and analyze matching text again, or rank rows before discarding those that fail the filter. A selective filter can make either approach expensive.</p>
+      <p>The proposed scorer would use the filter to skip rows before calculating their scores. The filter would affect which rows qualify without contributing to their relevance scores.</p>
       <div class="callout warn">
-        <p><strong>Multi-SSTable Overwrite Safety:</strong> A filter bitset built from an older SSTable must never exclude a row whose filtered regular column was updated to a matching value in a newer SSTable while its BM25 text column was never rewritten. Restrict segment-local filter pushdown to predicates over immutable primary-key columns (partition or clustering keys), or segments where newer SSTables and memtables hold no updates for the filtered column, or union the bitset with primary keys touched by newer sources for that column. Base-row reconciliation and <code>FilterTree</code> evaluation still run on every returned candidate. Keep the new plan choice behind a setting defaulting to today&rsquo;s behavior until validated.</p>
+        <p><strong>Handling newer updates safely:</strong> A newer update can change whether an older row matches. Cassandra must account for those updates before excluding rows and must still verify the final candidates against the current data.</p>
+        <p>Restrict segment-local filter skipping to three safe cases: predicates on immutable primary-key columns (partition or clustering keys), segments where newer SSTables and memtables hold no updates for the filtered column, or filters unioned with primary keys touched by newer sources for that column. Keep the new planner choice behind a setting that defaults to today&rsquo;s behavior until validated.</p>
       </div>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Today <code>QueryController</code> chooses either <code>Plan.KeysSort</code> (which calls <code>InvertedIndexSearcher.orderResultsByBM25</code>, reading base SSTable text cells and re-analyzing them) or unfiltered <code>Plan.Bm25IndexScan</code> (post-filtering with repeated refills). Passing a segment-local <code>PostingList</code> or <code>V10RowIdSet</code> bitset into <code>V10Bm25Scorer</code> as a zero-IDF filter cursor (<code>idf = 0.0</code>, <code>upperBound = 0.0</code>) lets sparse filters drive <code>advanceBlockTo</code> and <code>advanceRowInBlock</code> or gates dense filters before frequency decoding and <code>DocLengthsReader</code> reads. Base-row reconciliation and <code>FilterTree</code> still evaluate every returned candidate.</p>
+      </details>
       <div class="files-line"><strong>Files:</strong> <code>V10Bm25Scorer.java</code>, <code>V10LiteralIndexSearcher.java</code>, <code>IndexSearcher.java</code>, <code>Segment.java</code>, <code>QueryController.java</code>, <code>Plan.java</code></div>
     </article>
 
     <article class="feat-card tier1" id="t1-like">
       <div class="feat-head">
-        <h3>2.3 DFA-Accelerated <code>LIKE</code> (<code>prefix%</code>, <code>%infix%</code>, <code>%suffix</code>, <code>a%b</code>, <code>a_c%</code>)</h3>
+        <h3>2.3 Skip impossible matches in <code>LIKE</code> searches</h3>
         <div class="feat-tags">
           <span class="pill pill-t1">Tier 1</span>
           <span class="pill pill-ja">Track B</span>
           <span class="pill">Phase 1 &middot; S</span>
         </div>
       </div>
+      <p>Finds rows matching suffix, substring or wildcard patterns without scanning every indexed string.</p>
       <pre><code>SELECT id, email FROM users WHERE email LIKE '%@example.com';
 SELECT id, path FROM files WHERE path LIKE '/var/log/%error_2026%';</code></pre>
-      <p><strong>Codebase Gap to Wire:</strong> <code>LikePatterns</code> already compiles non-prefix <code>LIKE</code> predicates into cached UTF-8 <code>CompiledAutomaton</code> instances, and <code>V10UpperTrie.collectAutomatonBlocks</code> plus <code>V10StringLeafBlock.scanAutomatonTerms</code> (with <code>DfaLiveTable</code> 8-entry restart-bucket skipping) are implemented in <code>JA</code> v4 (<code>V10DictionaryReader.visitAutomaton</code>). However, CQL <code>LIKE</code> queries execute via <code>V10LiteralIndexSearcher.searchPosting</code> &rarr; <code>V10DictionaryReader.rangeMatch</code> (and <code>OrderedPostingsIterator</code> for ordered <code>LIKE</code>), which currently scan every leaf block linearly via <code>V10StringLeafBlock.scanAutomaton</code> without invoking <code>collectAutomatonBlocks</code> or <code>DfaLiveTable</code>.</p>
-      <p><strong>Wiring Impact &amp; Caveats:</strong> Routing <code>rangeMatch</code> and <code>OrderedPostingsIterator</code> through <code>collectAutomatonBlocks</code> and <code>DfaLiveTable</code> requires zero wire or on-disk changes. <code>DfaLiveTable.forAutomaton</code> caps precomputation at <code>MAX_CACHED_STATES = 16_384</code> and falls back to linear block scanning above that limit. <code>LIKE</code> stays restricted to non-analyzed, non-collection <code>text</code>/<code>ascii</code> columns (<code>IndexContext.supportsLikeQueries()</code>).</p>
+      <h4>Available today and proposed change</h4>
+      <p>For patterns such as <code>'%@example.com'</code>, Cassandra currently scans every block of indexed strings. <code>JA</code> already has a way to skip blocks that cannot match. The remaining work is to use it for both ordinary and ordered <code>LIKE</code> queries.</p>
+      <h4>Limitations</h4>
+      <p>Complex patterns can fall back to a full scan. The existing restriction to unanalyzed, non-collection <code>text</code> and <code>ascii</code> columns still applies, and no format or wire changes are required.</p>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p><code>LikePatterns</code> compiles non-prefix <code>LIKE</code> predicates into cached UTF-8 <code>CompiledAutomaton</code> instances, and <code>V10UpperTrie.collectAutomatonBlocks</code> plus <code>V10StringLeafBlock.scanAutomatonTerms</code> (with <code>DfaLiveTable</code> 8-entry restart-bucket skipping, capped at <code>MAX_CACHED_STATES = 16_384</code>) exist in <code>V10DictionaryReader.visitAutomaton</code>. Wiring <code>V10DictionaryReader.rangeMatch</code> and <code>OrderedPostingsIterator</code> to invoke them replaces the current linear <code>scanAutomaton</code> pass. Eligibility stays governed by <code>IndexContext.supportsLikeQueries()</code>.</p>
+      </details>
       <div class="files-line"><strong>Files:</strong> <code>V10DictionaryReader.java</code>, <code>V10StringLeafBlock.java</code></div>
     </article>
 
     <article class="feat-card tier1" id="t1-ranges">
       <div class="feat-head">
-        <h3>2.4 Literal String Ranges (<code>&lt;, &lt;=, &gt;, &gt;=</code>) &amp; <code>ORDER BY text_col ASC/DESC</code></h3>
+        <h3>2.4 Search ranges and sort text (<code>&lt;, &lt;=, &gt;, &gt;=</code> and <code>ORDER BY</code>)</h3>
         <div class="feat-tags">
           <span class="pill pill-t1">Tier 1</span>
           <span class="pill pill-ja">Track F</span>
           <span class="pill">Phase 1 &middot; S</span>
         </div>
       </div>
+      <p>Filters text by alphabetical range and returns rows sorted by an indexed column.</p>
       <pre><code>SELECT id, sku FROM catalog WHERE sku &gt;= 'AA-100' AND sku &lt; 'AB-000';
 SELECT id, name FROM catalog WHERE category = 'books' ORDER BY name DESC LIMIT 50;</code></pre>
-      <p><strong>Exact Codebase Status:</strong> Literal ranges (<code>&lt;, &lt;=, &gt;, &gt;=</code>) are already supported on non-analyzed, non-collection <code>text</code>, <code>ascii</code>, and <code>boolean</code> columns via <code>IndexContext.supportsLiteralRangeQueries()</code> and execute on <code>JA</code> through <code>exp.isLiteralTermRange()</code>. Note that CQL does <strong>not</strong> define a <code>BETWEEN</code> keyword in <code>Parser.g</code> or <code>Lexer.g</code> today; <code>BETWEEN</code> parser sugar is placed in <a href="#t2-fuzzy">Tier 2.3</a>. Regular-column <code>ORDER BY text_col ASC/DESC</code> is already enabled by default (<code>SAI_ENABLE_GENERAL_ORDER_BY = true</code>) using <code>V10DictionaryReader.orderedPostings</code> and <code>prevBlockDelta</code> reverse pointers.</p>
-      <p><strong>Restrictions Lifted in Tier 1:</strong> (1) Lift <code>column.isRegular()</code> in <code>IndexContext.supports(ORDER_BY_ASC/DESC)</code> so static and primary-key columns support general <code>ORDER BY</code> (reusing <code>QueryController.expandPartitionKeys</code> and static-column safety rules). (2) Verify combined <code>WHERE</code> range slices always push down into <code>V10LiteralIndexSearcher.openOrderedPostings</code>. (3) Add <code>InetAddressType</code> decode support to unlock <code>ORDER BY ip_addr</code> (while <code>DecimalType</code> and <code>IntegerType</code> remain truncated to 24/20 bytes and require base-row tie-breaking before lifting). Analyzed columns stay disallowed because tokens do not preserve whole-value order.</p>
+      <h4>What already works</h4>
+      <p>Range queries (<code>&lt;, &lt;=, &gt;, &gt;=</code>) already work on unanalyzed, non-collection <code>text</code>, <code>ascii</code> and <code>boolean</code> columns. Sorting by an indexed regular column (<code>ORDER BY name ASC/DESC</code>) is also enabled by default. CQL does not yet define a <code>BETWEEN</code> keyword, which is proposed in <a href="#t2-fuzzy">&sect;3.3</a>.</p>
+      <h4>What would change</h4>
+      <ul>
+        <li>Allow indexed <code>ORDER BY</code> on static and primary-key columns, not only regular columns.</li>
+        <li>Verify that combined <code>WHERE</code> range filters always narrow the ordered scan instead of filtering afterwards.</li>
+        <li>Add IP address (<code>inet</code>) decoding so queries can sort on indexed <code>inet</code> columns.</li>
+      </ul>
+      <h4>Limitations</h4>
+      <p>Analyzed text columns remain disallowed for range and <code>ORDER BY</code> queries because splitting text into words does not preserve whole-value order. Arbitrary-precision <code>decimal</code> and <code>varint</code> values are truncated in the index and need base-row tie-breaking before supporting indexed sorting.</p>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Literal ranges run via <code>IndexContext.supportsLiteralRangeQueries()</code> and <code>exp.isLiteralTermRange()</code>; general sorting uses <code>SAI_ENABLE_GENERAL_ORDER_BY = true</code>, <code>V10DictionaryReader.orderedPostings</code> and <code>prevBlockDelta</code> reverse pointers. Lifting <code>column.isRegular()</code> in <code>IndexContext.supports(ORDER_BY_ASC/DESC)</code> reuses <code>QueryController.expandPartitionKeys</code> and static-column safety checks. Verify combined range pushdown into <code>V10LiteralIndexSearcher.openOrderedPostings</code> and add <code>InetAddressType</code> decode support (<code>DecimalType</code> and <code>IntegerType</code> truncate to 24 and 20 bytes).</p>
+      </details>
       <div class="files-line"><strong>Files:</strong> <code>IndexContext.java</code>, <code>StatementRestrictions.java</code>, <code>QueryController.java</code>, <code>Plan.java</code>, <code>TypeUtil.java</code></div>
     </article>
 
     <article class="feat-card tier1" id="t1-count">
       <div class="feat-head">
-        <h3>2.5 <code>COUNT(*)</code> Pushdown Over Section B &amp; Numeric Aux Pyramid</h3>
+        <h3>2.5 Count matching rows without reading unnecessary data (<code>COUNT(*)</code>)</h3>
         <div class="feat-tags">
           <span class="pill pill-t1">Tier 1</span>
           <span class="pill pill-ja">Track F</span>
           <span class="pill">Phase 2 &middot; M</span>
         </div>
       </div>
+      <p>Counts matching rows using stored index counts when provably exact, or reads only the columns needed to verify live rows.</p>
       <pre><code>SELECT COUNT(*) FROM events WHERE status = 'OPEN';
 SELECT COUNT(*) FROM metrics WHERE latency_ms &gt;= 100 AND latency_ms &lt; 500;</code></pre>
-      <p>Today <code>SELECT COUNT(*)</code> streams every matching row from base SSTables through <code>AggregateFcts.countRowsFunction</code>. Although <code>JA</code> stores exact per-term counts in <code>V10SectionB</code> and per-group counts in <code>V10DictionaryReader.auxLevelCounts</code>, Cassandra cannot blindly sum posting counts because of multi-SSTable overwrites, row/range/partition tombstones, TTL expirations, multi-replica reconciliation at <code>CL &gt; ONE</code>, and collection/analyzed multiplicity. Execution must split cleanly into three safety paths:</p>
+      <h4>Why stored counts cannot always be used directly</h4>
+      <p>Today <code>SELECT COUNT(*)</code> reads every matching row from the base table. <code>JA</code> stores counts for indexed values and numeric ranges, yet adding those counts can give the wrong answer when a row has been updated, deleted or expired, appears in several files, belongs to a collection or analyzed column, or requires reconciliation across replicas at higher consistency levels.</p>
       <div class="three-col">
         <div class="mini-card safe-a">
-          <h4>Safe Path A: Exact Zero-Base-Read</h4>
-          <p>Only when <code>CL</code> is <code>ONE</code>/<code>LOCAL_ONE</code>/<code>NODE_LOCAL</code>, single non-collection non-analyzed equality or range, empty memtable for the token range, at most one SSTable per disjoint token range, and <code>maxLocalDeletionTime == Cell.NO_DELETION_TIME</code> with zero partition/range deletions. Sums <code>V10SectionB</code> + <code>auxLevelCounts</code> in O(log N) I/O.</p>
+          <h4>Count directly from the index</h4>
+          <p>Used only when Cassandra can prove that every matching row is live and counted once: consistency level <code>ONE</code>, <code>LOCAL_ONE</code> or <code>NODE_LOCAL</code>; a single unanalyzed, non-collection equality or range filter; an empty memtable for the token range; at most one SSTable per disjoint token range; and zero deletions or TTL expirations.</p>
         </div>
         <div class="mini-card safe-b">
-          <h4>Safe Path B: Minimal-Column Exact</h4>
-          <p>For general mutable tables with overlaps, tombstones, TTLs, or <code>CL &gt; ONE</code>. Keeps <code>ColumnFilter</code> restricted to indexed columns required by <code>FilterTree</code> (skipping wide non-indexed columns), and deduplicates <code>PrimaryKey</code>s via <code>PrimaryKeyMap</code> when overlapping SSTables have zero deletions on immutable columns.</p>
+          <h4>Read only the columns needed</h4>
+          <p>Used for mutable tables with overlapping files, deletions, TTLs or consistency levels above <code>ONE</code>. Reads only the indexed columns needed to verify the filter (skipping wide non-indexed columns), and deduplicates primary keys when overlapping SSTables have no deletions on immutable columns.</p>
         </div>
         <div class="mini-card safe-c">
-          <h4>Safe Path C: Explicit Approximate</h4>
-          <p>Opt-in <code>APPROX_COUNT(*)</code> or <code>WITH count_options = {'approximate': 'true'}</code> summing <code>V10SectionB</code> + <code>auxLevelCounts</code> directly with a client warning when tombstones or overlaps exist. Standard <code>SELECT COUNT(*)</code> never returns approximate counts silently.</p>
+          <h4>Estimate only when requested</h4>
+          <p>An opt-in <code>APPROX_COUNT(*)</code> query or <code>WITH count_options = {'approximate': 'true'}</code> sums stored index counts directly and sends a warning when overlapping files or deletions may affect the result. Ordinary <code>COUNT(*)</code> always returns an exact count.</p>
         </div>
       </div>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Replaces full-row streaming through <code>AggregateFcts.countRowsFunction</code>. Exact index-only counts sum <code>V10SectionB</code> counts and <code>V10DictionaryReader.auxLevelCounts</code> in O(log N) I/O when <code>maxLocalDeletionTime == Cell.NO_DELETION_TIME</code> and no partition or range deletions exist. The verified path restricts <code>ColumnFilter</code> to columns referenced by <code>FilterTree</code> and deduplicates via <code>PrimaryKeyMap</code>.</p>
+      </details>
       <div class="files-line"><strong>Files:</strong> <code>V10DictionaryReader.java</code>, <code>V10SectionB.java</code>, <code>StorageAttachedIndexSearcher.java</code>, <code>QueryController.java</code>, <code>SelectStatement.java</code></div>
     </article>
 
     <article class="feat-card tier1" id="t1-zstd">
       <div class="feat-head">
-        <h3>2.6 Optional <code>'compression'</code> Option &amp; 16 KiB Per-Segment Zstd Dictionaries</h3>
+        <h3>2.6 Compress repeated text with shared dictionaries</h3>
         <div class="feat-tags">
           <span class="pill pill-t1">Tier 1</span>
           <span class="pill pill-ja">Track A</span>
           <span class="pill">Phase 2 &middot; M</span>
         </div>
       </div>
+      <p>Shrinks indexes on repetitive strings such as URLs, paths and identifiers by sharing a small compression dictionary across each segment.</p>
       <pre><code>CREATE INDEX idx_url ON pages (url) USING 'sai'
 WITH OPTIONS = {
     'compression': '{"class": "ZstdCompressor", "chunk_length_in_kb": 4, "compression_level": 3}'
 };</code></pre>
-      <p><strong>Current State &amp; Dictionary Upgrade:</strong> Key-only Section A compression is already live in <code>IndexCompressionOptions</code>, <code>IndexWriterConfig.COMPRESSION</code>, and <code>V10BlockCodec</code> with <code>StorageCompatibilityMode</code> and <code>MessagingService.supportsSaiBlockCompression</code> peer guards. Because 4 KiB leaf blocks give plain Zstd limited match history, training an optional <strong>16 KiB per-segment Zstd dictionary</strong> via <code>ZstdDictTrainer</code> (already available in <code>zstd-jni 1.6.0-2</code>) on compaction/rebuild segments above 32 blocks cuts <code>TERMS_DATA</code> size another 20% to 45% on repetitive URLs, keys, and English tokens.</p>
-      <p><strong>Layout &amp; Lifecycle:</strong> Store the 16 KiB dictionary page-checksummed inside <code>TERMS_DATA</code> between <code>blocksEnd</code> and <code>trieRoot</code>, record <code>dict_start</code> and <code>dict_len</code> in <code>V10SegmentMeta</code> (with <code>FLAG_SECTION_A_DICT</code> in <code>V10BlockCodec</code>), read through <code>StorageProvider</code> without mmap, load one reusable <code>ZstdDictDecompress</code> per opened segment (counted in <code>indexFileCacheSize()</code> and closed safely via <code>AtomicBoolean closed</code>), and gate emission behind peer/compatibility checks.</p>
+      <h4>Available today and proposed change</h4>
+      <p>Optional block compression for indexed values already works in <code>JA</code>. Small 4 KiB index pages give compression little history to work with. A shared 16 KiB Zstd dictionary trained on larger segments (over 32 blocks during compaction or index rebuild) can capture repeated parts of URLs, keys and words, reducing dictionary storage by an estimated 20%&ndash;45%.</p>
+      <h4>Storage and compatibility</h4>
+      <p>The dictionary is stored with page checksums inside the segment, read through Cassandra&rsquo;s storage provider without mmap, loaded once per opened segment and accounted for in cache sizing. Nodes write shared dictionaries only after compatibility and peer checks confirm that all nodes can read them.</p>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Extends <code>IndexCompressionOptions</code>, <code>IndexWriterConfig.COMPRESSION</code> and <code>V10BlockCodec</code> (already guarded by <code>StorageCompatibilityMode</code> and <code>MessagingService.supportsSaiBlockCompression</code>). Trains a 16 KiB dictionary via <code>ZstdDictTrainer</code> (<code>zstd-jni 1.6.0-2</code>), writes it between <code>blocksEnd</code> and <code>trieRoot</code> in <code>TERMS_DATA</code>, records <code>dict_start</code> and <code>dict_len</code> in <code>V10SegmentMeta</code> with <code>FLAG_SECTION_A_DICT</code>, caches one <code>ZstdDictDecompress</code> per segment (tracked in <code>indexFileCacheSize()</code> and closed via <code>AtomicBoolean</code>).</p>
+      </details>
       <div class="files-line"><strong>Files:</strong> <code>IndexCompressionOptions.java</code>, <code>V10SegmentMeta.java</code>, <code>V10DictionaryWriter.java</code>, <code>V10DictionaryReader.java</code>, <code>V10BlockCodec.java</code></div>
     </article>
 
     <article class="feat-card tier1" id="t1-norms">
       <div class="feat-head">
-        <h3>2.7 1-Byte <code>SmallFloat</code> Norms, Per-Load 4 KiB CRC32C &amp; Single-Wait Multi-Term Prefetch</h3>
+        <h3>2.7 Reduce storage and read waits</h3>
         <div class="feat-tags">
           <span class="pill pill-t1">Tier 1</span>
           <span class="pill pill-ja">Track A</span>
           <span class="pill">Phase 1 (S) &amp; Phase 2 (M)</span>
         </div>
       </div>
+      <p>Three storage and read-path changes that verify data on load, reduce waits on remote storage and optionally shrink stored document lengths.</p>
       <div class="three-col">
         <div class="mini-card safe-a">
-          <h4>4 KiB <code>PageCheck</code> (Live)</h4>
-          <p><code>V10OnDiskFormat.pageCheckFor</code> + <code>V10PageChecksums</code> + <code>InlinePageCheck</code> verify inline CRC32C trailers at bytes <code>4092..4095</code> on chunk load with zero whole-file scan and zero mmap.</p>
+          <h4>Check each page as it loads (In <code>JA</code>)</h4>
+          <p>Every 4 KiB index page carries a CRC32C checksum checked when loaded from storage. Cassandra detects corrupt index pages without scanning whole files or requiring mmap.</p>
         </div>
         <div class="mini-card safe-b">
-          <h4>Multi-Term <code>Prefetches</code> (Phase 1)</h4>
-          <p>Wire <code>V10DictionaryReader.probeTermsToLeaves</code>, <code>askLeafBlocks</code>, and <code>askExternalPostings</code> into <code>V10LiteralIndexSearcher.orderByBM25</code> (plus <code>:</code> and <code>IN</code>) to collapse <code>O(terms &times; depth)</code> sequential network-storage RTTs into 2&ndash;3 parallel waits.</p>
+          <h4>Fetch terms together (Phase 1)</h4>
+          <p>Multi-word searches currently look up terms one after another. Requesting index pages for several search terms in parallel reduces remote-storage waits to 2&ndash;3 round trips.</p>
         </div>
         <div class="mini-card safe-c">
-          <h4>1-Byte <code>SmallFloat</code> Norms (Phase 2)</h4>
-          <p>Replace 4-byte <code>DOC_LENGTHS</code> ints with 1-byte <code>V10Bm25Impacts.encodeNorm</code> values (4x smaller; 3 &rarr; 2 open files per BM25 index if folded into <code>TERMS_DATA</code>). Behind a config flag defaulting to exact ints; adopt uniform <code>SmallFloat</code> decoding in <code>BM25Utils</code> for cross-segment score consistency.</p>
+          <h4>Store document lengths in one byte (Phase 2)</h4>
+          <p>Optionally store approximate document lengths in one byte instead of four (4&times; smaller, and one fewer open file per BM25 index if folded into the terms file). Defaults to exact four-byte lengths behind a setting, and is separate from the always-written Block-Max WAND scoring data in <a href="#t1-wand">&sect;2.1</a>.</p>
         </div>
       </div>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Page checks use <code>V10OnDiskFormat.pageCheckFor</code>, <code>V10PageChecksums</code> and <code>InlinePageCheck</code> at bytes <code>4092..4095</code>. Multi-term batching wires existing <code>V10DictionaryReader.probeTermsToLeaves</code>, <code>askLeafBlocks</code> and <code>askExternalPostings</code> into <code>V10LiteralIndexSearcher.orderByBM25</code> (plus <code>:</code> and <code>IN</code>). Optional one-byte lengths reuse <code>V10Bm25Impacts.encodeNorm</code> (<code>SmallFloat</code>) with a <code>V10SegmentMeta</code> encoding tag and uniform <code>BM25Utils</code> decoding so scores stay consistent across segments.</p>
+      </details>
       <div class="files-line"><strong>Files:</strong> <code>V10LiteralIndexSearcher.java</code>, <code>V10OnDiskFormat.java</code>, <code>V10LiteralIndexWriter.java</code>, <code>V10SegmentMeta.java</code>, <code>DocLengthsReader.java</code>, <code>BM25Utils.java</code></div>
     </article>
   </section>
 
   <!-- SECTION 4: TIER 2 WITH INTERACTIVE SYNTAX SWITCHERS -->
   <section id="tier2">
-    <h2>Tier 2: Low-Friction Extensions to Existing CQL Syntax</h2>
-    <p>Each Tier 2 capability compares CQL grammar, <code>WITH</code> option, and query-string alternatives interactively below. All Tier 2 features require <strong>zero native protocol version change</strong> (standard bind types and <code>ROWS</code> responses; driver query-builder DSL helpers are optional convenience only).</p>
+    <h2>Tier 2: New search options and operators</h2>
+    <p>These features add new search options or operators to CQL. Developers can send them through existing client protocol versions using ordinary bound values and receive ordinary row results. Each section compares the proposed syntax with two alternatives.</p>
 
     <!-- 3.1 Disjunctive OR & MSM -->
     <article class="feat-card tier2" id="t2-or">
       <div class="feat-head">
-        <h3>3.1 Disjunctive (<code>OR</code>) &amp; <code>minimum_should_match</code> BM25</h3>
+        <h3>3.1 Match any term or require a minimum (<code>OR</code> and <code>minimum_should_match</code>)</h3>
         <div class="feat-tags">
           <span class="pill pill-t2">Tier 2</span>
           <span class="pill pill-ja">Track C</span>
           <span class="pill">Phase 2 &middot; L</span>
         </div>
       </div>
-      <p>Today <code>ORDER BY col BM25 OF 'a b c' LIMIT 10</code> is strictly conjunctive (<code>AND</code>), because <code>QueryController.intersectWhereClauseWithBM25Terms</code>, <code>TrieMemtableIndex.orderBy</code>, <code>BM25Utils.EagerDocTF.createFromDocument</code>, and <code>V10Bm25Scorer.scoreMultiTerm</code> require every analyzed query term to match.</p>
+      <p>Today a BM25 search for <code>distributed database raft</code> requires all three words. With <code>minimum_should_match</code> set to <code>2</code>, a row containing any two would qualify.</p>
 
       <div class="syntax-box" data-syntax-group="or">
         <div class="syntax-header">
-          <span class="filter-label">Compare CQL Syntax Options</span>
+          <span class="filter-label">Compare CQL syntax options</span>
           <div class="seg-bar">
             <button type="button" class="seg-btn active t2-tab" data-syn="or-a">A: WITH bm25_options (Rec.)</button>
             <button type="button" class="seg-btn" data-syn="or-b">B: ORDER BY clause</button>
@@ -1369,48 +1442,55 @@ WITH OPTIONS = {
           </div>
         </div>
         <div class="syntax-pane active" data-pane="or-a">
-          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL Grammar: WITH Option</span><span class="pill pill-t1">Native Protocol: None</span><span>Reuses existing <code>K_WITH properties</code> grammar (<code>Parser.g:277</code>) alongside <code>ann_options</code> and <code>optimizer_options</code>.</span></div>
+          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL syntax: WITH option</span><span class="pill pill-t1">Client protocol: None</span><span>Keeps search text separate from matching options and reuses existing <code>WITH</code> properties.</span></div>
           <pre><code>SELECT id, title FROM docs
 ORDER BY body BM25 OF 'distributed database raft'
 LIMIT 10
 WITH bm25_options = {'operator': 'or', 'minimum_should_match': '2'};</code></pre>
-          <p class="note">Backed by a new <code>BM25Options</code> bitflag serializer on <code>RowFilter</code> (mirroring <code>ANNOptions.Serializer</code>). Supports integer or percentage <code>minimum_should_match</code> (such as <code>'75%'</code>) and cleanly hosts future knobs (<code>slop</code>, <code>fuzziness</code>, <code>field_weights</code>).</p>
+          <p class="note">Accepts either an integer or a percentage (such as <code>'75%'</code>) and holds future options such as phrase distance, spelling tolerance and field weights in one place.</p>
         </div>
         <div class="syntax-pane" data-pane="or-b">
-          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">CQL Grammar: New Keywords</span><span class="pill pill-t1">Native Protocol: None</span><span>Adds unreserved keywords to <code>Parser.g</code> <code>orderByClause</code>.</span></div>
+          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">CQL syntax: New keywords</span><span class="pill pill-t1">Client protocol: None</span><span>Readable for one setting, though verbose as phrase, typo and weight options grow.</span></div>
           <pre><code>SELECT id, title FROM docs
 ORDER BY body BM25 OF 'distributed database raft' MINIMUM SHOULD MATCH 2
 LIMIT 10;</code></pre>
-          <p class="note">Readable for a single knob, though verbose and rigid as phrase slop, fuzziness, and field boosts are added later.</p>
+          <p class="note">Adds unreserved keywords to the <code>ORDER BY</code> clause for each individual search knob.</p>
         </div>
         <div class="syntax-pane" data-pane="or-c">
-          <div class="syntax-meta"><span class="pill pill-bad">Not Recommended</span><span class="pill">CQL Grammar: None</span><span class="pill pill-t1">Native Protocol: None</span><span>Overloads raw search text with boolean operators.</span></div>
+          <div class="syntax-meta"><span class="pill pill-bad">Not recommended</span><span class="pill">CQL syntax: None</span><span class="pill pill-t1">Client protocol: None</span><span>Embedding operators in a bound string could reinterpret literal user input.</span></div>
           <pre><code>SELECT id, title FROM docs
 ORDER BY body BM25 OF 'distributed OR database'
 LIMIT 10;</code></pre>
-          <p class="note">Ambiguous when natural-language user queries contain literal words <code>"OR"</code> or <code>"AND"</code>, and unsafe for bind variables (<code>BM25 OF ?</code>).</p>
+          <p class="note">Searches containing ordinary words such as <code>"OR"</code> or <code>"AND"</code> change meaning unexpectedly when passed through a bound parameter (<code>BM25 OF ?</code>).</p>
         </div>
       </div>
 
-      <p><strong>Execution &amp; Multi-Node IDF Mechanics:</strong> <code>V10Bm25Scorer</code> adds true pivot-based Block-Max WAND over docID-sorted cursors using each term&rsquo;s global max Pareto score, aligns cursors via <code>advanceBlockTo(pivotDoc)</code> without decoding payloads when block-max sums stay &le; threshold, and guards <code>df == 0</code> (dropping absent terms instead of short-circuiting to empty unless remaining terms &lt; <code>minShouldMatch</code>). <code>TrieMemtableIndex</code> and <code>EagerDocTF</code> switch to union / <code>K</code>-of-<code>N</code> thresholds. Because <code>DocBm25Stats</code> is currently aggregated locally per replica in <code>QueryController.searchTopKRows</code>, initial rollout stays single-RTT with a Phase 3 opt-in <code>'idf_scope': 'global'</code> pre-flight <code>BM25_STATS_REQ</code> verb for skewed rare-term disjunctive queries.</p>
+      <h4>How Cassandra would run it</h4>
+      <p>Cassandra would skip groups of rows that cannot score highly enough. A missing search term would rule out the query only if too few other terms remain to meet the requested minimum. Rows in memory would follow the same rules.</p>
+      <p>Initially each replica would use its own term statistics. A later option (Phase 3) would collect shared statistics before searching, at the cost of an extra network round trip.</p>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Today <code>QueryController.intersectWhereClauseWithBM25Terms</code>, <code>TrieMemtableIndex.orderBy</code>, <code>BM25Utils.EagerDocTF.createFromDocument</code> and <code>V10Bm25Scorer.scoreMultiTerm</code> require all terms. <code>V10Bm25Scorer</code> adds pivot-based Block-Max WAND over docID-sorted cursors using each term&rsquo;s global max score, advances via <code>advanceBlockTo(pivotDoc)</code> without decoding when upper bounds stay &le; threshold, and guards <code>df == 0</code> instead of short-circuiting unless remaining terms &lt; <code>minShouldMatch</code>. Backed by a <code>BM25Options</code> bitflag serializer on <code>RowFilter</code> (mirroring <code>ANNOptions.Serializer</code>) under <code>K_WITH properties</code> (<code>Parser.g:277</code>). Phase 3 adds opt-in <code>'idf_scope': 'global'</code> via a pre-flight <code>BM25_STATS_REQ</code> verb populating shared <code>DocBm25Stats</code>.</p>
+      </details>
       <div class="files-line"><strong>Files:</strong> <code>SelectOptions.java</code>, new <code>BM25Options.java</code>, <code>RowFilter.java</code>, <code>Orderer.java</code>, <code>V10Bm25Scorer.java</code>, <code>V10LiteralIndexSearcher.java</code>, <code>TrieMemtableIndex.java</code>, <code>BM25Utils.java</code>, <code>QueryController.java</code></div>
     </article>
 
     <!-- 3.2 Phrase & Proximity -->
     <article class="feat-card tier2" id="t2-phrase">
       <div class="feat-head">
-        <h3>3.2 Phrase &amp; Proximity Search (<code>"distributed database"</code>, <code>"distributed database"~3</code>)</h3>
+        <h3>3.2 Find words in order or close together (<code>PHRASE</code> and proximity)</h3>
         <div class="feat-tags">
           <span class="pill pill-t2">Tier 2</span>
           <span class="pill pill-ja">Track D</span>
           <span class="pill">Phase 2 &middot; L</span>
         </div>
       </div>
-      <p><strong>On-Disk Storage (Zero Format Bump Inside <code>JA</code>):</strong> Enabled opt-in via <code>'positions': 'true'</code> on analyzed non-collection indexes. Activates the already-reserved <code>V10PostingsWriter.DIR_FLAG_HAS_POSITIONS = 1 &lt;&lt; 3</code> flag and a free <code>V10BlockCodec</code> flag bit (<code>FLAG_HAS_POSITIONS = 1 &lt;&lt; 11</code>). Each 128-row external block appends <code>posPayloadLen</code> (VInt) plus delta-PFOR-128 positions after frequencies so non-phrase scans skip positions in O(1). <code>LuceneAnalyzer</code> exposes <code>PositionIncrementAttribute</code> and <code>TrieMemtableIndex</code> stores compact per-(term, row) position arrays.</p>
+      <p>A normal text index records which rows contain a word. Phrase search also needs to know where each word occurs. Enable <code>'positions': 'true'</code> when creating the index to store that information.</p>
+      <p>Cassandra first finds promising rows, then checks whether the words appear in the required order and within the allowed distance. The <code>slop</code> setting controls how many positions terms may move relative to an exact phrase. Ordinary searches can skip the position data. An existing index without positions must be rebuilt before it can answer phrase queries.</p>
 
       <div class="syntax-box" data-syntax-group="phr">
         <div class="syntax-header">
-          <span class="filter-label">Compare CQL Syntax Options</span>
+          <span class="filter-label">Compare CQL syntax options</span>
           <div class="seg-bar">
             <button type="button" class="seg-btn active t2-tab" data-syn="phr-a">A: PHRASE(...) + bm25_options (Rec.)</button>
             <button type="button" class="seg-btn" data-syn="phr-b">B: Overload ':' with quotes</button>
@@ -1418,101 +1498,115 @@ LIMIT 10;</code></pre>
           </div>
         </div>
         <div class="syntax-pane active" data-pane="phr-a">
-          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL Grammar: PHRASE(...) + WITH</span><span class="pill pill-t1">Native Protocol: None</span><span>Clean separation of ranked BM25 phrases and boolean filter predicates.</span></div>
+          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL syntax: PHRASE(...) + WITH</span><span class="pill pill-t1">Client protocol: None</span><span>Keeps search text separate from matching options and supports both ranked and filter queries.</span></div>
           <pre><code>-- Opt-in positional index
 CREATE INDEX idx_body ON articles (body) USING 'sai'
 WITH OPTIONS = {'index_analyzer': 'standard', 'positions': 'true'};
 
--- Ranked phrase/proximity (zero grammar change, bind-variable safe)
+-- Ranked phrase/proximity (no new grammar needed, safe with bound values)
 SELECT id, title FROM articles
 ORDER BY body BM25 OF 'distributed database' LIMIT 10
 WITH bm25_options = {'match_type': 'phrase', 'slop': 3};
 
--- Boolean predicate (modeled on GEO_DISTANCE in Parser.g:1830)
+-- Boolean predicate (modeled on GEO_DISTANCE)
 SELECT id FROM articles WHERE PHRASE(body, 'distributed database', 3);</code></pre>
-          <p class="note">Inside <code>V10Bm25Scorer</code>, proximity checks run on matched docIDs <em>after</em> Block-Max upper-bound pruning and <em>before</em> reading <code>docLengthsReader</code> or base SSTables. Missing <code>'positions': 'true'</code> fails cleanly with <code>FeatureNeedsIndexRebuildException</code>.</p>
+          <p class="note">Querying a phrase on an index built without <code>'positions': 'true'</code> returns an explicit error stating that the index must be rebuilt.</p>
         </div>
         <div class="syntax-pane" data-pane="phr-b">
-          <div class="syntax-meta"><span class="pill pill-bad">Not Recommended</span><span class="pill">CQL Grammar: None</span><span class="pill pill-t1">Native Protocol: None</span><span>Overloads existing <code>ANALYZER_MATCHES</code> (<code>:</code>).</span></div>
+          <div class="syntax-meta"><span class="pill pill-bad">Not recommended</span><span class="pill">CQL syntax: None</span><span class="pill pill-t1">Client protocol: None</span><span>Embedding quotes or <code>~</code> inside a bound string could reinterpret literal user input.</span></div>
           <pre><code>SELECT id FROM articles WHERE body : '"distributed database"~3';</code></pre>
-          <p class="note">Breaks backward compatibility for existing <code>:</code> queries containing literal quotes or <code>~</code>, and introduces query-syntax injection on bound user input.</p>
+          <p class="note">Changes the meaning of existing <code>:</code> queries that contain literal quotes or tilde characters.</p>
         </div>
         <div class="syntax-pane" data-pane="phr-c">
-          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">CQL Grammar: New Keyword</span><span class="pill pill-t1">Native Protocol: None</span><span>Adds infix operator keyword <code>MATCH_PHRASE</code>.</span></div>
+          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">CQL syntax: New keyword</span><span class="pill pill-t1">Client protocol: None</span><span>Concise for exact phrases, though passing an optional slop count is awkward.</span></div>
           <pre><code>SELECT id FROM articles WHERE body MATCH_PHRASE 'distributed database';</code></pre>
-          <p class="note">Clean for exact 0-slop phrases, though passing an optional integer slop argument fits more naturally into <code>PHRASE(col, query [, slop])</code> and <code>WITH bm25_options</code>.</p>
+          <p class="note">Works well for exact adjacent phrases, while <code>PHRASE(col, query, slop)</code> and <code>WITH bm25_options</code> take an integer slop parameter naturally.</p>
         </div>
       </div>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Activates reserved <code>V10PostingsWriter.DIR_FLAG_HAS_POSITIONS = 1 &lt;&lt; 3</code> and <code>V10BlockCodec</code> flag <code>FLAG_HAS_POSITIONS = 1 &lt;&lt; 11</code> inside <code>JA</code> with no format version bump. Each 128-row external block appends <code>posPayloadLen</code> (VInt) plus delta-PFOR-128 positions after frequencies so non-phrase scans skip positions in O(1). <code>LuceneAnalyzer</code> exposes <code>PositionIncrementAttribute</code> and <code>TrieMemtableIndex</code> stores per-(term, row) position arrays. Inside <code>V10Bm25Scorer</code>, proximity checks run after block-max pruning and before reading <code>DocLengthsReader</code> or base tables. Missing positions fail with <code>FeatureNeedsIndexRebuildException</code>. <code>PHRASE(...)</code> follows the <code>GEO_DISTANCE</code> pattern in <code>Parser.g:1830</code>.</p>
+      </details>
       <div class="files-line"><strong>Files:</strong> <code>V10PostingsWriter.java</code>, <code>V10PostingList.java</code>, <code>V10BlockCodec.java</code>, <code>V10SectionB.java</code>, <code>V10Bm25Scorer.java</code>, <code>RAMStringIndexer.java</code>, <code>TrieMemtableIndex.java</code>, <code>LuceneAnalyzer.java</code>, <code>Operator.java</code>, <code>Parser.g</code></div>
     </article>
 
     <!-- 3.3 Fuzzy, REGEX & BETWEEN -->
     <article class="feat-card tier2" id="t2-fuzzy">
       <div class="feat-head">
-        <h3>3.3 Fuzzy (<code>~1</code>, <code>~2</code>), <code>REGEX</code>/<code>RLIKE</code> &amp; <code>BETWEEN</code> Sugar</h3>
+        <h3>3.3 Match patterns, typos and inclusive ranges (<code>FUZZY</code>, <code>REGEX</code> and <code>BETWEEN</code>)</h3>
         <div class="feat-tags">
           <span class="pill pill-t2">Tier 2</span>
           <span class="pill pill-ja">Track B</span>
           <span class="pill">Phase 2 &middot; M</span>
         </div>
       </div>
-      <p>Reuses <code>JA</code>&rsquo;s existing DFA upper-trie traversal (<code>V10UpperTrie.collectAutomatonBlocks</code> + <code>DfaLiveTable</code> + <code>scanAutomatonTerms</code>) and Lucene&rsquo;s <code>LevenshteinAutomata</code> and <code>RegExp</code> compilers (already on the classpath) routed through <code>Expression.Op.AUTOMATON</code>.</p>
+      <p><code>FUZZY</code> accepts a limited number of spelling differences. <code>REGEX</code> matches a pattern. <code>BETWEEN</code> provides a shorter way to write inclusive lower and upper bounds.</p>
+      <p><code>FUZZY</code> and <code>REGEX</code> reuse <code>JA</code>&rsquo;s pattern-skipping index traversal. <code>BETWEEN</code> is different because the coordinator translates it directly into existing <code>&gt;=</code> and <code>&lt;=</code> comparisons without adding a new replica operator.</p>
 
       <div class="syntax-box" data-syntax-group="fuz">
         <div class="syntax-header">
-          <span class="filter-label">Compare CQL Syntax Options</span>
+          <span class="filter-label">Compare CQL syntax options</span>
           <div class="seg-bar">
             <button type="button" class="seg-btn active t2-tab" data-syn="fuz-a">A: REGEX, FUZZY(...) &amp; bm25_options (Rec.)</button>
             <button type="button" class="seg-btn" data-syn="fuz-b">B: Inline ~2 in ':' or BM25</button>
-            <button type="button" class="seg-btn" data-syn="fuz-c">C: BETWEEN Parser Sugar</button>
+            <button type="button" class="seg-btn" data-syn="fuz-c">C: BETWEEN range syntax</button>
           </div>
         </div>
         <div class="syntax-pane active" data-pane="fuz-a">
-          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL Grammar: REGEX / FUZZY</span><span class="pill pill-t1">Native Protocol: None</span><span>Explicit typed operators + bind-safe fuzzy BM25 option.</span></div>
-          <pre><code>-- Regex on non-analyzed text/ascii (K_REGEX / optional RLIKE alias)
+          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL syntax: REGEX / FUZZY</span><span class="pill pill-t1">Client protocol: None</span><span>Keeps patterns and edit distance as typed arguments, safe with bound values.</span></div>
+          <pre><code>-- Regex on unanalyzed text/ascii (REGEX or optional RLIKE alias)
 SELECT id, code FROM items WHERE code REGEX '[a-z]+-[0-9]{4}';
 
--- Fuzzy predicate (non-analyzed whole value or analyzed tokens)
+-- Fuzzy predicate (unanalyzed whole value or analyzed words)
 SELECT id, name FROM users WHERE FUZZY(name, 'cassandra', 2);
 
--- Fuzzy BM25 (zero grammar change; expands terms via visitAutomaton)
+-- Fuzzy BM25 (no new grammar needed)
 SELECT id FROM docs ORDER BY body BM25 OF 'casandra datbase' LIMIT 10
 WITH bm25_options = {'fuzziness': 1, 'prefix_length': 1};</code></pre>
         </div>
         <div class="syntax-pane" data-pane="fuz-b">
-          <div class="syntax-meta"><span class="pill pill-bad">Not Recommended</span><span class="pill">CQL Grammar: None</span><span class="pill pill-t1">Native Protocol: None</span><span>Embeds <code>~1</code> / <code>~2</code> inside raw query strings.</span></div>
+          <div class="syntax-meta"><span class="pill pill-bad">Not recommended</span><span class="pill">CQL syntax: None</span><span class="pill pill-t1">Client protocol: None</span><span>Embedding <code>~1</code> or <code>~2</code> in a bound string could reinterpret literal user input.</span></div>
           <pre><code>SELECT id FROM users WHERE name : 'cassandra~2';</code></pre>
-          <p class="note">Breaks literal <code>~</code> values in existing queries and prevents cleanly validating edit distance as a typed integer parameter.</p>
+          <p class="note">Breaks existing queries containing literal <code>~</code> characters and prevents validating the edit distance as an integer.</p>
         </div>
         <div class="syntax-pane" data-pane="fuz-c">
-          <div class="syntax-meta"><span class="pill pill-t1">Zero-Risk Bonus</span><span class="pill">CQL Grammar: BETWEEN</span><span class="pill pill-t1">Native Protocol: None</span><span>Pure coordinator desugaring in <code>Parser.g</code> to <code>GTE</code> + <code>LTE</code>.</span></div>
+          <div class="syntax-meta"><span class="pill pill-t1">Inclusive ranges</span><span class="pill">CQL syntax: BETWEEN</span><span class="pill pill-t1">Client protocol: None</span><span>Coordinator translates <code>BETWEEN</code> into <code>&gt;=</code> and <code>&lt;=</code> with no new replica operator.</span></div>
           <pre><code>SELECT id, sku FROM catalog WHERE sku BETWEEN 'AA-100' AND 'AB-999';
 SELECT id FROM metrics WHERE latency_ms BETWEEN 100 AND 500;</code></pre>
-          <p class="note">Zero new <code>Operator</code> IDs, zero replica wire changes, zero rolling-upgrade risk, and works immediately on both numeric and literal <code>JA</code> indexes.</p>
+          <p class="note">Works on both numeric and unanalyzed text <code>JA</code> indexes because replicas receive standard range comparisons.</p>
         </div>
       </div>
 
       <div class="callout warn">
-        <p><strong>Mandatory Guardrails &amp; Cost Limits:</strong> (1) Reuse <code>Operations.DEFAULT_DETERMINIZE_WORK_LIMIT</code> (10,000 states) and <code>LikePatterns</code>&rsquo;s 32 MiB weight-bounded <code>Caffeine</code> cache; disable <code>RegExp.INTERSECTION</code> and <code>RegExp.COMPLEMENT</code>. (2) Hard-cap <code>max_edits &lt;= 2</code>; require &ge;3 code points for <code>ed=1</code> and &ge;5 code points (or <code>prefix_length &gt;= 1</code>) for <code>ed=2</code>. (3) Cap expanded terms per query term via guardrail <code>sai_max_automaton_term_expansions</code> (default 50 for fuzzy BM25) with periodic <code>QueryContext.checkpointPeriodically</code> calls.</p>
+        <p><strong>Safety limits to prevent expensive scans:</strong></p>
+        <ul>
+          <li><strong>Pattern complexity:</strong> Cap automaton determinization at 10,000 states, reuse the 32 MiB bounded pattern cache and disable expensive regex intersection and complement operators.</li>
+          <li><strong>Permitted spelling edits:</strong> Cap <code>max_edits &lt;= 2</code>, requiring at least 3 code points for 1 edit and at least 5 code points (or <code>prefix_length &gt;= 1</code>) for 2 edits.</li>
+          <li><strong>Expanded terms and timeouts:</strong> Cap matched variants per query term via <code>sai_max_automaton_term_expansions</code> (default 50 for fuzzy BM25) and check query timeouts periodically during traversal.</li>
+        </ul>
       </div>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Compiles Lucene <code>RegExp</code> (disabling <code>RegExp.INTERSECTION</code> and <code>RegExp.COMPLEMENT</code>) and <code>LevenshteinAutomata</code> with <code>Operations.DEFAULT_DETERMINIZE_WORK_LIMIT</code> (10,000 states) in <code>LikePatterns</code>&rsquo;s 32 MiB <code>Caffeine</code> cache, executing via <code>Expression.Op.AUTOMATON</code>, <code>V10UpperTrie.collectAutomatonBlocks</code>, <code>DfaLiveTable</code> and <code>scanAutomatonTerms</code> with periodic <code>QueryContext.checkpointPeriodically</code> calls. <code>BETWEEN</code> desugars in <code>Parser.g</code> to <code>GTE</code> + <code>LTE</code>.</p>
+      </details>
       <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>Lexer.g</code>, <code>Operator.java</code>, <code>LikePatterns.java</code>, <code>SingleColumnRestriction.java</code>, <code>Expression.java</code>, <code>IndexContext.java</code>, <code>StorageAttachedIndexQueryPlan.java</code>, <code>RowFilter.java</code>, <code>V10DictionaryReader.java</code>, <code>V10Bm25Scorer.java</code></div>
     </article>
 
     <!-- 3.4 Multi-Column Composite SAI -->
     <article class="feat-card tier2" id="t2-composite">
       <div class="feat-head">
-        <h3>3.4 Multi-Column Composite SAI <code>(title, body)</code> &amp; Field Boosts</h3>
+        <h3>3.4 Give title matches more weight (Multi-column composite indexes)</h3>
         <div class="feat-tags">
           <span class="pill pill-t2">Tier 2</span>
           <span class="pill pill-ja">Track E</span>
           <span class="pill">Phase 3 &middot; L</span>
         </div>
       </div>
-      <p><strong>Grounded in Existing Code:</strong> <code>Parser.g:893-898</code> and <code>CreateIndexStatement.java:203-214</code> already parse multi-column targets for <code>CREATE CUSTOM INDEX</code>. Today <code>StorageAttachedIndex.validateOptions</code> (line 588) rejects comma-separated targets and <code>IndexContext</code> holds a single <code>ColumnMetadata</code>. Prefixing terms with a 1-byte <code>fieldId</code> (<code>0..254</code>) partitions ONE <code>TERMS_DATA</code> + <code>POSTING_LISTS</code> pair cleanly per field, while <code>V10PostingsWriter.setEncodedNorms(byte[])</code> already switches per-field norm arrays mid-segment.</p>
+      <p>One index could search both <code>title</code> and <code>body</code> while keeping each column&rsquo;s terms and document lengths separate. In the example below, a title match contributes three times its usual score.</p>
 
       <div class="syntax-box" data-syntax-group="cmp">
         <div class="syntax-header">
-          <span class="filter-label">Compare CQL Syntax Options</span>
+          <span class="filter-label">Compare CQL syntax options</span>
           <div class="seg-bar">
             <button type="button" class="seg-btn active t2-tab" data-syn="cmp-a">A: Tuple ORDER BY + bm25_options (Rec.)</button>
             <button type="button" class="seg-btn" data-syn="cmp-b">B: Index name in ORDER BY</button>
@@ -1520,7 +1614,7 @@ SELECT id FROM metrics WHERE latency_ms BETWEEN 100 AND 500;</code></pre>
           </div>
         </div>
         <div class="syntax-pane active" data-pane="cmp-a">
-          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL Grammar: Tuple ORDER BY</span><span class="pill pill-t1">Native Protocol: None</span><span>Declarative column tuple + bindable weights in <code>bm25_options</code>.</span></div>
+          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL syntax: Tuple ORDER BY</span><span class="pill pill-t1">Client protocol: None</span><span>Names the columns being searched and keeps weights bindable inside <code>bm25_options</code>.</span></div>
           <pre><code>CREATE CUSTOM INDEX idx_article_text ON articles (title, body)
 USING 'StorageAttachedIndex'
 WITH OPTIONS = {
@@ -1531,42 +1625,47 @@ WITH OPTIONS = {
 SELECT id, title FROM articles
 ORDER BY (title, body) BM25 OF 'raft consensus' LIMIT 10
 WITH bm25_options = {'field_weights': {'title': 3.0, 'body': 1.0}};</code></pre>
-          <p class="note">Phase 1 scoring uses linear weighted BM25 (<code>sum_f w_f * BM25(q, f)</code>), multiplying each field-term&rsquo;s IDF by <code>w_f</code> so Pareto WAND bounds stay exact immediately; Phase 2 adds true BM25F field-weighted TF saturation inside the monotonic curve <code>x / (k1 + x)</code>.</p>
+          <p class="note">Queries stay decoupled from physical index names and can adjust weights per request.</p>
         </div>
         <div class="syntax-pane" data-pane="cmp-b">
-          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">CQL Grammar: Index Name</span><span class="pill pill-t1">Native Protocol: None</span><span>References the physical index name directly.</span></div>
+          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">CQL syntax: Index name</span><span class="pill pill-t1">Client protocol: None</span><span>Ties application queries to a physical index name.</span></div>
           <pre><code>SELECT id, title FROM articles
 ORDER BY idx_article_text BM25 OF 'raft consensus' LIMIT 10;</code></pre>
-          <p class="note">Couples application CQL to physical index names and breaks if an index is renamed or recreated.</p>
+          <p class="note">Breaks application queries if an operator renames or replaces the index.</p>
         </div>
         <div class="syntax-pane" data-pane="cmp-c">
-          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">CQL Grammar: Caret ^</span><span class="pill pill-t1">Native Protocol: None</span><span>Introduces caret boost operator <code>^</code> in <code>Lexer.g</code>.</span></div>
+          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">CQL syntax: Caret ^</span><span class="pill pill-t1">Client protocol: None</span><span>Harder to bind dynamically per request and adds grammar ambiguity.</span></div>
           <pre><code>SELECT id, title FROM articles
 ORDER BY (title^3, body^1) BM25 OF 'raft consensus' LIMIT 10;</code></pre>
-          <p class="note">Harder to parameterize dynamically per request and adds lexer ambiguity.</p>
+          <p class="note">Embeds numeric weights inside the column list instead of structured options.</p>
         </div>
       </div>
+
+      <h4>How multi-column scoring evolves</h4>
+      <p><strong>Initial scoring</strong> adds the weighted BM25 scores from each field. <strong>Later scoring</strong> (BM25F) combines the weighted term frequencies before calculating the score, so repeated matches have diminishing returns.</p>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p><code>Parser.g:893-898</code> and <code>CreateIndexStatement.java:203-214</code> already parse multi-column targets for <code>CREATE CUSTOM INDEX</code>; today <code>StorageAttachedIndex.validateOptions</code> (line 588) rejects comma-separated targets and <code>IndexContext</code> holds one <code>ColumnMetadata</code>. Prefixing terms with a 1-byte <code>fieldId</code> (<code>0..254</code>) stores all columns in one <code>TERMS_DATA</code> + <code>POSTING_LISTS</code> pair while <code>V10PostingsWriter.setEncodedNorms(byte[])</code> switches per-field length arrays mid-segment. Initial scoring evaluates <code>sum_f w_f * BM25(q, f)</code> (multiplying each field-term&rsquo;s IDF by <code>w_f</code> so block-max bounds stay exact); later BM25F applies <code>x / (k1 + x)</code> to combined weighted frequencies.</p>
+      </details>
       <div class="files-line"><strong>Files:</strong> <code>StorageAttachedIndex.java</code>, <code>IndexContext.java</code>, <code>TargetParser.java</code>, <code>Parser.g</code>, <code>Ordering.java</code>, <code>RowFilter.java</code>, <code>Orderer.java</code>, <code>V10DictionaryWriter.java</code>, <code>V10DictionaryReader.java</code>, <code>V10LiteralIndexWriter.java</code>, <code>V10Bm25Scorer.java</code>, <code>TopKProcessor.java</code></div>
     </article>
   </section>
 
   <!-- SECTION 5: TIER 3 -->
   <section id="tier3">
-    <h2>Tier 3: New CQL Syntax to Invent (CEP Scope)</h2>
-    <p>Tier 3 capabilities introduce new CQL query shapes or projections warranting CEPs. Three of the four areas (<code>BM25_SCORE</code>/<code>SNIPPET</code>, <code>SUGGEST</code>, standalone <code>GROUP BY</code>/<code>SELECT FACET(...)</code>, and <code>RRF</code>/<code>HYBRID</code>) require <strong>zero native protocol version change</strong> because they return standard <code>ROWS</code> frames. Combined multi-result queries such as <code>FACET BY</code> stay v4/v5-compatible via <code>custom_payload</code> and adopt a generic multi-result-set <code>RESULT</code> kind in native protocol v6+. Notably, <code>BM25_SCORE</code> can fast-track into Phase 1 with zero wire changes because replicas already send <code>syntheticScoreColumn</code>.</p>
+    <h2>Tier 3: New queries and result columns</h2>
+    <p>These features introduce new CQL queries or result columns that warrant a Cassandra Enhancement Proposal (CEP). Most return ordinary rows through existing client protocols. Queries that return matching rows alongside grouped counts need special handling, described in <a href="#t3-facets">&sect;4.3</a>. Returning relevance scores can arrive in Phase 1 because replicas already send each row&rsquo;s score.</p>
 
     <article class="feat-card tier3" id="t3-score">
       <div class="feat-head">
-        <h3>4.1 Score Projection (<code>BM25_SCORE</code>, <code>SIMILARITY_SCORE</code>) &amp; <code>SNIPPET</code> Highlighting</h3>
+        <h3>4.1 Show why a result matched (<code>BM25_SCORE</code>, <code>SIMILARITY_SCORE</code> and <code>SNIPPET</code>)</h3>
         <div class="feat-tags">
-          <span class="pill pill-t1">Score: Phase 1 Fast-Track (S)</span>
-          <span class="pill pill-t3">Snippet: Phase 3 (M)</span>
+          <span class="pill pill-t1">Scores: Phase 1 (S)</span>
+          <span class="pill pill-t3">Snippets: Phase 3 (M)</span>
           <span class="pill pill-ja">Track F</span>
         </div>
       </div>
-      <div class="callout ok">
-        <p><strong>Zero Wire Changes for Score Projection:</strong> <code>ColumnMetadata.syntheticScoreColumn(sourceColumn, FloatType.instance)</code> is already created in <code>SelectStatement.getScoreOrdering</code>, injected on replicas in <code>StorageAttachedIndexSearcher.PrimaryKeyIterator</code> (lines 1068&ndash;1079) with the exact float score and cell timestamp, serialized over internode messaging since <code>Version.ED</code>, and consumed by <code>TopKProcessor.getScoreForRow</code>. Exposing <code>BM25_SCORE(col)</code> and <code>SIMILARITY_SCORE(col)</code> only needs a pseudo-selector in <code>Parser.g</code> (like <code>WRITETIME</code>/<code>TTL</code> at lines 412&ndash;414) and a <code>ScoreSelector</code> reading that synthetic column.</p>
-      </div>
+      <p>Replicas already send the score used to rank each row. <code>BM25_SCORE</code> and <code>SIMILARITY_SCORE</code> would let a query return that score as a column. <code>SNIPPET</code> would highlight matching text in the final results.</p>
       <pre><code>SELECT id,
        title,
        BM25_SCORE(body) AS score,
@@ -1575,67 +1674,87 @@ ORDER BY (title^3, body^1) BM25 OF 'raft consensus' LIMIT 10;</code></pre>
 FROM articles
 ORDER BY body BM25 OF 'distributed consensus'
 LIMIT 10;</code></pre>
-      <p><strong><code>SNIPPET(...)</code> Mechanics:</strong> Executes purely on the coordinator over the final top-<code>K</code> rows (typically 10&ndash;100 rows, zero extra replica wire payload). Re-analyzes the returned base cell using Lucene&rsquo;s <code>OffsetAttribute</code> to pick the highest-scoring UTF-16 span up to <code>max_chars</code>, using exact phrase spans when <code>'positions': 'true'</code> is active. Returns standard native-protocol <code>float</code> and <code>text</code> columns.</p>
+      <h4>How snippets run</h4>
+      <p><code>SNIPPET</code> runs only on the coordinator over the final top-<code>K</code> rows (typically 10&ndash;100 rows), so replicas send no extra data. It highlights the best matching passage up to <code>max_chars</code>, using exact phrase spans when word positions (<code>'positions': 'true'</code>) are stored. Both scores and snippets return ordinary <code>float</code> and <code>text</code> columns.</p>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p><code>ColumnMetadata.syntheticScoreColumn(sourceColumn, FloatType.instance)</code> is already created in <code>SelectStatement.getScoreOrdering</code>, populated on replicas in <code>StorageAttachedIndexSearcher.PrimaryKeyIterator</code> (lines 1068&ndash;1079), serialized across nodes since <code>Version.ED</code>, and read by <code>TopKProcessor.getScoreForRow</code>. Exposing <code>BM25_SCORE(col)</code> and <code>SIMILARITY_SCORE(col)</code> adds a pseudo-selector in <code>Parser.g</code> (like <code>WRITETIME</code>/<code>TTL</code> at lines 412&ndash;414) and a <code>ScoreSelector</code>. <code>SNIPPET</code> re-analyzes returned cells on the coordinator using Lucene&rsquo;s <code>OffsetAttribute</code>.</p>
+      </details>
+      <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>Selectable.java</code>, <code>Selection.java</code>, <code>SelectStatement.java</code>, <code>LuceneAnalyzer.java</code></div>
     </article>
 
     <article class="feat-card tier3" id="t3-suggest">
       <div class="feat-head">
-        <h3>4.2 Prefix Autocomplete &amp; Term Suggestions (<code>SUGGEST</code>)</h3>
+        <h3>4.2 Suggest completions as someone types (<code>SUGGEST</code>)</h3>
         <div class="feat-tags">
           <span class="pill pill-t3">Tier 3 &middot; CEP</span>
           <span class="pill pill-ja">Track G</span>
           <span class="pill">Phase 3 &middot; M</span>
         </div>
       </div>
-      <pre><code>-- Option A (native protocol v5 compatible Rows result)
+      <p><code>SUGGEST</code> would look up matching terms in the index and combine suggestions from the replicas. The counts are approximate because deleted terms can remain in the index until compaction and updates can leave several copies of a row. Small result sets could optionally be checked against live data (<code>'verify_live': true</code>).</p>
+      <pre><code>-- Option A: scalar/set projection returning ordinary rows
 SELECT SUGGEST(body, 'distr', {'max_edits': 1, 'limit': 10}) FROM articles;
 
--- Option B (table-valued virtual projection)
+-- Option B: table-valued virtual projection
 SELECT term, doc_freq FROM TABLE_TERMS(ks.articles, body, 'distr')
 ORDER BY doc_freq DESC LIMIT 10;</code></pre>
-      <p><strong>Execution &amp; Semantics:</strong> Backed directly by <code>V10DictionaryReader.visitPrefix</code> and <code>visitAutomaton</code>, reading per-term posting counts straight from <code>V10SectionB.EntryDescriptor</code> without touching <code>POSTING_LISTS</code> or base SSTables. Replicas merge top-<code>K &times; oversample</code> counts locally and return partial <code>(term, count)</code> pairs via a lightweight <code>TERM_SUGGEST_REQ</code> verb; the coordinator merges across disjoint token ranges. Because SSTable dictionaries retain deleted terms until compaction and overlapping SSTables double-count rows, counts are explicitly documented as approximate (with an optional <code>'verify_live': true</code> check for small prefix sets).</p>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Reads matching terms and stored counts directly from <code>V10DictionaryReader.visitPrefix</code> or <code>visitAutomaton</code> and <code>V10SectionB.EntryDescriptor</code> without opening <code>POSTING_LISTS</code> or base SSTables. Replicas merge top-<code>K &times; oversample</code> counts locally and return partial <code>(term, count)</code> pairs via a new <code>TERM_SUGGEST_REQ</code> internal request; the coordinator merges across disjoint token ranges.</p>
+      </details>
+      <div class="files-line"><strong>Files:</strong> <code>V10DictionaryReader.java</code>, <code>V10SectionB.java</code>, <code>SelectStatement.java</code>, <code>Parser.g</code>, <code>service/reads/*</code></div>
     </article>
 
     <article class="feat-card tier3" id="t3-facets">
       <div class="feat-head">
-        <h3>4.3 Faceted Counts &amp; Range Buckets (<code>GROUP BY</code> / <code>FACET BY</code>)</h3>
+        <h3>4.3 Count matches by category or price range (<code>GROUP BY</code> and <code>FACET BY</code>)</h3>
         <div class="feat-tags">
           <span class="pill pill-t3">Tier 3 &middot; CEP</span>
           <span class="pill pill-ja">Track G</span>
           <span class="pill">Phase 3 &middot; L</span>
         </div>
       </div>
-      <pre><code>-- Standalone non-PK GROUP BY (zero native protocol change, lifts SelectStatement.prepareAggregationSpec)
+      <p>A search could return the best matching products together with counts for each category or price range. Exact counts require Cassandra to account for updates and deletions across files and replicas. An optional approximate mode would count directly from the index.</p>
+      <pre><code>-- Standalone grouped counts on an indexed column (returns ordinary rows)
 SELECT category, COUNT(*) FROM products
 WHERE price &gt;= 10 AND price &lt;= 100
 GROUP BY category LIMIT 20;
 
--- Combined top-K hits + facets (v4/v5: custom_payload; v6+: generic multi-result RESULT kind)
+-- Combined search hits and grouped counts
 SELECT id, title FROM products
 WHERE brand = 'acme'
 ORDER BY description BM25 OF 'wireless headphones' LIMIT 10
 FACET BY category (LIMIT 10),
          price RANGES ([0, 50), [50, 200), [200, *));</code></pre>
-      <p><strong>Consistency &amp; Coordinator Merge:</strong> Today <code>SelectStatement.prepareAggregationSpec</code> (lines 2235&ndash;2255) restricts <code>GROUP BY</code> to primary-key prefixes and forbids top-K + aggregation (<code>TOPK_AGGREGATION_ERROR</code>). Exact facets intersect the <code>WHERE</code> bitset with facet indexes, reconcile candidate rows across overlapping SSTables and replicas at <code>CL &gt;= QUORUM</code> with minimal <code>ColumnFilter</code>, and merge partial hash-grouped count maps. Opt-in <code>WITH facet_options = {'mode': 'approximate'}</code> at <code>CL=ONE</code>/<code>LOCAL_ONE</code> intersects bitsets directly against <code>V10SectionB</code> and numeric <code>auxLevelCounts</code> without reading base SSTables, guarded by <code>sai_max_facet_buckets</code> (default 1,000).</p>
+      <h4>Exact versus approximate counts</h4>
+      <p>Today Cassandra restricts <code>GROUP BY</code> to primary-key prefixes and forbids combining top-K ordering with aggregation. In exact mode, Cassandra intersects filters with the grouped index and reconciles rows across files and replicas (at <code>CL &gt;= QUORUM</code> when requested) while reading only the needed columns. Opt-in <code>WITH facet_options = {'mode': 'approximate'}</code> at <code>CL = ONE</code> or <code>LOCAL_ONE</code> counts directly from the index without reading base tables. Both modes bound the number of returned groups with <code>sai_max_facet_buckets</code> (default 1,000).</p>
       <div class="callout t3">
-        <p><strong>Native Protocol Strategy for Multi-Result Responses:</strong></p>
+        <p><strong>Returning the results:</strong> Standalone <code>GROUP BY</code> and <code>SELECT FACET(...)</code> queries return ordinary <code>ROWS</code>.</p>
         <ul>
-          <li><strong>Native protocol v4/v5 (zero protocol bump):</strong> Return the primary top-K hit rows in the standard <code>ROWS</code> frame and deliver secondary facet bucket payloads via the existing <code>custom_payload</code> map, working on all existing v4/v5 drivers without a protocol version upgrade (or run a standalone <code>SELECT FACET(...)</code> query returning standard <code>ROWS</code>).</li>
-          <li><strong>Native protocol v6+ (generic multi-result-set <code>RESULT</code> kind):</strong> Define a generic, non-facet-specific multi-result-set <code>RESULT</code> kind carrying one primary <code>ROWS</code> result set plus one or more named, typed secondary <code>ROWS</code> result sets. Keeping the frame generic serves multiple Cassandra features beyond facets, including combined <code>FACET BY</code> hits + bucket tables, <code>BATCH</code> per-statement LWT/CAS results, <code>SELECT</code> + <code>SUGGEST</code> or query telemetry, and multi-statement or diagnostic payloads.</li>
+          <li><strong>Native protocol v4/v5:</strong> Returns the matching rows normally and places the extra counts in <code>custom_payload</code>, an existing map for additional response data (distinct from a typed result table). Applications can also issue a separate query for the counts.</li>
+          <li><strong>Proposed native protocol v6+:</strong> Adds a generic multi-result <code>RESULT</code> kind. It carries a primary <code>ROWS</code> result and one or more named, typed secondary <code>ROWS</code> results. Other features returning several result sets (such as combined <code>FACET BY</code> hits and counts, per-statement LWT batch results, <code>SELECT</code> plus <code>SUGGEST</code> or query telemetry, and diagnostic payloads) could share the same mechanism.</li>
         </ul>
       </div>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Lifts the primary-key restriction in <code>SelectStatement.prepareAggregationSpec</code> (lines 2235&ndash;2255) and <code>TOPK_AGGREGATION_ERROR</code>. Exact mode uses a minimal <code>ColumnFilter</code> and merges partial hash-grouped counts on the coordinator; approximate mode intersects row bitsets against <code>V10SectionB</code> counts and numeric <code>auxLevelCounts</code>.</p>
+      </details>
+      <div class="files-line"><strong>Files:</strong> <code>SelectStatement.java</code>, <code>AggregationSpecification.java</code>, <code>V10SectionB.java</code>, <code>V10DictionaryReader.java</code></div>
     </article>
 
     <article class="feat-card tier3" id="t3-hybrid">
       <div class="feat-head">
-        <h3>4.4 Hybrid Vector + BM25 Fusion (<code>RRF</code> &amp; <code>HYBRID</code>)</h3>
+        <h3>4.4 Combine keyword and vector search (<code>RRF</code> and <code>HYBRID</code>)</h3>
         <div class="feat-tags">
           <span class="pill pill-t3">Tier 3 &middot; CEP</span>
           <span class="pill pill-ja">Track G</span>
           <span class="pill">Phase 3 &middot; L</span>
         </div>
       </div>
-      <pre><code>-- Reciprocal Rank Fusion (scale-invariant default)
+      <p>A keyword search finds documents containing the requested words. A vector search can also find documents with similar meaning. Their scores use different scales, so adding the raw scores can give one search too much influence.</p>
+      <p>Reciprocal rank fusion (RRF) combines each document&rsquo;s position in the two result lists. A document near the top of both lists receives a higher combined score.</p>
+      <pre><code>-- Reciprocal rank fusion (default, combines rank positions)
 SELECT id, title, FUSION_SCORE() AS score FROM documents
 WHERE tenant_id = 'acme'
 ORDER BY RRF(embedding ANN OF [0.12, -0.44, ...],
@@ -1643,20 +1762,26 @@ ORDER BY RRF(embedding ANN OF [0.12, -0.44, ...],
 LIMIT 10
 WITH fusion_options = {'rrf_k': 60, 'candidate_limit': 100};
 
--- Weighted linear combination with normalization
+-- Weighted combination after scaling both scores
 SELECT id, title, FUSION_SCORE() AS score FROM documents
 ORDER BY HYBRID(embedding ANN OF [0.12, -0.44, ...],
                 body BM25 OF 'distributed consensus')
 LIMIT 10
 WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candidate_limit': 100};</code></pre>
-      <p><strong>Why RRF Ships First:</strong> Vector similarity scores lie in <code>[0, 1]</code> (cosine) whereas BM25 scores lie in <code>[0, +&infin;)</code> and depend on local replica <code>DocBm25Stats</code> IDF and <code>avgDocLength</code>. <code>RRF</code> (<code>score(d) = sum_i w_i / (rrf_k + rank_i(d))</code>) relies purely on global rank order, eliminating cross-replica score distortion. <strong>Phase A</strong> runs coordinator-orchestrated parallel dual top-<code>candidate_limit</code> reads (one ANN, one BM25, zero replica wire changes) and fuses via <code>TopKProcessor</code>; <strong>Phase B</strong> extends <code>ReadCommand</code> to carry multiple <code>Orderer</code>s for single-RPC replica fusion behind a peer version guard. Inherits top-K rules and caps <code>candidate_limit &lt;= MAX_TOP_K</code>.</p>
+      <h4>How Cassandra would run it</h4>
+      <p>Initially the coordinator would run both searches in parallel up to <code>candidate_limit</code> and combine their results, requiring no change to replica requests. A later version could send both searches to each replica in one request once all participating nodes support it. Both versions inherit top-K limits and cap <code>candidate_limit &lt;= MAX_TOP_K</code>.</p>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Cosine vector scores fall in <code>[0, 1]</code> whereas BM25 scores are unbounded (<code>[0, +&infin;)</code>) and depend on replica-local <code>DocBm25Stats</code> IDF and average document length. <code>RRF</code> computes <code>score(d) = sum_i w_i / (rrf_k + rank_i(d))</code>; <code>HYBRID</code> normalizes scores before weighting. Initial delivery merges dual coordinator top-K reads via <code>TopKProcessor</code>; single-request replica fusion extends <code>ReadCommand</code> to carry multiple <code>Orderer</code>s behind a peer-version check.</p>
+      </details>
+      <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>StatementRestrictions.java</code>, <code>TopKProcessor.java</code>, <code>SelectStatement.java</code>, <code>ReadCommand.java</code></div>
     </article>
   </section>
 
   <!-- SECTION 6: PHASED DELIVERY TABLE -->
   <section id="delivery">
-    <h2>Phased Delivery Plan (Phases 0&ndash;3, All 19 Deliverables)</h2>
-    <p>Filter the complete 19-deliverable execution table by phase or engineering track.</p>
+    <h2>Phased delivery plan (19 deliverables)</h2>
+    <p>Filter the 19 delivery items across four phases by phase or track. The graph above shows 20 items because it separates node support checks and shared BM25 options; this table combines them into one Phase 0 row.</p>
 
     <div class="filter-panel" role="region" aria-label="Delivery table filters">
       <div class="filter-group">
@@ -1698,38 +1823,38 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
             <th>Track</th>
             <th>Tier</th>
             <th>Size</th>
-            <th>CQL Grammar</th>
-            <th>Native Protocol</th>
-            <th>Rolling-Upgrade Safety Notes</th>
+            <th>CQL syntax</th>
+            <th>Client protocol</th>
+            <th>Mixed-version behavior</th>
           </tr>
         </thead>
         <tbody>
-          <tr data-phase="0" data-track="Core"><td><span class="pill pill-ja">P0</span></td><td><code>JA</code> format stabilization &amp; flag/attribute freeze (<code>Version.LATEST</code> cutover from <code>GA</code> is an open decision)</td><td>Core</td><td>Prereq</td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Guarded by <code>StorageCompatibilityMode</code>; <code>GA</code> stays default until explicitly changed, and mixed <code>GA</code>/<code>JA</code> SSTables coexist per segment.</td></tr>
-          <tr data-phase="0" data-track="Core"><td><span class="pill pill-ja">P0</span></td><td><code>BM25Options</code> extensible bitflag serializer &amp; <code>MessagingService</code> peer checks</td><td>Core</td><td>Prereq</td><td><span class="pill pill-sz">S</span></td><td><code>WITH</code> option</td><td>None</td><td>Rejects <code>bm25_options</code> at coordinator when any contacted peer is below target version; zero overhead when unset.</td></tr>
-          <tr data-phase="1" data-track="A"><td><span class="pill pill-t1">P1</span></td><td>Single-wait multi-term <code>Prefetches</code> in <code>V10LiteralIndexSearcher.orderByBM25</code></td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Pure local read optimization; zero format or wire changes.</td></tr>
-          <tr data-phase="1" data-track="B"><td><span class="pill pill-t1">P1</span></td><td>Wire DFA upper-trie &amp; restart-bucket skipping into <code>rangeMatch</code> / <code>orderedPostings</code></td><td>B</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Pure local read optimization on <code>JA</code> segments; preserves exact <code>LIKE</code> semantics.</td></tr>
-          <tr data-phase="1" data-track="C"><td><span class="pill pill-t1">P1</span></td><td>Filtered BM25 via in-WAND segment filter bitset in <code>V10Bm25Scorer</code></td><td>C</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Behind optimizer setting defaulting to current path until validated; falls back on mixed/non-<code>JA</code> segments.</td></tr>
-          <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Lift remaining literal &amp; general <code>ORDER BY</code> restrictions (static/PK, <code>inet</code> decode)</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Uses existing <code>ORDER_BY_ASC</code>/<code>DESC</code> peer guards and <code>IndexFeatureSet.isRowAware()</code>.</td></tr>
-          <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td><code>BM25_SCORE(col)</code> &amp; <code>SIMILARITY_SCORE(col)</code> selectors (fast-track)</td><td>F</td><td><span class="pill pill-t3">T3*</span></td><td><span class="pill pill-sz">S</span></td><td>New selectors</td><td>None</td><td>Zero wire changes because replicas already send <code>syntheticScoreColumn</code> since <code>Version.ED</code>; returns standard <code>ROWS</code>.</td></tr>
-          <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>16 KiB per-segment Zstd dictionary compression (<code>V10DictionaryWriter</code> / <code>V10BlockCodec</code>)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>Index option</td><td>None</td><td>Gated by <code>StorageCompatibilityMode</code> and peer version before writing <code>dict_start</code>.</td></tr>
-          <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>1-byte <code>SmallFloat</code> norms (flag-gated in <code>JA</code> + uniform <code>BM25Utils</code> alignment)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Behind config flag defaulting to 4-byte ints; <code>V10SegmentMeta</code> distinguishes <code>int4</code> vs <code>smallfloat1</code> per segment.</td></tr>
-          <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Exact fast-path <code>COUNT(*)</code> pushdown over Section B &amp; numeric aux pyramid</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Strictly gated to single-replica <code>CL</code>, non-overlapping single-SSTable ranges, empty memtable, zero tombstones/TTLs.</td></tr>
-          <tr data-phase="2" data-track="C"><td><span class="pill pill-t2">P2</span></td><td>Disjunctive (<code>OR</code>) &amp; <code>minimum_should_match</code> Block-Max WAND (<code>WITH bm25_options</code>)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>WITH</code> option</td><td>None</td><td>Guarded by <code>BM25Options</code> peer version check; default remains conjunctive <code>'and'</code>.</td></tr>
-          <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td><code>REGEX</code> / <code>FUZZY</code> operators on DFA engine + <code>BETWEEN</code> parser sugar</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New grammar</td><td>None</td><td>New <code>Operator</code> IDs rejected via <code>RowFilter.validateForPeers</code> when older peers exist; <code>BETWEEN</code> has zero upgrade risk.</td></tr>
-          <tr data-phase="2" data-track="D"><td><span class="pill pill-t2">P2</span></td><td>Positional postings (<code>'positions': 'true'</code>, <code>DIR_FLAG_HAS_POSITIONS</code>) &amp; <code>PHRASE</code></td><td>D</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>PHRASE</code> / <code>WITH</code></td><td>None</td><td>Opt-in index option guarded at <code>CREATE INDEX</code> by <code>validateSupportedByAllNodes</code> and <code>StorageCompatibilityMode</code>.</td></tr>
-          <tr data-phase="3" data-track="C"><td><span class="pill pill-t3">P3</span></td><td>Optional Global IDF pre-flight RPC for multi-node BM25 (<code>'idf_scope': 'global'</code>)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td><code>WITH</code> option</td><td>None</td><td>Opt-in via <code>bm25_options</code> and guarded by messaging verb check; defaults to single-RTT local stats.</td></tr>
-          <tr data-phase="3" data-track="E"><td><span class="pill pill-t3">P3</span></td><td>Multi-column composite SAI <code>(title, body)</code> + weighted BM25 / BM25F</td><td>E</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td>Tuple <code>ORDER BY</code></td><td>None</td><td>Schema creation guarded by <code>validateSupportedByAllNodes</code>; single-column <code>IndexContext</code> path stays untouched.</td></tr>
-          <tr data-phase="3" data-track="F"><td><span class="pill pill-t3">P3</span></td><td><code>SNIPPET(...)</code> coordinator highlighting (with optional phrase awareness)</td><td>F</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>New selector</td><td>None</td><td>Runs purely on coordinator over final top-K rows; zero replica wire changes; returns standard <code>ROWS</code>.</td></tr>
-          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Prefix autocomplete &amp; term suggestions (<code>SELECT SUGGEST(...)</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>New selector</td><td>None</td><td>New internode verb guarded by peer version check; returns standard <code>ROWS</code>; CEP documents approximate semantics.</td></tr>
-          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Faceted counts &amp; range buckets (<code>GROUP BY</code>, <code>SELECT FACET</code>, <code>FACET BY</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New grammar</td><td>v4/v5 <code>custom_payload</code>; v6+ generic multi-result</td><td>Standalone <code>GROUP BY</code> / <code>SELECT FACET(...)</code> return standard <code>ROWS</code>; dual-result <code>FACET BY</code> uses <code>custom_payload</code> on v4/v5 and a generic multi-result-set <code>RESULT</code> kind on v6+ (reusable by LWT batches, telemetry, and diagnostics).</td></tr>
-          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Hybrid Vector + BM25 fusion (<code>ORDER BY RRF(...)</code> / <code>HYBRID(...)</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New grammar</td><td>None</td><td>Phase A coordinator dual top-K requires zero replica wire changes; Phase B single-RPC fusion gated by peer version; standard <code>ROWS</code>.</td></tr>
+          <tr data-phase="0" data-track="Core"><td><span class="pill pill-ja">P0</span></td><td>Finalize <code>JA</code> (<code>GA</code> stays default unless changed)</td><td>Core</td><td>Prereq</td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Existing <code>GA</code> indexes stay readable and new <code>JA</code> fields wait for compatibility checks.</td></tr>
+          <tr data-phase="0" data-track="Core"><td><span class="pill pill-ja">P0</span></td><td>Check node support &amp; share BM25 options</td><td>Core</td><td>Prereq</td><td><span class="pill pill-sz">S</span></td><td><code>WITH</code> option</td><td>None</td><td>Coordinators reject unsupported options or operators before contacting older nodes.</td></tr>
+          <tr data-phase="1" data-track="A"><td><span class="pill pill-t1">P1</span></td><td>Fetch terms together</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Changes local reads only; older nodes are unaffected.</td></tr>
+          <tr data-phase="1" data-track="B"><td><span class="pill pill-t1">P1</span></td><td>Faster <code>LIKE</code></td><td>B</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Changes local reads on <code>JA</code> segments only; older nodes keep existing scans.</td></tr>
+          <tr data-phase="1" data-track="C"><td><span class="pill pill-t1">P1</span></td><td>Filter while ranking</td><td>C</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Off by default behind a planner setting; falls back on non-<code>JA</code> segments and older nodes.</td></tr>
+          <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Extend <code>ORDER BY</code></td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Uses existing <code>ORDER BY</code> node checks in mixed-version clusters.</td></tr>
+          <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Return scores (<code>BM25_SCORE</code>, <code>SIMILARITY_SCORE</code>)</td><td>F</td><td><span class="pill pill-t3">T3*</span></td><td><span class="pill pill-sz">S</span></td><td>New selectors</td><td>None</td><td>Works with older replicas that already send ranked row scores.</td></tr>
+          <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>Compress repeated keys (16 KiB Zstd dictionary)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>Index option</td><td>None</td><td>Dictionaries are written only after compatibility and peer checks confirm all nodes can read them.</td></tr>
+          <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>Shorter document lengths (one byte)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Defaults to exact four-byte lengths; each segment records its own length encoding.</td></tr>
+          <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Faster <code>COUNT(*)</code></td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Changes local reads only; falls back to verifying rows whenever index counts are not provably exact.</td></tr>
+          <tr data-phase="2" data-track="C"><td><span class="pill pill-t2">P2</span></td><td>Match some terms (<code>OR</code> / minimum)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>WITH</code> option</td><td>None</td><td>Coordinators reject these options if any participating node is too old; matching all terms stays the default.</td></tr>
+          <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Patterns and typos (<code>REGEX</code>, <code>FUZZY</code>, <code>BETWEEN</code>)</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Coordinators reject <code>REGEX</code> and <code>FUZZY</code> when older nodes participate; <code>BETWEEN</code> translates to <code>&gt;=</code> and <code>&lt;=</code> on the coordinator.</td></tr>
+          <tr data-phase="2" data-track="D"><td><span class="pill pill-t2">P2</span></td><td>Search for phrases (stored word positions)</td><td>D</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>PHRASE</code> / <code>WITH</code></td><td>None</td><td>Creating a positional index is rejected until all nodes support the option and compatibility checks pass.</td></tr>
+          <tr data-phase="3" data-track="C"><td><span class="pill pill-t3">P3</span></td><td>Share term statistics (optional extra request)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td><code>WITH</code> option</td><td>None</td><td>Rejected when older nodes lack the statistics request; local per-replica statistics stay the default.</td></tr>
+          <tr data-phase="3" data-track="E"><td><span class="pill pill-t3">P3</span></td><td>Search several fields (weighted columns)</td><td>E</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td>Tuple <code>ORDER BY</code></td><td>None</td><td>Creating a multi-column index is rejected until all nodes support it; single-column indexes are unchanged.</td></tr>
+          <tr data-phase="3" data-track="F"><td><span class="pill pill-t3">P3</span></td><td>Highlight matches (<code>SNIPPET</code>)</td><td>F</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>New selector</td><td>None</td><td>Runs on the coordinator over the final rows, so older replicas need no changes.</td></tr>
+          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Suggest completions (<code>SUGGEST</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>New selector</td><td>None</td><td>Coordinators reject <code>SUGGEST</code> if any participating node does not support the suggestion request.</td></tr>
+          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Count by category (<code>GROUP BY</code> / <code>FACET BY</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>v4/v5 <code>custom_payload</code>; v6+ generic multi-result</td><td>Coordinators reject new grouped or faceted queries if participating nodes are too old.</td></tr>
+          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Combine two rankings (<code>RRF</code> / <code>HYBRID</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>None</td><td>Initial parallel coordinator reads work with older replicas; single-request replica fusion waits for all nodes to support it.</td></tr>
         </tbody>
       </table>
     </div>
   </section>
 
   <footer>
-    <p>Design proposal and parallel execution roadmap for CQL search and full-text capabilities on Cassandra SAI format <code>JA</code> (<code>V10OnDiskFormat</code>). Self-contained HTML/SVG/JS guide (no JavaScript libraries; loads IBM Plex and Space Grotesk webfonts with system fallbacks). <a href="../">&larr; Back to AI review guides</a> &middot; <a href="README.md">Markdown summary</a></p>
+    <p>CQL search and full-text roadmap for SAI <code>JA</code>. Updated 27 December 2026. <a href="../">&larr; Back to AI review guides</a> &middot; <a href="README.md">Markdown summary</a></p>
   </footer>
 </main>
 </div>
@@ -1875,110 +2000,110 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
   var NODES = [
     /* Phase 0 (Col 0) */
     { id: "F0", col: 0, row: 0, kind: "core", phase: "Phase 0", track: "Core", tier: "Prereq", size: "M", grammar: "None", proto: "None",
-      title: "JA Format Freeze (v4 WAND)", sub: "V10OnDiskFormat / GA default",
-      desc: "Finalizes JA v4 + Block-Max WAND segment attributes (dict_start, norm_encoding, field_norms_offsets) and V10BlockCodec flag bits; Pareto WAND impacts stay always-on for analyzed text (+2.9% to +3.2% vs plain JA, -48% vs GA) with per-segment runtime scorer bypass on selective conjunctions. Changing Version.LATEST from GA to JA remains an open decision (ga stays default until explicitly changed).",
-      upgrade: "Guarded by StorageCompatibilityMode; GA remains default until explicitly changed, and mixed GA/JA SSTables coexist transparently per segment.",
+      title: "Finalize JA", sub: "GA stays default",
+      desc: "Agree on how JA records compression, document lengths and word positions. Existing GA indexes remain readable.",
+      upgrade: "GA stays the default unless changed, and existing GA segments remain readable alongside JA.",
       files: "Version.java, V10OnDiskFormat.java, V10SegmentMeta.java, V10BlockCodec.java" },
     { id: "F1", col: 0, row: 2, kind: "core", phase: "Phase 0", track: "Core", tier: "Prereq", size: "S", grammar: "None", proto: "None",
-      title: "Peer & Compat Guard Registry", sub: "MessagingService / RowFilter",
-      desc: "Centralizes peer feature-version registration and StorageCompatibilityMode checks across StorageAttachedIndex.validateSupportedByAllNodes and RowFilter.validateForPeers for all Tier 2/3 operators and options.",
-      upgrade: "Mixed-version coordinators reject unsupported index options or operators cleanly before sending read commands.",
+      title: "Check node support", sub: "Mixed-version clusters",
+      desc: "Check that participating nodes understand a new option or operator before sending the query.",
+      upgrade: "Coordinators reject unsupported options or operators before contacting older nodes.",
       files: "MessagingService.java, RowFilter.java, StorageAttachedIndex.java, StorageCompatibilityMode.java" },
     { id: "F2", col: 0, row: 4, kind: "core", phase: "Phase 0", track: "Core", tier: "Prereq", size: "S", grammar: "WITH option", proto: "None",
-      title: "BM25Options Bitflag Framework", sub: "SelectOptions / RowFilter",
-      desc: "Adds extensible 32-bit bitflag BM25Options.Serializer (mirroring ANNOptions) under WITH bm25_options = {...}, shared cleanly by Disjunctive/MSM WAND, Phrase BM25, Fuzzy BM25, and Field Weights.",
-      upgrade: "Rejected at coordinator when any contacted peer is below target messaging version; zero bytes when unset.",
+      title: "Share BM25 options", sub: "WITH bm25_options",
+      desc: "Use one extensible format to send matching rules, phrase settings, spelling tolerance and field weights between nodes.",
+      upgrade: "Older nodes reject bm25_options before the query runs; unset options add no wire bytes.",
       files: "SelectOptions.java, BM25Options.java, RowFilter.java, Orderer.java" },
 
     /* Phase 1 (Col 1) */
     { id: "T1_PREF", col: 1, row: 0, kind: "t1", phase: "Phase 1", track: "A", tier: "Tier 1", size: "S", grammar: "None", proto: "None",
-      title: "Multi-Term Prefetches", sub: "V10LiteralIndexSearcher",
-      desc: "Wires existing V10DictionaryReader.probeTermsToLeaves, askLeafBlocks, and askExternalPostings into orderByBM25 (plus : and IN) to collapse sequential network-storage RTTs into 2-3 parallel waits.",
-      upgrade: "Pure local read optimization; zero format or wire changes.",
+      title: "Fetch terms together", sub: "Fewer storage waits",
+      desc: "Request index data for several terms together so remote reads can overlap.",
+      upgrade: "This changes local reads only.",
       files: "V10LiteralIndexSearcher.java, V10DictionaryReader.java" },
     { id: "T1_DFA", col: 1, row: 1, kind: "t1", phase: "Phase 1", track: "B", tier: "Tier 1", size: "S", grammar: "None", proto: "None",
-      title: "DFA rangeMatch & ordered", sub: "collectAutomatonBlocks",
-      desc: "Wires existing V10UpperTrie.collectAutomatonBlocks and DfaLiveTable 8-entry restart-bucket skipping into V10DictionaryReader.rangeMatch and OrderedPostingsIterator for all non-prefix LIKE queries.",
-      upgrade: "Pure local read optimization on JA segments; preserves exact LIKE semantics.",
+      title: "Faster LIKE", sub: "Skip impossible matches",
+      desc: "Use the pattern to skip groups of indexed strings in ordinary and ordered searches.",
+      upgrade: "This changes local reads on JA segments only.",
       files: "V10DictionaryReader.java, V10StringLeafBlock.java" },
     { id: "T1_FILT", col: 1, row: 2, kind: "t1", phase: "Phase 1", track: "C", tier: "Tier 1", size: "M", grammar: "None", proto: "None",
-      title: "Filtered BM25 In-WAND Bitset", sub: "V10Bm25Scorer filter cursor",
-      desc: "Passes selective segment-local filter bitsets into V10Bm25Scorer as zero-IDF conjunctive cursors, eliminating base-SSTable cell reads and re-analysis on hybrid WHERE ... ORDER BY BM25 queries.",
-      upgrade: "Behind optimizer setting defaulting to current path; enforces multi-SSTable overwrite safety and falls back on non-JA segments.",
+      title: "Filter while ranking", sub: "WHERE and BM25",
+      desc: "Use safe filters to avoid scoring irrelevant rows. Check the final candidates against current data.",
+      upgrade: "Behind a default-off planner setting; falls back on non-JA segments and older nodes.",
       files: "V10Bm25Scorer.java, V10LiteralIndexSearcher.java, QueryController.java, Plan.java" },
     { id: "T1_LIT", col: 1, row: 3, kind: "t1", phase: "Phase 1", track: "F", tier: "Tier 1", size: "S", grammar: "None", proto: "None",
-      title: "Literal & ORDER BY Lifts", sub: "Static/PK & inet decode",
-      desc: "Lifts regular-only restriction on general ORDER BY (enabling static and primary-key columns via expandPartitionKeys), verifies combined range-slice pushdown, and adds inet decode support.",
-      upgrade: "Uses existing ORDER_BY_ASC/DESC peer guards and IndexFeatureSet.isRowAware().",
+      title: "Extend ORDER BY", sub: "More column types",
+      desc: "Allow sorting on static and primary-key columns and add support for IP addresses.",
+      upgrade: "Reuses existing ORDER BY node checks in mixed-version clusters.",
       files: "IndexContext.java, StatementRestrictions.java, QueryController.java, TypeUtil.java" },
     { id: "T3_SCORE", col: 1, row: 4, kind: "t3", phase: "Phase 1", track: "F", tier: "Tier 3*", size: "S", grammar: "New selectors", proto: "None",
-      title: "BM25_SCORE / SIMILARITY", sub: "Fast-track syntheticScoreCol",
-      desc: "Adds BM25_SCORE(col) and SIMILARITY_SCORE(col) pseudo-selectors in Parser.g reading the syntheticScoreColumn already returned by replicas and consumed by TopKProcessor.",
-      upgrade: "Fast-trackable in Phase 1 with zero wire or native protocol changes because syntheticScoreColumn is already sent since Version.ED.",
+      title: "Return scores", sub: "Text and vector search",
+      desc: "Expose the relevance or similarity score that replicas already send with each ranked row.",
+      upgrade: "Works with older replicas that already send ranked row scores.",
       files: "Parser.g, Selectable.java, Selection.java, SelectStatement.java" },
 
     /* Phase 2 (Col 2) */
     { id: "T1_ZSTD", col: 2, row: 0, kind: "t1", phase: "Phase 2", track: "A", tier: "Tier 1", size: "M", grammar: "Index option", proto: "None",
-      title: "16 KiB Zstd Dictionaries", sub: "ZstdDictTrainer per segment",
-      desc: "Trains an optional 16 KiB Zstd dictionary per compaction segment (>32 blocks) stored page-checksummed in TERMS_DATA (dict_start, dict_len) to cut 4 KiB string leaf block footprint 20-45%.",
-      upgrade: "Gated by StorageCompatibilityMode and peer feature version before emitting dict_start; existing readers unaffected when off.",
+      title: "Compress repeated keys", sub: "16 KiB Zstd dictionary",
+      desc: "Learn common byte sequences from larger segments and reuse them when compressing indexed values.",
+      upgrade: "Written only after compatibility and peer checks confirm all nodes can read shared dictionaries.",
       files: "IndexCompressionOptions.java, V10DictionaryWriter.java, V10DictionaryReader.java, V10BlockCodec.java" },
     { id: "T1_NORM", col: 2, row: 1, kind: "t1", phase: "Phase 2", track: "A", tier: "Tier 1", size: "M", grammar: "None", proto: "None",
-      title: "1-Byte SmallFloat Norms", sub: "4x smaller doc lengths",
-      desc: "Stores 1-byte SmallFloat document norms instead of 4-byte DOC_LENGTHS ints (shrinking norm storage 4x and reducing open files from 3 to 2 if folded into TERMS_DATA) with uniform BM25Utils decoding.",
-      upgrade: "Behind config flag defaulting to 4-byte ints; V10SegmentMeta attribute distinguishes int4 vs smallfloat1 per segment.",
+      title: "Shorter document lengths", sub: "One byte per length",
+      desc: "Optionally encode document lengths in one byte. Exact four-byte lengths remain the default.",
+      upgrade: "Defaults to four-byte lengths behind a config flag; each segment records its own encoding.",
       files: "V10OnDiskFormat.java, V10LiteralIndexWriter.java, V10SegmentMeta.java, DocLengthsReader.java, BM25Utils.java" },
-    { id: "T2_FUZZ", col: 2, row: 2, kind: "t2", phase: "Phase 2", track: "B", tier: "Tier 2", size: "M", grammar: "New grammar", proto: "None",
-      title: "REGEX, FUZZY & BETWEEN", sub: "DFA + mandatory guardrails",
-      desc: "Adds REGEX/RLIKE and FUZZY(col, term, max_edits) operators backed by Lucene RegExp/LevenshteinAutomata on JA DFA traversal with strict state/expansion guardrails, plus zero-wire BETWEEN parser sugar.",
-      upgrade: "New Operator IDs guarded by RowFilter.validateForPeers; BETWEEN is pure coordinator desugaring with zero upgrade risk.",
+    { id: "T2_FUZZ", col: 2, row: 2, kind: "t2", phase: "Phase 2", track: "B", tier: "Tier 2", size: "M", grammar: "New syntax", proto: "None",
+      title: "Patterns and typos", sub: "REGEX, FUZZY, BETWEEN",
+      desc: "Add bounded pattern and spelling searches. Translate inclusive ranges into existing comparisons.",
+      upgrade: "Older nodes reject REGEX and FUZZY before running; BETWEEN translates to >= and <= on the coordinator.",
       files: "Parser.g, Operator.java, LikePatterns.java, SingleColumnRestriction.java, Expression.java, V10DictionaryReader.java" },
     { id: "T2_OR", col: 2, row: 3, kind: "t2", phase: "Phase 2", track: "C", tier: "Tier 2", size: "L", grammar: "WITH option", proto: "None",
-      title: "Disjunctive OR & MSM WAND", sub: "Pivot WAND + WITH bm25_options",
-      desc: "Implements true pivot-based disjunctive and minimum_should_match Block-Max WAND in V10Bm25Scorer, df==0 handling, and memtable union/K-of-N parity under WITH bm25_options.",
-      upgrade: "Guarded by BM25Options peer version check; default stays conjunctive 'and' for full backward compatibility.",
+      title: "Match some terms", sub: "OR or a minimum",
+      desc: "Accept rows matching any term or a requested minimum. Matching every term remains the default.",
+      upgrade: "Older nodes reject these options before running; matching all terms stays the default.",
       files: "V10Bm25Scorer.java, V10LiteralIndexSearcher.java, TrieMemtableIndex.java, BM25Utils.java, QueryController.java" },
     { id: "T2_PHR", col: 2, row: 4, kind: "t2", phase: "Phase 2", track: "D", tier: "Tier 2", size: "L", grammar: "PHRASE / WITH", proto: "None",
-      title: "Positions & PHRASE Search", sub: "DIR_FLAG_HAS_POSITIONS",
-      desc: "Activates reserved DIR_FLAG_HAS_POSITIONS (1<<3) and opt-in 'positions': 'true' with delta-PFOR-128 position blocks, PHRASE(col, q, slop) predicate, and ranked phrase BM25 options.",
-      upgrade: "Opt-in index option guarded at CREATE INDEX by validateSupportedByAllNodes and StorageCompatibilityMode.",
+      title: "Search for phrases", sub: "Store word positions",
+      desc: "Record word positions on request so Cassandra can check phrase order and distance.",
+      upgrade: "Creating a positional index is rejected until all nodes support the option and compatibility checks pass.",
       files: "V10PostingsWriter.java, V10PostingList.java, V10BlockCodec.java, LuceneAnalyzer.java, TrieMemtableIndex.java, Parser.g" },
     { id: "T1_CNT", col: 2, row: 5, kind: "t1", phase: "Phase 2", track: "F", tier: "Tier 1", size: "M", grammar: "None", proto: "None",
-      title: "Fast-Path COUNT(*) Pushdown", sub: "Section B & Aux Pyramid",
-      desc: "Adds O(log N) exact zero-base-read COUNT(*) over V10SectionB and numeric auxLevelCounts under strict single-replica, single-SSTable, zero-tombstone/TTL invariants, plus minimal-column fallback.",
-      upgrade: "Local execution optimization; falls back cleanly to normal reconciled read path whenever invariants do not hold.",
+      title: "Faster COUNT(*)", sub: "Exact counts",
+      desc: "Use index counts only when they are provably exact. Otherwise read the columns needed to verify the count.",
+      upgrade: "This changes local reads only and falls back whenever counts are not provably exact.",
       files: "V10DictionaryReader.java, V10SectionB.java, StorageAttachedIndexSearcher.java, SelectStatement.java" },
 
     /* Phase 3 (Col 3) */
     { id: "T2_COMP", col: 3, row: 0, kind: "t2", phase: "Phase 3", track: "E", tier: "Tier 2", size: "L", grammar: "Tuple ORDER BY", proto: "None",
-      title: "Composite SAI & Boosts", sub: "(title, body) + BM25F",
-      desc: "Lifts single-target SAI check, refactors IndexContext for multi-column field-prefixed single file pairs with per-field norms, and adds tuple ORDER BY (title, body) with weighted BM25 / BM25F.",
-      upgrade: "Schema creation guarded by validateSupportedByAllNodes; single-column IndexContext fast path stays untouched.",
+      title: "Search several fields", sub: "Weight title and body",
+      desc: "Index several columns together and let a query give some fields more influence over ranking.",
+      upgrade: "Creating a multi-column index is rejected until all nodes support it; single-column indexes are unchanged.",
       files: "StorageAttachedIndex.java, IndexContext.java, TargetParser.java, V10LiteralIndexWriter.java, V10Bm25Scorer.java" },
     { id: "T3_AUTO", col: 3, row: 1, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "M", grammar: "New selector", proto: "None",
-      title: "SUGGEST Autocomplete", sub: "visitPrefix / visitAutomaton",
-      desc: "Adds SELECT SUGGEST(col, prefix, opts) backed by zero-allocation visitPrefix/visitAutomaton dictionary scans and coordinator token-range count merging, with explicit approximate semantics.",
-      upgrade: "New TERM_SUGGEST_REQ internode verb guarded by peer version check; zero native protocol change (standard ROWS frame).",
+      title: "Suggest completions", sub: "Approximate counts",
+      desc: "Find terms matching a prefix and merge suggestions from the replicas. Counts may include outdated entries.",
+      upgrade: "Older nodes reject SUGGEST before the query runs.",
       files: "V10DictionaryReader.java, SelectStatement.java, Parser.g, service/reads/*" },
     { id: "T2_GIDF", col: 3, row: 2, kind: "t2", phase: "Phase 3", track: "C", tier: "Tier 2", size: "M", grammar: "WITH option", proto: "None",
-      title: "Global IDF Pre-Flight RPC", sub: "BM25_STATS_REQ opt-in",
-      desc: "Optional 'idf_scope': 'global' pre-flight verb collecting cluster-wide (docCount, totalTermCount, df[]) from SegmentMetadata and V10SectionB so every replica scores disjunctive queries on identical IDF.",
-      upgrade: "Opt-in via bm25_options and guarded by messaging verb version check; defaults to existing single-RTT local stats.",
+      title: "Share term statistics", sub: "Optional extra request",
+      desc: "Collect term frequencies across replicas before ranking, so they use the same measure of how rare a term is.",
+      upgrade: "Older nodes reject this option before running; local per-replica statistics stay the default.",
       files: "DocBm25Stats.java, QueryController.java, ReadCommand.java, MessagingService.java" },
     { id: "T3_SNIP", col: 3, row: 3, kind: "t3", phase: "Phase 3", track: "F", tier: "Tier 3", size: "M", grammar: "New selector", proto: "None",
-      title: "SNIPPET(...) Highlighting", sub: "Coordinator OffsetAttribute",
-      desc: "Coordinator-side text snippet extraction over final top-K rows using Lucene OffsetAttribute (and exact positional phrase spans when 'positions': 'true' is present).",
-      upgrade: "Runs entirely on coordinator over final LIMIT rows with zero replica wire or native protocol changes.",
+      title: "Highlight matches", sub: "SNIPPET",
+      desc: "Extract matching passages from the final results. Stored word positions allow exact phrase highlighting.",
+      upgrade: "Runs on the coordinator over the final rows, so older replicas need no changes.",
       files: "Selectable.java, Selection.java, SelectStatement.java, LuceneAnalyzer.java" },
-    { id: "T3_HYB", col: 3, row: 4, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "L", grammar: "New grammar", proto: "None",
-      title: "Hybrid Vector + BM25 RRF", sub: "ORDER BY RRF / HYBRID",
-      desc: "Combines JVector ANN and JA BM25 indexes via scale-invariant Reciprocal Rank Fusion (default) or normalized weighted combination; Phase A runs dual coordinator top-K reads, Phase B fuses in one RPC.",
-      upgrade: "Phase A requires zero replica wire changes; Phase B multi-orderer ReadCommand is gated by peer version check; zero native protocol change.",
+    { id: "T3_HYB", col: 3, row: 4, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "L", grammar: "New syntax", proto: "None",
+      title: "Combine two rankings", sub: "Text and vector search",
+      desc: "Merge keyword and vector results by rank, or combine their scores after putting them on a common scale.",
+      upgrade: "Initial coordinator fusion works with older replicas; single-request replica fusion waits for all nodes to support it.",
       files: "Parser.g, StatementRestrictions.java, TopKProcessor.java, SelectStatement.java, ReadCommand.java" },
-    { id: "T3_FACET", col: 3, row: 5, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "L", grammar: "New grammar", proto: "v4/v5 payload / v6+ multi-result",
-      title: "Faceted GROUP BY / FACET", sub: "Buckets + Aux Pyramid",
-      desc: "Lifts GROUP BY for indexed non-PK columns and adds numeric/term range buckets (exact reconciled mode and opt-in approximate index-only mode) bounded by sai_max_facet_buckets.",
-      upgrade: "Standalone GROUP BY and SELECT FACET(...) return standard ROWS; combined FACET BY uses custom_payload on v4/v5 (zero protocol bump) and a generic multi-result-set RESULT kind on v6+ (also serving LWT batches, SUGGEST/telemetry, and diagnostics).",
+    { id: "T3_FACET", col: 3, row: 5, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "L", grammar: "New syntax", proto: "v4/v5 payload / v6+ multi-result",
+      title: "Count by category", sub: "Values and ranges",
+      desc: "Group matches by value or range. Verify exact counts against current data, or estimate them when requested.",
+      upgrade: "Coordinators reject new grouped or faceted queries if participating nodes are too old.",
       files: "SelectStatement.java, AggregationSpecification.java, V10SectionB.java, V10DictionaryReader.java" }
   ];
 
@@ -2216,9 +2341,9 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
   function renderInspector(id) {
     if (!id || !nodeMap[id]) {
       inspEl.className = "inspector";
-      inspTitle.textContent = "Select a node in the DAG to inspect prerequisites and unlocks";
+      inspTitle.textContent = "Select a feature to see its details";
       inspPills.innerHTML = "";
-      inspDesc.textContent = "Click any Phase 0-3 deliverable above to trace its transitive upstream prerequisites, downstream unlocks, size estimate, CQL grammar and native protocol impact, rolling-upgrade safety guard, and primary codebase files.";
+      inspDesc.textContent = "Select a feature to see its dependencies, estimated size and upgrade requirements.";
       inspGrid.style.display = "none";
       return;
     }
@@ -2231,8 +2356,8 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
       { txt: n.track === "Core" ? "Core Prereq" : "Track " + n.track, cls: "" },
       { txt: n.tier, cls: n.kind === "core" ? "pill-ja" : "pill-" + n.kind },
       { txt: "Size: " + n.size, cls: "" },
-      { txt: "Grammar: " + n.grammar, cls: "" },
-      { txt: "Protocol: " + n.proto, cls: n.proto === "None" ? "pill-t1" : "" }
+      { txt: "CQL syntax: " + n.grammar, cls: "" },
+      { txt: "Client protocol: " + n.proto, cls: n.proto === "None" ? "pill-t1" : "" }
     ].forEach(function(item) {
       var s = document.createElement("span");
       s.className = "pill " + item.cls;
@@ -2245,7 +2370,7 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
 
     inspUp.innerHTML = "";
     if (!directUp[id].length) {
-      inspUp.innerHTML = '<span class="note">Root prerequisite (no upstream dependencies)</span>';
+      inspUp.innerHTML = '<span class="note">No prerequisites</span>';
     } else {
       directUp[id].forEach(function(u) {
         var b = document.createElement("button");
@@ -2259,7 +2384,7 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
 
     inspDn.innerHTML = "";
     if (!directDn[id].length) {
-      inspDn.innerHTML = '<span class="note">Terminal deliverable</span>';
+      inspDn.innerHTML = '<span class="note">No later dependencies</span>';
     } else {
       directDn[id].forEach(function(d) {
         var b = document.createElement("button");
