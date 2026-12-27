@@ -13,13 +13,16 @@ agents build and measure them, and other AI models reviewed the comparison. Stat
 **SAI's own structures, with Zstd.** In the final runs they are as small as Lucene in SAI with a few sort paths, answer queries
 beside writes about 2 to 4 times as fast, start faster, and had no failed write. Only they can sort by nearly any path at that
 size. **Lucene in SAI is a good second choice** if a few declared sort paths are enough. It is one engine for filters, sorts and
-text, with a format that others maintain. A write costs about the same in both. The decision is the owner's. This is for a node
+text, with a format that others maintain. A write costs about the same in both. This is for a node
 with 10 TB of data and 11 billion documents. The existing design is made for about a billion documents a node.
 
 **The text searches are about level.** In their [second run on x86](../json-index-search/README.md) Lucene in SAI is clearly
 faster in 14 of 110 kinds of search and the own structures in 17, without writes. Beside writes the own structures answer 248 to
-274 searches a second and Lucene in SAI 188 to 196. The filters that were slow in the first run are corrected. The owner hasn't
-decided yet. Still open are whether sorts by nearly any path are needed, tables by tenant, and the users' own documents.
+274 searches a second and Lucene in SAI 188 to 196. The filters that were slow in the first run are corrected. 
+
+**Decided on 26 December 2026.** Both versions are kept for now. None was chosen and none was ruled out. The shared search is
+developed in one place, in the version with SAI's own structures. A later choice hangs on whether sorts by nearly any path are
+needed, on how many writes go on beside the searches, and on the users' own documents.
 
 ## The final runs
 
@@ -36,9 +39,10 @@ hours with another split of the memory for writes. Only the lower levels of merg
 | CPU of the node per write, 20,000 and 40,000 a second | 221 and 199 µs | 208 and 209 µs |
 | First answer after a start with empty caches | 22 s | 3.7 s |
 
-What isn't good in the own structures: the first page of a queue takes 5.3 s after a restart if no query had met its million
-finished items. A page of two conditions that many rows match takes 39 to 41 ms of CPU against 22, and all rows of a wide range
-2.6 to 2.8 times as much. What isn't good in Lucene in SAI: the first two pages of that queue fail at 10 s, 8 of some 170 million
+What isn't good in the own structures: a page of two conditions that many rows match takes 39 to 41 ms of CPU against 22, and all rows of a wide range
+2.6 to 2.8 times as much. What isn't good in Lucene in SAI: after a restart the first
+two pages of a queue fail at 10 s if no query had met its million finished items (0.26 to 0.28 s in the own structures since a
+correction), 8 of some 170 million
 writes failed and were sent again, and a full node would compare checksums for about 25 minutes before queries work, computed.
 
 The five checks are answered.
