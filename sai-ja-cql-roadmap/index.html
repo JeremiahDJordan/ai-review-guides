@@ -780,7 +780,7 @@ footer {
       <div class="kpi k-t1">
         <div class="kpi-label">Tier 1 (Zero New Syntax)</div>
         <div class="kpi-val">7 Features</div>
-        <div class="kpi-sub">Ship directly on today&rsquo;s CQL grammar with zero driver changes</div>
+        <div class="kpi-sub">Ship directly on today&rsquo;s CQL grammar with zero native protocol changes</div>
       </div>
       <div class="kpi k-t2">
         <div class="kpi-label">Concurrent Execution</div>
@@ -813,13 +813,17 @@ footer {
       </div>
     </div>
 
-    <p class="note">See companion on-disk format guide: <a href="../sai-ja-format/">SAI GA &amp; JA On-Disk File Formats</a>. Every grammar, restriction, planner, and storage claim below is verified against Cassandra&rsquo;s <code>Parser.g</code>, <code>Operator.java</code>, <code>SelectStatement.java</code>, <code>StatementRestrictions.java</code>, <code>CreateIndexStatement.java</code>, <code>StorageAttachedIndex.java</code>, <code>IndexContext.java</code>, <code>QueryController.java</code>, <code>TopKProcessor.java</code>, and <code>disk/v10/*</code>.</p>
+    <div class="callout">
+      <p><strong>Target Baseline (<code>JA</code> v4 + Block-Max WAND):</strong> This proposal builds on the upcoming <code>JA</code> v4 + Block-Max WAND iteration, not the earlier <code>1c9d796200e</code> snapshot on <code>poc/sai-ja-format</code> documented on the companion <a href="../sai-ja-format/">SAI GA &amp; JA On-Disk File Formats</a> page. That earlier snapshot does not yet include <code>V10Bm25Scorer</code>, <code>V10Bm25Impacts</code>, <code>DfaLiveTable</code>, <code>InlinePageCheck</code>, or <code>DIR_FLAG_HAS_POSITIONS</code>. Changing <code>Version.LATEST</code> from <code>GA</code> to <code>JA</code> remains an <strong>open decision</strong> (<code>GA</code> stays the default until explicitly changed).</p>
+    </div>
+
+    <p class="note">Every grammar, restriction, planner, and storage claim below is verified against Cassandra&rsquo;s <code>Parser.g</code>, <code>Operator.java</code>, <code>SelectStatement.java</code>, <code>StatementRestrictions.java</code>, <code>CreateIndexStatement.java</code>, <code>StorageAttachedIndex.java</code>, <code>IndexContext.java</code>, <code>QueryController.java</code>, <code>TopKProcessor.java</code>, and <code>disk/v10/*</code>.</p>
   </header>
 
   <!-- SECTION 1B: FILTERABLE CAPABILITY MATRIX -->
   <section id="matrix">
     <h2>Interactive Capability Matrix</h2>
-    <p>Filter the 15 CQL capabilities unlocked by SAI format <code>JA</code> by rollout tier, client driver impact, and on-disk layout impact.</p>
+    <p>Filter the 15 CQL capabilities unlocked by SAI format <code>JA</code> by rollout tier, <strong>CQL grammar</strong> impact, <strong>native protocol</strong> impact, and on-disk layout impact. Every Tier 1 item, every Tier 2 item, and 3 of 4 Tier 3 items (<code>BM25_SCORE</code>/<code>SIMILARITY_SCORE</code>, <code>SNIPPET</code>, <code>SUGGEST</code>, standalone <code>GROUP BY</code>/<code>SELECT FACET(...)</code>, and <code>RRF</code>/<code>HYBRID</code>) require <strong>zero native protocol version change</strong> because new CQL query strings use standard bind types and return standard <code>ROWS</code> frames (driver query-builder DSL updates are optional convenience only). Only a combined dual-result <code>SELECT ... ORDER BY ... FACET BY ...</code> returning two result sets in one response would need a native protocol extension, and even that can stay on protocol v4/v5 via <code>custom_payload</code> or a separate <code>SELECT FACET(...)</code> query.</p>
 
     <div class="filter-panel" role="region" aria-label="Capability matrix filters">
       <div class="filter-group">
@@ -832,12 +836,20 @@ footer {
         </div>
       </div>
       <div class="filter-group">
-        <span class="filter-label">Driver</span>
-        <div class="seg-bar" id="cap-driver-bar">
-          <button type="button" class="seg-btn active" data-cap-driver="all">All</button>
-          <button type="button" class="seg-btn" data-cap-driver="none">None</button>
-          <button type="button" class="seg-btn" data-cap-driver="optional">Optional</button>
-          <button type="button" class="seg-btn" data-cap-driver="protocol">Protocol</button>
+        <span class="filter-label">CQL Grammar</span>
+        <div class="seg-bar" id="cap-grammar-bar">
+          <button type="button" class="seg-btn active" data-cap-grammar="all">All</button>
+          <button type="button" class="seg-btn" data-cap-grammar="none">None</button>
+          <button type="button" class="seg-btn" data-cap-grammar="option">WITH / Opt</button>
+          <button type="button" class="seg-btn" data-cap-grammar="grammar">New Grammar</button>
+        </div>
+      </div>
+      <div class="filter-group">
+        <span class="filter-label">Native Protocol</span>
+        <div class="seg-bar" id="cap-proto-bar">
+          <button type="button" class="seg-btn active" data-cap-proto="all">All</button>
+          <button type="button" class="seg-btn" data-cap-proto="none">None</button>
+          <button type="button" class="seg-btn" data-cap-proto="optional-ext">Opt. Ext.</button>
         </div>
       </div>
       <div class="filter-group">
@@ -862,114 +874,130 @@ footer {
             <th>Tier</th>
             <th>Primary <code>JA</code> Primitive</th>
             <th>On-Disk Impact</th>
-            <th>CQL / Driver Impact</th>
+            <th>CQL Grammar</th>
+            <th>Native Protocol</th>
           </tr>
         </thead>
         <tbody>
-          <tr data-tier="1" data-driver="none" data-disk="none">
+          <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
             <td><a href="#t1-wand">Block-Max WAND for conjunctive <code>BM25 OF</code></a></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
             <td><code>V10Bm25Scorer</code>, <code>V10Bm25Impacts</code></td>
             <td>Already in <code>JA</code></td>
             <td>None</td>
+            <td>None</td>
           </tr>
-          <tr data-tier="1" data-driver="none" data-disk="none">
+          <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
             <td><a href="#t1-filtered">Filtered BM25 (<code>WHERE ... ORDER BY BM25</code>)</a></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
             <td>Filter bitset cursor inside <code>V10Bm25Scorer</code></td>
             <td>None</td>
             <td>None</td>
+            <td>None</td>
           </tr>
-          <tr data-tier="1" data-driver="none" data-disk="none">
+          <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
             <td><a href="#t1-like">DFA-accelerated <code>LIKE</code> (<code>%x</code>, <code>%x%</code>, <code>a%b</code>, <code>a_c%</code>)</a></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
             <td><code>collectAutomatonBlocks</code>, <code>DfaLiveTable</code></td>
             <td>None</td>
             <td>None</td>
+            <td>None</td>
           </tr>
-          <tr data-tier="1" data-driver="none" data-disk="none">
+          <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
             <td><a href="#t1-ranges">Literal ranges (<code>&lt;, &lt;=, &gt;, &gt;=</code>) &amp; <code>ORDER BY text</code></a></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
             <td><code>V10DictionaryReader</code> ordered/range scan</td>
             <td>None</td>
-            <td>None (restriction lifts only)</td>
+            <td>None (restriction lifts)</td>
+            <td>None</td>
           </tr>
-          <tr data-tier="1" data-driver="none" data-disk="none">
+          <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
             <td><a href="#t1-count"><code>COUNT(*)</code> pushdown (exact fast-path &amp; minimal-col)</a></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
             <td><code>V10SectionB</code> counts + numeric aux pyramid</td>
             <td>None</td>
-            <td>None (optional approx opt-in)</td>
+            <td>None (opt. approx hint)</td>
+            <td>None</td>
           </tr>
-          <tr data-tier="1" data-driver="none" data-disk="additive">
+          <tr data-tier="1" data-grammar="option" data-proto="none" data-disk="additive">
             <td><a href="#t1-zstd"><code>'compression'</code> option + 16 KiB Zstd dictionaries</a></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
             <td><code>V10BlockCodec</code>, <code>IndexCompressionOptions</code></td>
             <td>Additive <code>V10SegmentMeta</code> dict pointer</td>
-            <td>None (<code>CREATE INDEX</code> option)</td>
+            <td><code>CREATE INDEX</code> option</td>
+            <td>None</td>
           </tr>
-          <tr data-tier="1" data-driver="none" data-disk="additive">
+          <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="additive">
             <td><a href="#t1-norms">1-byte <code>SmallFloat</code> norms, <code>PageCheck</code>, multi-term prefetch</a></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
             <td><code>V10PageChecksums</code>, <code>Prefetches</code>, <code>V10Bm25Impacts</code></td>
             <td>Optional norm format flag in <code>META</code></td>
             <td>None</td>
+            <td>None</td>
           </tr>
-          <tr data-tier="2" data-driver="none" data-disk="none">
+          <tr data-tier="2" data-grammar="option" data-proto="none" data-disk="none">
             <td><a href="#t2-or">Disjunctive (<code>OR</code>) &amp; <code>minimum_should_match</code> BM25</a></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
             <td>Pivot Block-Max WAND in <code>V10Bm25Scorer</code></td>
             <td>None</td>
-            <td>None (<code>WITH bm25_options</code> + peer guard)</td>
+            <td><code>WITH bm25_options</code></td>
+            <td>None</td>
           </tr>
-          <tr data-tier="2" data-driver="optional" data-disk="additive">
+          <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="additive">
             <td><a href="#t2-phrase">Phrase &amp; proximity search (<code>"a b"</code>, <code>"a b"~3</code>)</a></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
             <td><code>DIR_FLAG_HAS_POSITIONS</code>, positional PFOR-128</td>
             <td>Opt-in <code>'positions': 'true'</code></td>
-            <td>Optional (<code>PHRASE(...)</code> + <code>bm25_options</code>)</td>
+            <td><code>PHRASE(...)</code> + <code>bm25_options</code></td>
+            <td>None</td>
           </tr>
-          <tr data-tier="2" data-driver="optional" data-disk="none">
+          <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="none">
             <td><a href="#t2-fuzzy">Fuzzy (<code>~1</code>, <code>~2</code>), <code>REGEX</code>/<code>RLIKE</code> &amp; <code>BETWEEN</code></a></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
             <td><code>CompiledAutomaton</code> &rarr; <code>collectAutomatonBlocks</code></td>
             <td>None</td>
-            <td>Optional (<code>Parser.g</code> + <code>Operator</code> + guard)</td>
+            <td><code>REGEX</code>, <code>FUZZY(...)</code>, <code>BETWEEN</code></td>
+            <td>None</td>
           </tr>
-          <tr data-tier="2" data-driver="optional" data-disk="additive">
+          <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="additive">
             <td><a href="#t2-composite">Multi-column composite SAI <code>(title, body)</code> &amp; field boosts</a></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
             <td>Field-prefixed single file pair + <code>setEncodedNorms</code></td>
             <td>Field-tagged terms + per-field norms</td>
-            <td>Optional (tuple <code>ORDER BY</code> + <code>bm25_options</code>)</td>
+            <td>Tuple <code>ORDER BY</code> + <code>bm25_options</code></td>
+            <td>None</td>
           </tr>
-          <tr data-tier="3" data-driver="none" data-disk="none">
+          <tr data-tier="3" data-grammar="grammar" data-proto="none" data-disk="none">
             <td><a href="#t3-score">Score projection (<code>BM25_SCORE</code>) &amp; <code>SNIPPET</code></a></td>
             <td><span class="pill pill-t3">Tier 3</span></td>
             <td>Existing <code>syntheticScoreColumn</code> + optional positions</td>
             <td>None (positions optional)</td>
-            <td>None (<code>Selectable</code>/<code>Selection</code>, Phase 1 fast-track)</td>
+            <td>New selectors (Phase 1 fast-track)</td>
+            <td>None (standard <code>ROWS</code>)</td>
           </tr>
-          <tr data-tier="3" data-driver="optional" data-disk="none">
+          <tr data-tier="3" data-grammar="grammar" data-proto="none" data-disk="none">
             <td><a href="#t3-suggest">Prefix autocomplete &amp; term suggestions (<code>SUGGEST</code>)</a></td>
             <td><span class="pill pill-t3">Tier 3</span></td>
             <td><code>V10DictionaryReader.visitPrefix</code> / <code>visitAutomaton</code></td>
             <td>None</td>
-            <td>Optional (new CEP projection, v5 Rows frame)</td>
+            <td><code>SUGGEST(...)</code> CEP</td>
+            <td>None (standard <code>ROWS</code>)</td>
           </tr>
-          <tr data-tier="3" data-driver="protocol" data-disk="none">
+          <tr data-tier="3" data-grammar="grammar" data-proto="optional-ext" data-disk="none">
             <td><a href="#t3-facets">Faceted counts &amp; range buckets (<code>GROUP BY</code> / <code>FACET BY</code>)</a></td>
             <td><span class="pill pill-t3">Tier 3</span></td>
             <td><code>V10SectionB</code> counts + aux pyramid + bitsets</td>
             <td>None</td>
-            <td>Optional (<code>GROUP BY</code>) / Protocol v6 (<code>FACET BY</code>)</td>
+            <td><code>GROUP BY</code> lift / <code>FACET BY</code> CEP</td>
+            <td>None (<code>GROUP BY</code>/<code>SELECT FACET</code>); opt. ext. or <code>custom_payload</code> for dual-result <code>FACET BY</code></td>
           </tr>
-          <tr data-tier="3" data-driver="optional" data-disk="none">
+          <tr data-tier="3" data-grammar="grammar" data-proto="none" data-disk="none">
             <td><a href="#t3-hybrid">Hybrid Vector + BM25 fusion (<code>RRF</code> / <code>HYBRID</code>)</a></td>
             <td><span class="pill pill-t3">Tier 3</span></td>
             <td>Parallel <code>V10Bm25Scorer</code> + JVector ANN</td>
             <td>None</td>
-            <td>Optional (<code>Parser.g</code>; Phase A zero replica change)</td>
+            <td><code>ORDER BY RRF/HYBRID</code> CEP</td>
+            <td>None (standard <code>ROWS</code>)</td>
           </tr>
         </tbody>
       </table>
@@ -979,7 +1007,7 @@ footer {
   <!-- SECTION 2: INTERACTIVE SVG DEPENDENCY DAG & 7-TRACK PARALLEL ROADMAP -->
   <section id="dag">
     <h2>Interactive Dependency DAG &amp; 7-Track Parallel Roadmap</h2>
-    <p>Click any node in the graph to highlight its transitive <strong>upstream prerequisites</strong> (amber) and <strong>downstream unlocks</strong> (emerald), and inspect its size, driver impact, rolling-upgrade guard, and codebase files. Use the track bar to isolate any of the 7 concurrent engineering tracks.</p>
+    <p>Click any node in the graph to highlight its transitive <strong>upstream prerequisites</strong> (amber) and <strong>downstream unlocks</strong> (emerald), and inspect its size, CQL grammar impact, native protocol impact, rolling-upgrade guard, and codebase files. Use the track bar to isolate any of the 7 concurrent engineering tracks.</p>
 
     <div class="filter-panel" role="region" aria-label="Dependency graph track filters">
       <div class="filter-group">
@@ -1086,7 +1114,7 @@ footer {
         <h4 id="insp-title">Select a node in the DAG to inspect prerequisites and unlocks</h4>
         <div class="insp-pills" id="insp-pills"></div>
       </div>
-      <p id="insp-desc">Click any Phase 0&ndash;3 deliverable above to trace its transitive upstream prerequisites, downstream unlocks, size estimate, client driver impact, rolling-upgrade safety guard, and primary codebase files.</p>
+      <p id="insp-desc">Click any Phase 0&ndash;3 deliverable above to trace its transitive upstream prerequisites, downstream unlocks, size estimate, CQL grammar and native protocol impact, rolling-upgrade safety guard, and primary codebase files.</p>
       <div class="insp-grid" id="insp-grid" style="display:none;">
         <div>
           <div class="insp-block-title">Direct Upstream Prerequisites</div>
@@ -1111,7 +1139,7 @@ footer {
       <div class="mini-card safe-c">
         <h4>Must-Serialize Prerequisites (Phase 0)</h4>
         <ul>
-          <li><strong><code>JA</code> On-Disk Flag &amp; Attribute Freeze:</strong> Finalize <code>V10SegmentMeta</code> attributes (<code>dict_start</code>, <code>dict_len</code>, <code>norm_encoding</code>, <code>field_norms_offsets</code>) and <code>V10BlockCodec</code> bits (<code>FLAG_HAS_POSITIONS = 1 &lt;&lt; 11</code>, <code>FLAG_SECTION_A_DICT = 1 &lt;&lt; 12</code>) plus <code>StorageCompatibilityMode</code> checks before GA cutover.</li>
+          <li><strong><code>JA</code> On-Disk Flag &amp; Attribute Freeze:</strong> Finalize <code>V10SegmentMeta</code> attributes (<code>dict_start</code>, <code>dict_len</code>, <code>norm_encoding</code>, <code>field_norms_offsets</code>) and <code>V10BlockCodec</code> bits (<code>FLAG_HAS_POSITIONS = 1 &lt;&lt; 11</code>, <code>FLAG_SECTION_A_DICT = 1 &lt;&lt; 12</code>) plus <code>StorageCompatibilityMode</code> checks. Changing <code>Version.LATEST</code> from <code>GA</code> to <code>JA</code> is an <strong>open decision</strong> (<code>GA</code> stays the default until explicitly changed).</li>
           <li><strong><code>MessagingService</code> &amp; <code>RowFilter</code> Peer-Guard Registry:</strong> Centralize feature-version registration for new <code>Operator</code> IDs (<code>ANALYZER_PHRASE</code>, <code>REGEX</code>, <code>FUZZY</code>), option payloads, and verbs so mixed-version coordinators reject unsupported queries cleanly.</li>
           <li><strong>Extensible <code>BM25Options</code> Serializer:</strong> Land one 32-bit bitflag serializer on <code>RowFilter</code> (mirroring <code>ANNOptions.Serializer</code>) so Disjunctive/MSM WAND, Phrase BM25, Fuzzy BM25, and Field Weights never collide on wire layout.</li>
         </ul>
@@ -1169,7 +1197,7 @@ footer {
       <pre><code>SELECT id, title FROM articles
 ORDER BY body BM25 OF 'distributed consensus'
 LIMIT 10;</code></pre>
-      <p><strong>Current State &amp; Remaining Work:</strong> Already wired on <code>JA</code> segments via <code>V10LiteralIndexSearcher.orderByBM25</code> and <code>V10Bm25Scorer</code> for single-term and conjunctive multi-term queries (<code>scoreSingleTerm</code>, <code>scoreMultiTerm</code>). Remaining rollout work is promoting <code>Version.LATEST</code> from <code>GA</code> to <code>JA</code> after soak and upgrade verification and updating <code>Plan.Bm25IndexScan.estimateCost</code> to reflect block skipping.</p>
+      <p><strong>Current State &amp; Remaining Work:</strong> Already wired on <code>JA</code> segments in the upcoming <code>JA</code> v4 + Block-Max WAND iteration via <code>V10LiteralIndexSearcher.orderByBM25</code> and <code>V10Bm25Scorer</code> for single-term and conjunctive multi-term queries (<code>scoreSingleTerm</code>, <code>scoreMultiTerm</code>). Updating <code>Plan.Bm25IndexScan.estimateCost</code> reflects block skipping on opt-in <code>JA</code> deployments, while changing <code>Version.LATEST</code> from <code>GA</code> to <code>JA</code> remains an <strong>open decision</strong> (<code>GA</code> remains the default until explicitly changed).</p>
       <p><strong>Compatibility &amp; Consistency:</strong> Falls back to <code>InvertedIndexSearcher.orderByBM25</code> when <code>orderer.bm25stats.hasOldFormatIndex()</code> is true (pre-<code>ED</code> SSTables lacking <code>totalTermCount</code>) or when <code>limit</code> is unbounded. Preserves exact <code>(score DESC, rowId ASC)</code> parity with <code>BM25Utils.termScore</code> via <code>FLOAT_ROUNDING_GUARD</code>, <code>Math.nextUp((float) ub) &lt;= thresh</code>, and lazy refill (<code>MAX_WAND_REFILL_PASSES = 3</code> up to <code>MAX_WAND_BATCH = 4096</code>, then full-drain fallback) when rows are discarded due to tombstones or overwrites. Existing top-K rules remain in force (<code>CL</code> downgraded to <code>ONE</code>/<code>LOCAL_ONE</code>/<code>NODE_LOCAL</code>, no <code>OFFSET</code>, no aggregation, <code>LIMIT &lt;= MAX_TOP_K</code>).</p>
       <div class="files-line"><strong>Files:</strong> <code>Version.java</code>, <code>Plan.java</code>, <code>V10LiteralIndexSearcher.java</code>, <code>V10Bm25Scorer.java</code></div>
     </article>
@@ -1303,7 +1331,7 @@ WITH OPTIONS = {
   <!-- SECTION 4: TIER 2 WITH INTERACTIVE SYNTAX SWITCHERS -->
   <section id="tier2">
     <h2>Tier 2: Low-Friction Extensions to Existing CQL Syntax</h2>
-    <p>Each Tier 2 capability compares CQL grammar, <code>WITH</code> option, and query-string alternatives interactively below, recommending the option with minimal driver breakage and clean peer-version gating.</p>
+    <p>Each Tier 2 capability compares CQL grammar, <code>WITH</code> option, and query-string alternatives interactively below. All Tier 2 features require <strong>zero native protocol version change</strong> (standard bind types and <code>ROWS</code> responses; driver query-builder DSL helpers are optional convenience only).</p>
 
     <!-- 3.1 Disjunctive OR & MSM -->
     <article class="feat-card tier2" id="t2-or">
@@ -1327,7 +1355,7 @@ WITH OPTIONS = {
           </div>
         </div>
         <div class="syntax-pane active" data-pane="or-a">
-          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">Driver Impact: None</span><span>Reuses existing <code>K_WITH properties</code> grammar (<code>Parser.g:277</code>) alongside <code>ann_options</code> and <code>optimizer_options</code>.</span></div>
+          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL Grammar: WITH Option</span><span class="pill pill-t1">Native Protocol: None</span><span>Reuses existing <code>K_WITH properties</code> grammar (<code>Parser.g:277</code>) alongside <code>ann_options</code> and <code>optimizer_options</code>.</span></div>
           <pre><code>SELECT id, title FROM docs
 ORDER BY body BM25 OF 'distributed database raft'
 LIMIT 10
@@ -1335,14 +1363,14 @@ WITH bm25_options = {'operator': 'or', 'minimum_should_match': '2'};</code></pre
           <p class="note">Backed by a new <code>BM25Options</code> bitflag serializer on <code>RowFilter</code> (mirroring <code>ANNOptions.Serializer</code>). Supports integer or percentage <code>minimum_should_match</code> (such as <code>'75%'</code>) and cleanly hosts future knobs (<code>slop</code>, <code>fuzziness</code>, <code>field_weights</code>).</p>
         </div>
         <div class="syntax-pane" data-pane="or-b">
-          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">Driver Impact: Low</span><span>Adds unreserved keywords to <code>Parser.g</code> <code>orderByClause</code>.</span></div>
+          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">CQL Grammar: New Keywords</span><span class="pill pill-t1">Native Protocol: None</span><span>Adds unreserved keywords to <code>Parser.g</code> <code>orderByClause</code>.</span></div>
           <pre><code>SELECT id, title FROM docs
 ORDER BY body BM25 OF 'distributed database raft' MINIMUM SHOULD MATCH 2
 LIMIT 10;</code></pre>
           <p class="note">Readable for a single knob, though verbose and rigid as phrase slop, fuzziness, and field boosts are added later.</p>
         </div>
         <div class="syntax-pane" data-pane="or-c">
-          <div class="syntax-meta"><span class="pill pill-bad">Not Recommended</span><span class="pill">Driver Impact: None</span><span>Overloads raw search text with boolean operators.</span></div>
+          <div class="syntax-meta"><span class="pill pill-bad">Not Recommended</span><span class="pill">CQL Grammar: None</span><span class="pill pill-t1">Native Protocol: None</span><span>Overloads raw search text with boolean operators.</span></div>
           <pre><code>SELECT id, title FROM docs
 ORDER BY body BM25 OF 'distributed OR database'
 LIMIT 10;</code></pre>
@@ -1376,7 +1404,7 @@ LIMIT 10;</code></pre>
           </div>
         </div>
         <div class="syntax-pane active" data-pane="phr-a">
-          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">Driver Impact: Optional / None</span><span>Clean separation of ranked BM25 phrases and boolean filter predicates.</span></div>
+          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL Grammar: PHRASE(...) + WITH</span><span class="pill pill-t1">Native Protocol: None</span><span>Clean separation of ranked BM25 phrases and boolean filter predicates.</span></div>
           <pre><code>-- Opt-in positional index
 CREATE INDEX idx_body ON articles (body) USING 'sai'
 WITH OPTIONS = {'index_analyzer': 'standard', 'positions': 'true'};
@@ -1391,12 +1419,12 @@ SELECT id FROM articles WHERE PHRASE(body, 'distributed database', 3);</code></p
           <p class="note">Inside <code>V10Bm25Scorer</code>, proximity checks run on matched docIDs <em>after</em> Block-Max upper-bound pruning and <em>before</em> reading <code>docLengthsReader</code> or base SSTables. Missing <code>'positions': 'true'</code> fails cleanly with <code>FeatureNeedsIndexRebuildException</code>.</p>
         </div>
         <div class="syntax-pane" data-pane="phr-b">
-          <div class="syntax-meta"><span class="pill pill-bad">Not Recommended</span><span class="pill">Driver Impact: None</span><span>Overloads existing <code>ANALYZER_MATCHES</code> (<code>:</code>).</span></div>
+          <div class="syntax-meta"><span class="pill pill-bad">Not Recommended</span><span class="pill">CQL Grammar: None</span><span class="pill pill-t1">Native Protocol: None</span><span>Overloads existing <code>ANALYZER_MATCHES</code> (<code>:</code>).</span></div>
           <pre><code>SELECT id FROM articles WHERE body : '"distributed database"~3';</code></pre>
           <p class="note">Breaks backward compatibility for existing <code>:</code> queries containing literal quotes or <code>~</code>, and introduces query-syntax injection on bound user input.</p>
         </div>
         <div class="syntax-pane" data-pane="phr-c">
-          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">Driver Impact: Optional</span><span>Adds infix operator keyword <code>MATCH_PHRASE</code>.</span></div>
+          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">CQL Grammar: New Keyword</span><span class="pill pill-t1">Native Protocol: None</span><span>Adds infix operator keyword <code>MATCH_PHRASE</code>.</span></div>
           <pre><code>SELECT id FROM articles WHERE body MATCH_PHRASE 'distributed database';</code></pre>
           <p class="note">Clean for exact 0-slop phrases, though passing an optional integer slop argument fits more naturally into <code>PHRASE(col, query [, slop])</code> and <code>WITH bm25_options</code>.</p>
         </div>
@@ -1426,7 +1454,7 @@ SELECT id FROM articles WHERE PHRASE(body, 'distributed database', 3);</code></p
           </div>
         </div>
         <div class="syntax-pane active" data-pane="fuz-a">
-          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">Driver Impact: Optional / None</span><span>Explicit typed operators + bind-safe fuzzy BM25 option.</span></div>
+          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL Grammar: REGEX / FUZZY</span><span class="pill pill-t1">Native Protocol: None</span><span>Explicit typed operators + bind-safe fuzzy BM25 option.</span></div>
           <pre><code>-- Regex on non-analyzed text/ascii (K_REGEX / optional RLIKE alias)
 SELECT id, code FROM items WHERE code REGEX '[a-z]+-[0-9]{4}';
 
@@ -1438,12 +1466,12 @@ SELECT id FROM docs ORDER BY body BM25 OF 'casandra datbase' LIMIT 10
 WITH bm25_options = {'fuzziness': 1, 'prefix_length': 1};</code></pre>
         </div>
         <div class="syntax-pane" data-pane="fuz-b">
-          <div class="syntax-meta"><span class="pill pill-bad">Not Recommended</span><span class="pill">Driver Impact: None</span><span>Embeds <code>~1</code> / <code>~2</code> inside raw query strings.</span></div>
+          <div class="syntax-meta"><span class="pill pill-bad">Not Recommended</span><span class="pill">CQL Grammar: None</span><span class="pill pill-t1">Native Protocol: None</span><span>Embeds <code>~1</code> / <code>~2</code> inside raw query strings.</span></div>
           <pre><code>SELECT id FROM users WHERE name : 'cassandra~2';</code></pre>
           <p class="note">Breaks literal <code>~</code> values in existing queries and prevents cleanly validating edit distance as a typed integer parameter.</p>
         </div>
         <div class="syntax-pane" data-pane="fuz-c">
-          <div class="syntax-meta"><span class="pill pill-t1">Zero-Risk Bonus</span><span class="pill">Driver Impact: Optional</span><span>Pure coordinator desugaring in <code>Parser.g</code> to <code>GTE</code> + <code>LTE</code>.</span></div>
+          <div class="syntax-meta"><span class="pill pill-t1">Zero-Risk Bonus</span><span class="pill">CQL Grammar: BETWEEN</span><span class="pill pill-t1">Native Protocol: None</span><span>Pure coordinator desugaring in <code>Parser.g</code> to <code>GTE</code> + <code>LTE</code>.</span></div>
           <pre><code>SELECT id, sku FROM catalog WHERE sku BETWEEN 'AA-100' AND 'AB-999';
 SELECT id FROM metrics WHERE latency_ms BETWEEN 100 AND 500;</code></pre>
           <p class="note">Zero new <code>Operator</code> IDs, zero replica wire changes, zero rolling-upgrade risk, and works immediately on both numeric and literal <code>JA</code> indexes.</p>
@@ -1478,7 +1506,7 @@ SELECT id FROM metrics WHERE latency_ms BETWEEN 100 AND 500;</code></pre>
           </div>
         </div>
         <div class="syntax-pane active" data-pane="cmp-a">
-          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">Driver Impact: Optional</span><span>Declarative column tuple + bindable weights in <code>bm25_options</code>.</span></div>
+          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL Grammar: Tuple ORDER BY</span><span class="pill pill-t1">Native Protocol: None</span><span>Declarative column tuple + bindable weights in <code>bm25_options</code>.</span></div>
           <pre><code>CREATE CUSTOM INDEX idx_article_text ON articles (title, body)
 USING 'StorageAttachedIndex'
 WITH OPTIONS = {
@@ -1492,13 +1520,13 @@ WITH bm25_options = {'field_weights': {'title': 3.0, 'body': 1.0}};</code></pre>
           <p class="note">Phase 1 scoring uses linear weighted BM25 (<code>sum_f w_f * BM25(q, f)</code>), multiplying each field-term&rsquo;s IDF by <code>w_f</code> so Pareto WAND bounds stay exact immediately; Phase 2 adds true BM25F field-weighted TF saturation inside the monotonic curve <code>x / (k1 + x)</code>.</p>
         </div>
         <div class="syntax-pane" data-pane="cmp-b">
-          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">Driver Impact: Optional</span><span>References the physical index name directly.</span></div>
+          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">CQL Grammar: Index Name</span><span class="pill pill-t1">Native Protocol: None</span><span>References the physical index name directly.</span></div>
           <pre><code>SELECT id, title FROM articles
 ORDER BY idx_article_text BM25 OF 'raft consensus' LIMIT 10;</code></pre>
           <p class="note">Couples application CQL to physical index names and breaks if an index is renamed or recreated.</p>
         </div>
         <div class="syntax-pane" data-pane="cmp-c">
-          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">Driver Impact: Optional</span><span>Introduces caret boost operator <code>^</code> in <code>Lexer.g</code>.</span></div>
+          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">CQL Grammar: Caret ^</span><span class="pill pill-t1">Native Protocol: None</span><span>Introduces caret boost operator <code>^</code> in <code>Lexer.g</code>.</span></div>
           <pre><code>SELECT id, title FROM articles
 ORDER BY (title^3, body^1) BM25 OF 'raft consensus' LIMIT 10;</code></pre>
           <p class="note">Harder to parameterize dynamically per request and adds lexer ambiguity.</p>
@@ -1510,8 +1538,8 @@ ORDER BY (title^3, body^1) BM25 OF 'raft consensus' LIMIT 10;</code></pre>
 
   <!-- SECTION 5: TIER 3 -->
   <section id="tier3">
-    <h2>Tier 3: New CQL Syntax to Invent (CEP &amp; Protocol Scope)</h2>
-    <p>Tier 3 capabilities introduce new query shapes or result-set projections warranting CEPs and protocol/driver review. Notably, <code>BM25_SCORE</code> can fast-track into Phase 1 with zero wire changes because replicas already send <code>syntheticScoreColumn</code>.</p>
+    <h2>Tier 3: New CQL Syntax to Invent (CEP Scope)</h2>
+    <p>Tier 3 capabilities introduce new CQL query shapes or projections warranting CEPs. Three of the four areas (<code>BM25_SCORE</code>/<code>SNIPPET</code>, <code>SUGGEST</code>, standalone <code>GROUP BY</code>/<code>SELECT FACET(...)</code>, and <code>RRF</code>/<code>HYBRID</code>) require <strong>zero native protocol version change</strong> because they return standard <code>ROWS</code> frames; only a combined dual-result <code>FACET BY</code> returning two result sets in one response would use an optional native protocol extension (or <code>custom_payload</code> on v4/v5). Notably, <code>BM25_SCORE</code> can fast-track into Phase 1 with zero wire changes because replicas already send <code>syntheticScoreColumn</code>.</p>
 
     <article class="feat-card tier3" id="t3-score">
       <div class="feat-head">
@@ -1563,12 +1591,12 @@ ORDER BY doc_freq DESC LIMIT 10;</code></pre>
           <span class="pill">Phase 3 &middot; L</span>
         </div>
       </div>
-      <pre><code>-- Standalone non-PK GROUP BY (protocol v5 compatible, lifts SelectStatement.prepareAggregationSpec)
+      <pre><code>-- Standalone non-PK GROUP BY (zero native protocol change, lifts SelectStatement.prepareAggregationSpec)
 SELECT category, COUNT(*) FROM products
 WHERE price &gt;= 10 AND price &lt;= 100
 GROUP BY category LIMIT 20;
 
--- Combined top-K hits + facets (protocol v6 multi-result or standalone SELECT FACET(...))
+-- Combined top-K hits + facets (optional protocol ext. or custom_payload on v4/v5; or standalone SELECT FACET(...))
 SELECT id, title FROM products
 WHERE brand = 'acme'
 ORDER BY description BM25 OF 'wireless headphones' LIMIT 10
@@ -1649,30 +1677,31 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
             <th>Track</th>
             <th>Tier</th>
             <th>Size</th>
-            <th>Driver</th>
+            <th>CQL Grammar</th>
+            <th>Native Protocol</th>
             <th>Rolling-Upgrade Safety Notes</th>
           </tr>
         </thead>
         <tbody>
-          <tr data-phase="0" data-track="Core"><td><span class="pill pill-ja">P0</span></td><td><code>JA</code> format stabilization, flag/attribute freeze, <code>Version.LATEST</code> cutover</td><td>Core</td><td>Prereq</td><td><span class="pill pill-sz">M</span></td><td>None</td><td>Guarded by <code>StorageCompatibilityMode</code>; mixed <code>GA</code>/<code>JA</code> SSTables coexist transparently per segment.</td></tr>
-          <tr data-phase="0" data-track="Core"><td><span class="pill pill-ja">P0</span></td><td><code>BM25Options</code> extensible bitflag serializer &amp; <code>MessagingService</code> peer checks</td><td>Core</td><td>Prereq</td><td><span class="pill pill-sz">S</span></td><td>None</td><td>Rejects <code>bm25_options</code> at coordinator when any contacted peer is below target version; zero overhead when unset.</td></tr>
-          <tr data-phase="1" data-track="A"><td><span class="pill pill-t1">P1</span></td><td>Single-wait multi-term <code>Prefetches</code> in <code>V10LiteralIndexSearcher.orderByBM25</code></td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>Pure local read optimization; zero format or wire changes.</td></tr>
-          <tr data-phase="1" data-track="B"><td><span class="pill pill-t1">P1</span></td><td>Wire DFA upper-trie &amp; restart-bucket skipping into <code>rangeMatch</code> / <code>orderedPostings</code></td><td>B</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>Pure local read optimization on <code>JA</code> segments; preserves exact <code>LIKE</code> semantics.</td></tr>
-          <tr data-phase="1" data-track="C"><td><span class="pill pill-t1">P1</span></td><td>Filtered BM25 via in-WAND segment filter bitset in <code>V10Bm25Scorer</code></td><td>C</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>Behind optimizer setting defaulting to current path until validated; falls back on mixed/non-<code>JA</code> segments.</td></tr>
-          <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Lift remaining literal &amp; general <code>ORDER BY</code> restrictions (static/PK, <code>inet</code> decode)</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>Uses existing <code>ORDER_BY_ASC</code>/<code>DESC</code> peer guards and <code>IndexFeatureSet.isRowAware()</code>.</td></tr>
-          <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td><code>BM25_SCORE(col)</code> &amp; <code>SIMILARITY_SCORE(col)</code> selectors (fast-track)</td><td>F</td><td><span class="pill pill-t3">T3*</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>Zero wire changes because replicas already send <code>syntheticScoreColumn</code> since <code>Version.ED</code>.</td></tr>
-          <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>16 KiB per-segment Zstd dictionary compression (<code>V10DictionaryWriter</code> / <code>V10BlockCodec</code>)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>Gated by <code>StorageCompatibilityMode</code> and peer version before writing <code>dict_start</code>.</td></tr>
-          <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>1-byte <code>SmallFloat</code> norms (flag-gated in <code>JA</code> + uniform <code>BM25Utils</code> alignment)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>Behind config flag defaulting to 4-byte ints; <code>V10SegmentMeta</code> distinguishes <code>int4</code> vs <code>smallfloat1</code> per segment.</td></tr>
-          <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Exact fast-path <code>COUNT(*)</code> pushdown over Section B &amp; numeric aux pyramid</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>Strictly gated to single-replica <code>CL</code>, non-overlapping single-SSTable ranges, empty memtable, zero tombstones/TTLs.</td></tr>
-          <tr data-phase="2" data-track="C"><td><span class="pill pill-t2">P2</span></td><td>Disjunctive (<code>OR</code>) &amp; <code>minimum_should_match</code> Block-Max WAND (<code>WITH bm25_options</code>)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td>None</td><td>Guarded by <code>BM25Options</code> peer version check; default remains conjunctive <code>'and'</code>.</td></tr>
-          <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td><code>REGEX</code> / <code>FUZZY</code> operators on DFA engine + <code>BETWEEN</code> parser sugar</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>Optional</td><td>New <code>Operator</code> IDs rejected via <code>RowFilter.validateForPeers</code> when older peers exist; <code>BETWEEN</code> has zero upgrade risk.</td></tr>
-          <tr data-phase="2" data-track="D"><td><span class="pill pill-t2">P2</span></td><td>Positional postings (<code>'positions': 'true'</code>, <code>DIR_FLAG_HAS_POSITIONS</code>) &amp; <code>PHRASE</code></td><td>D</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td>Optional</td><td>Opt-in index option guarded at <code>CREATE INDEX</code> by <code>validateSupportedByAllNodes</code> and <code>StorageCompatibilityMode</code>.</td></tr>
-          <tr data-phase="3" data-track="C"><td><span class="pill pill-t3">P3</span></td><td>Optional Global IDF pre-flight RPC for multi-node BM25 (<code>'idf_scope': 'global'</code>)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>Opt-in via <code>bm25_options</code> and guarded by messaging verb check; defaults to single-RTT local stats.</td></tr>
-          <tr data-phase="3" data-track="E"><td><span class="pill pill-t3">P3</span></td><td>Multi-column composite SAI <code>(title, body)</code> + weighted BM25 / BM25F</td><td>E</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td>Optional</td><td>Schema creation guarded by <code>validateSupportedByAllNodes</code>; single-column <code>IndexContext</code> path stays untouched.</td></tr>
-          <tr data-phase="3" data-track="F"><td><span class="pill pill-t3">P3</span></td><td><code>SNIPPET(...)</code> coordinator highlighting (with optional phrase awareness)</td><td>F</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>Runs purely on coordinator over final top-K rows; zero replica wire changes.</td></tr>
-          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Prefix autocomplete &amp; term suggestions (<code>SELECT SUGGEST(...)</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>Optional</td><td>New internode verb guarded by peer version check; CEP documents approximate semantics explicitly.</td></tr>
-          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Faceted counts &amp; range buckets (<code>GROUP BY</code>, <code>SELECT FACET</code>, <code>FACET BY</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>Opt / Proto</td><td>Standalone <code>GROUP BY</code> / <code>SELECT FACET(...)</code> need no protocol bump; multi-result <code>FACET BY</code> needs protocol v6.</td></tr>
-          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Hybrid Vector + BM25 fusion (<code>ORDER BY RRF(...)</code> / <code>HYBRID(...)</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>Optional</td><td>Phase A coordinator dual top-K requires zero replica wire changes; Phase B single-RPC fusion gated by peer version.</td></tr>
+          <tr data-phase="0" data-track="Core"><td><span class="pill pill-ja">P0</span></td><td><code>JA</code> format stabilization &amp; flag/attribute freeze (<code>Version.LATEST</code> cutover from <code>GA</code> is an open decision)</td><td>Core</td><td>Prereq</td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Guarded by <code>StorageCompatibilityMode</code>; <code>GA</code> stays default until explicitly changed, and mixed <code>GA</code>/<code>JA</code> SSTables coexist per segment.</td></tr>
+          <tr data-phase="0" data-track="Core"><td><span class="pill pill-ja">P0</span></td><td><code>BM25Options</code> extensible bitflag serializer &amp; <code>MessagingService</code> peer checks</td><td>Core</td><td>Prereq</td><td><span class="pill pill-sz">S</span></td><td><code>WITH</code> option</td><td>None</td><td>Rejects <code>bm25_options</code> at coordinator when any contacted peer is below target version; zero overhead when unset.</td></tr>
+          <tr data-phase="1" data-track="A"><td><span class="pill pill-t1">P1</span></td><td>Single-wait multi-term <code>Prefetches</code> in <code>V10LiteralIndexSearcher.orderByBM25</code></td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Pure local read optimization; zero format or wire changes.</td></tr>
+          <tr data-phase="1" data-track="B"><td><span class="pill pill-t1">P1</span></td><td>Wire DFA upper-trie &amp; restart-bucket skipping into <code>rangeMatch</code> / <code>orderedPostings</code></td><td>B</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Pure local read optimization on <code>JA</code> segments; preserves exact <code>LIKE</code> semantics.</td></tr>
+          <tr data-phase="1" data-track="C"><td><span class="pill pill-t1">P1</span></td><td>Filtered BM25 via in-WAND segment filter bitset in <code>V10Bm25Scorer</code></td><td>C</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Behind optimizer setting defaulting to current path until validated; falls back on mixed/non-<code>JA</code> segments.</td></tr>
+          <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Lift remaining literal &amp; general <code>ORDER BY</code> restrictions (static/PK, <code>inet</code> decode)</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Uses existing <code>ORDER_BY_ASC</code>/<code>DESC</code> peer guards and <code>IndexFeatureSet.isRowAware()</code>.</td></tr>
+          <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td><code>BM25_SCORE(col)</code> &amp; <code>SIMILARITY_SCORE(col)</code> selectors (fast-track)</td><td>F</td><td><span class="pill pill-t3">T3*</span></td><td><span class="pill pill-sz">S</span></td><td>New selectors</td><td>None</td><td>Zero wire changes because replicas already send <code>syntheticScoreColumn</code> since <code>Version.ED</code>; returns standard <code>ROWS</code>.</td></tr>
+          <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>16 KiB per-segment Zstd dictionary compression (<code>V10DictionaryWriter</code> / <code>V10BlockCodec</code>)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>Index option</td><td>None</td><td>Gated by <code>StorageCompatibilityMode</code> and peer version before writing <code>dict_start</code>.</td></tr>
+          <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>1-byte <code>SmallFloat</code> norms (flag-gated in <code>JA</code> + uniform <code>BM25Utils</code> alignment)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Behind config flag defaulting to 4-byte ints; <code>V10SegmentMeta</code> distinguishes <code>int4</code> vs <code>smallfloat1</code> per segment.</td></tr>
+          <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Exact fast-path <code>COUNT(*)</code> pushdown over Section B &amp; numeric aux pyramid</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Strictly gated to single-replica <code>CL</code>, non-overlapping single-SSTable ranges, empty memtable, zero tombstones/TTLs.</td></tr>
+          <tr data-phase="2" data-track="C"><td><span class="pill pill-t2">P2</span></td><td>Disjunctive (<code>OR</code>) &amp; <code>minimum_should_match</code> Block-Max WAND (<code>WITH bm25_options</code>)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>WITH</code> option</td><td>None</td><td>Guarded by <code>BM25Options</code> peer version check; default remains conjunctive <code>'and'</code>.</td></tr>
+          <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td><code>REGEX</code> / <code>FUZZY</code> operators on DFA engine + <code>BETWEEN</code> parser sugar</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New grammar</td><td>None</td><td>New <code>Operator</code> IDs rejected via <code>RowFilter.validateForPeers</code> when older peers exist; <code>BETWEEN</code> has zero upgrade risk.</td></tr>
+          <tr data-phase="2" data-track="D"><td><span class="pill pill-t2">P2</span></td><td>Positional postings (<code>'positions': 'true'</code>, <code>DIR_FLAG_HAS_POSITIONS</code>) &amp; <code>PHRASE</code></td><td>D</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>PHRASE</code> / <code>WITH</code></td><td>None</td><td>Opt-in index option guarded at <code>CREATE INDEX</code> by <code>validateSupportedByAllNodes</code> and <code>StorageCompatibilityMode</code>.</td></tr>
+          <tr data-phase="3" data-track="C"><td><span class="pill pill-t3">P3</span></td><td>Optional Global IDF pre-flight RPC for multi-node BM25 (<code>'idf_scope': 'global'</code>)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td><code>WITH</code> option</td><td>None</td><td>Opt-in via <code>bm25_options</code> and guarded by messaging verb check; defaults to single-RTT local stats.</td></tr>
+          <tr data-phase="3" data-track="E"><td><span class="pill pill-t3">P3</span></td><td>Multi-column composite SAI <code>(title, body)</code> + weighted BM25 / BM25F</td><td>E</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td>Tuple <code>ORDER BY</code></td><td>None</td><td>Schema creation guarded by <code>validateSupportedByAllNodes</code>; single-column <code>IndexContext</code> path stays untouched.</td></tr>
+          <tr data-phase="3" data-track="F"><td><span class="pill pill-t3">P3</span></td><td><code>SNIPPET(...)</code> coordinator highlighting (with optional phrase awareness)</td><td>F</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>New selector</td><td>None</td><td>Runs purely on coordinator over final top-K rows; zero replica wire changes; returns standard <code>ROWS</code>.</td></tr>
+          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Prefix autocomplete &amp; term suggestions (<code>SELECT SUGGEST(...)</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>New selector</td><td>None</td><td>New internode verb guarded by peer version check; returns standard <code>ROWS</code>; CEP documents approximate semantics.</td></tr>
+          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Faceted counts &amp; range buckets (<code>GROUP BY</code>, <code>SELECT FACET</code>, <code>FACET BY</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New grammar</td><td>None / Opt. Ext.</td><td>Standalone <code>GROUP BY</code> / <code>SELECT FACET(...)</code> need zero protocol change; dual-result <code>FACET BY</code> uses optional protocol ext. or v4/v5 <code>custom_payload</code>.</td></tr>
+          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Hybrid Vector + BM25 fusion (<code>ORDER BY RRF(...)</code> / <code>HYBRID(...)</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New grammar</td><td>None</td><td>Phase A coordinator dual top-K requires zero replica wire changes; Phase B single-RPC fusion gated by peer version; standard <code>ROWS</code>.</td></tr>
         </tbody>
       </table>
     </div>
@@ -1710,7 +1739,7 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
   });
 
   /* ---------------- Capability Matrix Filter ---------------- */
-  var capTier = "all", capDriver = "all", capDisk = "all";
+  var capTier = "all", capGrammar = "all", capProto = "all", capDisk = "all";
   var capRows = Array.prototype.slice.call(document.querySelectorAll("#cap-table tbody tr"));
   var capCountEl = document.getElementById("cap-count");
 
@@ -1718,9 +1747,10 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
     var shown = 0;
     capRows.forEach(function(tr) {
       var okTier = capTier === "all" || tr.getAttribute("data-tier") === capTier;
-      var okDrv = capDriver === "all" || tr.getAttribute("data-driver") === capDriver;
+      var okGram = capGrammar === "all" || tr.getAttribute("data-grammar") === capGrammar;
+      var okProto = capProto === "all" || tr.getAttribute("data-proto") === capProto;
       var okDisk = capDisk === "all" || tr.getAttribute("data-disk") === capDisk;
-      var vis = okTier && okDrv && okDisk;
+      var vis = okTier && okGram && okProto && okDisk;
       tr.classList.toggle("hidden-row", !vis);
       if (vis) shown++;
     });
@@ -1733,10 +1763,17 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
       applyCapFilter();
     });
   });
-  document.querySelectorAll("[data-cap-driver]").forEach(function(b) {
+  document.querySelectorAll("[data-cap-grammar]").forEach(function(b) {
     b.addEventListener("click", function() {
-      capDriver = b.getAttribute("data-cap-driver");
-      document.querySelectorAll("[data-cap-driver]").forEach(function(x) { x.classList.toggle("active", x === b); });
+      capGrammar = b.getAttribute("data-cap-grammar");
+      document.querySelectorAll("[data-cap-grammar]").forEach(function(x) { x.classList.toggle("active", x === b); });
+      applyCapFilter();
+    });
+  });
+  document.querySelectorAll("[data-cap-proto]").forEach(function(b) {
+    b.addEventListener("click", function() {
+      capProto = b.getAttribute("data-cap-proto");
+      document.querySelectorAll("[data-cap-proto]").forEach(function(x) { x.classList.toggle("active", x === b); });
       applyCapFilter();
     });
   });
@@ -1748,9 +1785,9 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
     });
   });
   document.getElementById("cap-reset").addEventListener("click", function() {
-    capTier = "all"; capDriver = "all"; capDisk = "all";
-    document.querySelectorAll("[data-cap-tier],[data-cap-driver],[data-cap-disk]").forEach(function(x) {
-      var val = x.getAttribute("data-cap-tier") || x.getAttribute("data-cap-driver") || x.getAttribute("data-cap-disk");
+    capTier = "all"; capGrammar = "all"; capProto = "all"; capDisk = "all";
+    document.querySelectorAll("[data-cap-tier],[data-cap-grammar],[data-cap-proto],[data-cap-disk]").forEach(function(x) {
+      var val = x.getAttribute("data-cap-tier") || x.getAttribute("data-cap-grammar") || x.getAttribute("data-cap-proto") || x.getAttribute("data-cap-disk");
       x.classList.toggle("active", val === "all");
     });
     applyCapFilter();
@@ -1816,111 +1853,111 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
 
   var NODES = [
     /* Phase 0 (Col 0) */
-    { id: "F0", col: 0, row: 0, kind: "core", phase: "Phase 0", track: "Core", tier: "Prereq", size: "M", driver: "None",
-      title: "JA Format Freeze & Cutover", sub: "V10OnDiskFormat / LATEST",
-      desc: "Finalizes JA segment attributes (dict_start, norm_encoding, field_norms_offsets), V10BlockCodec flag bits, and Version.LATEST promotion from GA to JA (activating conjunctive Block-Max WAND by default).",
-      upgrade: "Guarded by StorageCompatibilityMode; mixed GA and JA SSTables coexist transparently per segment.",
+    { id: "F0", col: 0, row: 0, kind: "core", phase: "Phase 0", track: "Core", tier: "Prereq", size: "M", grammar: "None", proto: "None",
+      title: "JA Format Freeze (v4 WAND)", sub: "V10OnDiskFormat / GA default",
+      desc: "Finalizes JA v4 + Block-Max WAND segment attributes (dict_start, norm_encoding, field_norms_offsets) and V10BlockCodec flag bits. Changing Version.LATEST from GA to JA remains an open decision (GA stays default until explicitly changed).",
+      upgrade: "Guarded by StorageCompatibilityMode; GA remains default until explicitly changed, and mixed GA/JA SSTables coexist transparently per segment.",
       files: "Version.java, V10OnDiskFormat.java, V10SegmentMeta.java, V10BlockCodec.java" },
-    { id: "F1", col: 0, row: 2, kind: "core", phase: "Phase 0", track: "Core", tier: "Prereq", size: "S", driver: "None",
+    { id: "F1", col: 0, row: 2, kind: "core", phase: "Phase 0", track: "Core", tier: "Prereq", size: "S", grammar: "None", proto: "None",
       title: "Peer & Compat Guard Registry", sub: "MessagingService / RowFilter",
       desc: "Centralizes peer feature-version registration and StorageCompatibilityMode checks across StorageAttachedIndex.validateSupportedByAllNodes and RowFilter.validateForPeers for all Tier 2/3 operators and options.",
       upgrade: "Mixed-version coordinators reject unsupported index options or operators cleanly before sending read commands.",
       files: "MessagingService.java, RowFilter.java, StorageAttachedIndex.java, StorageCompatibilityMode.java" },
-    { id: "F2", col: 0, row: 4, kind: "core", phase: "Phase 0", track: "Core", tier: "Prereq", size: "S", driver: "None",
+    { id: "F2", col: 0, row: 4, kind: "core", phase: "Phase 0", track: "Core", tier: "Prereq", size: "S", grammar: "WITH option", proto: "None",
       title: "BM25Options Bitflag Framework", sub: "SelectOptions / RowFilter",
       desc: "Adds extensible 32-bit bitflag BM25Options.Serializer (mirroring ANNOptions) under WITH bm25_options = {...}, shared cleanly by Disjunctive/MSM WAND, Phrase BM25, Fuzzy BM25, and Field Weights.",
       upgrade: "Rejected at coordinator when any contacted peer is below target messaging version; zero bytes when unset.",
       files: "SelectOptions.java, BM25Options.java, RowFilter.java, Orderer.java" },
 
     /* Phase 1 (Col 1) */
-    { id: "T1_PREF", col: 1, row: 0, kind: "t1", phase: "Phase 1", track: "A", tier: "Tier 1", size: "S", driver: "None",
+    { id: "T1_PREF", col: 1, row: 0, kind: "t1", phase: "Phase 1", track: "A", tier: "Tier 1", size: "S", grammar: "None", proto: "None",
       title: "Multi-Term Prefetches", sub: "V10LiteralIndexSearcher",
       desc: "Wires existing V10DictionaryReader.probeTermsToLeaves, askLeafBlocks, and askExternalPostings into orderByBM25 (plus : and IN) to collapse sequential network-storage RTTs into 2-3 parallel waits.",
       upgrade: "Pure local read optimization; zero format or wire changes.",
       files: "V10LiteralIndexSearcher.java, V10DictionaryReader.java" },
-    { id: "T1_DFA", col: 1, row: 1, kind: "t1", phase: "Phase 1", track: "B", tier: "Tier 1", size: "S", driver: "None",
+    { id: "T1_DFA", col: 1, row: 1, kind: "t1", phase: "Phase 1", track: "B", tier: "Tier 1", size: "S", grammar: "None", proto: "None",
       title: "DFA rangeMatch & ordered", sub: "collectAutomatonBlocks",
       desc: "Wires existing V10UpperTrie.collectAutomatonBlocks and DfaLiveTable 8-entry restart-bucket skipping into V10DictionaryReader.rangeMatch and OrderedPostingsIterator for all non-prefix LIKE queries.",
       upgrade: "Pure local read optimization on JA segments; preserves exact LIKE semantics.",
       files: "V10DictionaryReader.java, V10StringLeafBlock.java" },
-    { id: "T1_FILT", col: 1, row: 2, kind: "t1", phase: "Phase 1", track: "C", tier: "Tier 1", size: "M", driver: "None",
+    { id: "T1_FILT", col: 1, row: 2, kind: "t1", phase: "Phase 1", track: "C", tier: "Tier 1", size: "M", grammar: "None", proto: "None",
       title: "Filtered BM25 In-WAND Bitset", sub: "V10Bm25Scorer filter cursor",
       desc: "Passes selective segment-local filter bitsets into V10Bm25Scorer as zero-IDF conjunctive cursors, eliminating base-SSTable cell reads and re-analysis on hybrid WHERE ... ORDER BY BM25 queries.",
       upgrade: "Behind optimizer setting defaulting to current path; enforces multi-SSTable overwrite safety and falls back on non-JA segments.",
       files: "V10Bm25Scorer.java, V10LiteralIndexSearcher.java, QueryController.java, Plan.java" },
-    { id: "T1_LIT", col: 1, row: 3, kind: "t1", phase: "Phase 1", track: "F", tier: "Tier 1", size: "S", driver: "None",
+    { id: "T1_LIT", col: 1, row: 3, kind: "t1", phase: "Phase 1", track: "F", tier: "Tier 1", size: "S", grammar: "None", proto: "None",
       title: "Literal & ORDER BY Lifts", sub: "Static/PK & inet decode",
       desc: "Lifts regular-only restriction on general ORDER BY (enabling static and primary-key columns via expandPartitionKeys), verifies combined range-slice pushdown, and adds inet decode support.",
       upgrade: "Uses existing ORDER_BY_ASC/DESC peer guards and IndexFeatureSet.isRowAware().",
       files: "IndexContext.java, StatementRestrictions.java, QueryController.java, TypeUtil.java" },
-    { id: "T3_SCORE", col: 1, row: 4, kind: "t3", phase: "Phase 1", track: "F", tier: "Tier 3*", size: "S", driver: "None",
+    { id: "T3_SCORE", col: 1, row: 4, kind: "t3", phase: "Phase 1", track: "F", tier: "Tier 3*", size: "S", grammar: "New selectors", proto: "None",
       title: "BM25_SCORE / SIMILARITY", sub: "Fast-track syntheticScoreCol",
       desc: "Adds BM25_SCORE(col) and SIMILARITY_SCORE(col) pseudo-selectors in Parser.g reading the syntheticScoreColumn already returned by replicas and consumed by TopKProcessor.",
-      upgrade: "Fast-trackable in Phase 1 with zero wire or protocol changes because syntheticScoreColumn is already sent since Version.ED.",
+      upgrade: "Fast-trackable in Phase 1 with zero wire or native protocol changes because syntheticScoreColumn is already sent since Version.ED.",
       files: "Parser.g, Selectable.java, Selection.java, SelectStatement.java" },
 
     /* Phase 2 (Col 2) */
-    { id: "T1_ZSTD", col: 2, row: 0, kind: "t1", phase: "Phase 2", track: "A", tier: "Tier 1", size: "M", driver: "None",
+    { id: "T1_ZSTD", col: 2, row: 0, kind: "t1", phase: "Phase 2", track: "A", tier: "Tier 1", size: "M", grammar: "Index option", proto: "None",
       title: "16 KiB Zstd Dictionaries", sub: "ZstdDictTrainer per segment",
       desc: "Trains an optional 16 KiB Zstd dictionary per compaction segment (>32 blocks) stored page-checksummed in TERMS_DATA (dict_start, dict_len) to cut 4 KiB string leaf block footprint 20-45%.",
       upgrade: "Gated by StorageCompatibilityMode and peer feature version before emitting dict_start; existing readers unaffected when off.",
       files: "IndexCompressionOptions.java, V10DictionaryWriter.java, V10DictionaryReader.java, V10BlockCodec.java" },
-    { id: "T1_NORM", col: 2, row: 1, kind: "t1", phase: "Phase 2", track: "A", tier: "Tier 1", size: "M", driver: "None",
+    { id: "T1_NORM", col: 2, row: 1, kind: "t1", phase: "Phase 2", track: "A", tier: "Tier 1", size: "M", grammar: "None", proto: "None",
       title: "1-Byte SmallFloat Norms", sub: "4x smaller doc lengths",
       desc: "Stores 1-byte SmallFloat document norms instead of 4-byte DOC_LENGTHS ints (shrinking norm storage 4x and reducing open files from 3 to 2 if folded into TERMS_DATA) with uniform BM25Utils decoding.",
       upgrade: "Behind config flag defaulting to 4-byte ints; V10SegmentMeta attribute distinguishes int4 vs smallfloat1 per segment.",
       files: "V10OnDiskFormat.java, V10LiteralIndexWriter.java, V10SegmentMeta.java, DocLengthsReader.java, BM25Utils.java" },
-    { id: "T2_FUZZ", col: 2, row: 2, kind: "t2", phase: "Phase 2", track: "B", tier: "Tier 2", size: "M", driver: "Optional",
+    { id: "T2_FUZZ", col: 2, row: 2, kind: "t2", phase: "Phase 2", track: "B", tier: "Tier 2", size: "M", grammar: "New grammar", proto: "None",
       title: "REGEX, FUZZY & BETWEEN", sub: "DFA + mandatory guardrails",
       desc: "Adds REGEX/RLIKE and FUZZY(col, term, max_edits) operators backed by Lucene RegExp/LevenshteinAutomata on JA DFA traversal with strict state/expansion guardrails, plus zero-wire BETWEEN parser sugar.",
       upgrade: "New Operator IDs guarded by RowFilter.validateForPeers; BETWEEN is pure coordinator desugaring with zero upgrade risk.",
       files: "Parser.g, Operator.java, LikePatterns.java, SingleColumnRestriction.java, Expression.java, V10DictionaryReader.java" },
-    { id: "T2_OR", col: 2, row: 3, kind: "t2", phase: "Phase 2", track: "C", tier: "Tier 2", size: "L", driver: "None",
+    { id: "T2_OR", col: 2, row: 3, kind: "t2", phase: "Phase 2", track: "C", tier: "Tier 2", size: "L", grammar: "WITH option", proto: "None",
       title: "Disjunctive OR & MSM WAND", sub: "Pivot WAND + WITH bm25_options",
       desc: "Implements true pivot-based disjunctive and minimum_should_match Block-Max WAND in V10Bm25Scorer, df==0 handling, and memtable union/K-of-N parity under WITH bm25_options.",
       upgrade: "Guarded by BM25Options peer version check; default stays conjunctive 'and' for full backward compatibility.",
       files: "V10Bm25Scorer.java, V10LiteralIndexSearcher.java, TrieMemtableIndex.java, BM25Utils.java, QueryController.java" },
-    { id: "T2_PHR", col: 2, row: 4, kind: "t2", phase: "Phase 2", track: "D", tier: "Tier 2", size: "L", driver: "Optional",
+    { id: "T2_PHR", col: 2, row: 4, kind: "t2", phase: "Phase 2", track: "D", tier: "Tier 2", size: "L", grammar: "PHRASE / WITH", proto: "None",
       title: "Positions & PHRASE Search", sub: "DIR_FLAG_HAS_POSITIONS",
       desc: "Activates reserved DIR_FLAG_HAS_POSITIONS (1<<3) and opt-in 'positions': 'true' with delta-PFOR-128 position blocks, PHRASE(col, q, slop) predicate, and ranked phrase BM25 options.",
       upgrade: "Opt-in index option guarded at CREATE INDEX by validateSupportedByAllNodes and StorageCompatibilityMode.",
       files: "V10PostingsWriter.java, V10PostingList.java, V10BlockCodec.java, LuceneAnalyzer.java, TrieMemtableIndex.java, Parser.g" },
-    { id: "T1_CNT", col: 2, row: 5, kind: "t1", phase: "Phase 2", track: "F", tier: "Tier 1", size: "M", driver: "None",
+    { id: "T1_CNT", col: 2, row: 5, kind: "t1", phase: "Phase 2", track: "F", tier: "Tier 1", size: "M", grammar: "None", proto: "None",
       title: "Fast-Path COUNT(*) Pushdown", sub: "Section B & Aux Pyramid",
       desc: "Adds O(log N) exact zero-base-read COUNT(*) over V10SectionB and numeric auxLevelCounts under strict single-replica, single-SSTable, zero-tombstone/TTL invariants, plus minimal-column fallback.",
       upgrade: "Local execution optimization; falls back cleanly to normal reconciled read path whenever invariants do not hold.",
       files: "V10DictionaryReader.java, V10SectionB.java, StorageAttachedIndexSearcher.java, SelectStatement.java" },
 
     /* Phase 3 (Col 3) */
-    { id: "T2_COMP", col: 3, row: 0, kind: "t2", phase: "Phase 3", track: "E", tier: "Tier 2", size: "L", driver: "Optional",
+    { id: "T2_COMP", col: 3, row: 0, kind: "t2", phase: "Phase 3", track: "E", tier: "Tier 2", size: "L", grammar: "Tuple ORDER BY", proto: "None",
       title: "Composite SAI & Boosts", sub: "(title, body) + BM25F",
       desc: "Lifts single-target SAI check, refactors IndexContext for multi-column field-prefixed single file pairs with per-field norms, and adds tuple ORDER BY (title, body) with weighted BM25 / BM25F.",
       upgrade: "Schema creation guarded by validateSupportedByAllNodes; single-column IndexContext fast path stays untouched.",
       files: "StorageAttachedIndex.java, IndexContext.java, TargetParser.java, V10LiteralIndexWriter.java, V10Bm25Scorer.java" },
-    { id: "T3_AUTO", col: 3, row: 1, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "M", driver: "Optional",
+    { id: "T3_AUTO", col: 3, row: 1, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "M", grammar: "New selector", proto: "None",
       title: "SUGGEST Autocomplete", sub: "visitPrefix / visitAutomaton",
       desc: "Adds SELECT SUGGEST(col, prefix, opts) backed by zero-allocation visitPrefix/visitAutomaton dictionary scans and coordinator token-range count merging, with explicit approximate semantics.",
-      upgrade: "New TERM_SUGGEST_REQ internode verb guarded by peer version check; returns standard native-protocol v5 Rows.",
+      upgrade: "New TERM_SUGGEST_REQ internode verb guarded by peer version check; zero native protocol change (standard ROWS frame).",
       files: "V10DictionaryReader.java, SelectStatement.java, Parser.g, service/reads/*" },
-    { id: "T2_GIDF", col: 3, row: 2, kind: "t2", phase: "Phase 3", track: "C", tier: "Tier 2", size: "M", driver: "None",
+    { id: "T2_GIDF", col: 3, row: 2, kind: "t2", phase: "Phase 3", track: "C", tier: "Tier 2", size: "M", grammar: "WITH option", proto: "None",
       title: "Global IDF Pre-Flight RPC", sub: "BM25_STATS_REQ opt-in",
       desc: "Optional 'idf_scope': 'global' pre-flight verb collecting cluster-wide (docCount, totalTermCount, df[]) from SegmentMetadata and V10SectionB so every replica scores disjunctive queries on identical IDF.",
       upgrade: "Opt-in via bm25_options and guarded by messaging verb version check; defaults to existing single-RTT local stats.",
       files: "DocBm25Stats.java, QueryController.java, ReadCommand.java, MessagingService.java" },
-    { id: "T3_SNIP", col: 3, row: 3, kind: "t3", phase: "Phase 3", track: "F", tier: "Tier 3", size: "M", driver: "None",
+    { id: "T3_SNIP", col: 3, row: 3, kind: "t3", phase: "Phase 3", track: "F", tier: "Tier 3", size: "M", grammar: "New selector", proto: "None",
       title: "SNIPPET(...) Highlighting", sub: "Coordinator OffsetAttribute",
       desc: "Coordinator-side text snippet extraction over final top-K rows using Lucene OffsetAttribute (and exact positional phrase spans when 'positions': 'true' is present).",
-      upgrade: "Runs entirely on coordinator over final LIMIT rows with zero replica wire changes.",
+      upgrade: "Runs entirely on coordinator over final LIMIT rows with zero replica wire or native protocol changes.",
       files: "Selectable.java, Selection.java, SelectStatement.java, LuceneAnalyzer.java" },
-    { id: "T3_HYB", col: 3, row: 4, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "L", driver: "Optional",
+    { id: "T3_HYB", col: 3, row: 4, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "L", grammar: "New grammar", proto: "None",
       title: "Hybrid Vector + BM25 RRF", sub: "ORDER BY RRF / HYBRID",
       desc: "Combines JVector ANN and JA BM25 indexes via scale-invariant Reciprocal Rank Fusion (default) or normalized weighted combination; Phase A runs dual coordinator top-K reads, Phase B fuses in one RPC.",
-      upgrade: "Phase A requires zero replica wire changes; Phase B multi-orderer ReadCommand is gated by peer version check.",
+      upgrade: "Phase A requires zero replica wire changes; Phase B multi-orderer ReadCommand is gated by peer version check; zero native protocol change.",
       files: "Parser.g, StatementRestrictions.java, TopKProcessor.java, SelectStatement.java, ReadCommand.java" },
-    { id: "T3_FACET", col: 3, row: 5, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "L", driver: "Opt / Proto",
+    { id: "T3_FACET", col: 3, row: 5, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "L", grammar: "New grammar", proto: "None / Opt. Ext.",
       title: "Faceted GROUP BY / FACET", sub: "Buckets + Aux Pyramid",
       desc: "Lifts GROUP BY for indexed non-PK columns and adds numeric/term range buckets (exact reconciled mode and opt-in approximate index-only mode) bounded by sai_max_facet_buckets.",
-      upgrade: "Standalone GROUP BY / SELECT FACET(...) work on native protocol v5; combined hits + facets FACET BY requires protocol v6.",
+      upgrade: "Standalone GROUP BY and SELECT FACET(...) need zero native protocol change; combined dual-result FACET BY uses optional protocol extension or v4/v5 custom_payload.",
       files: "SelectStatement.java, AggregationSpecification.java, V10SectionB.java, V10DictionaryReader.java" }
   ];
 
@@ -2160,7 +2197,7 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
       inspEl.className = "inspector";
       inspTitle.textContent = "Select a node in the DAG to inspect prerequisites and unlocks";
       inspPills.innerHTML = "";
-      inspDesc.textContent = "Click any Phase 0-3 deliverable above to trace its transitive upstream prerequisites, downstream unlocks, size estimate, client driver impact, rolling-upgrade safety guard, and primary codebase files.";
+      inspDesc.textContent = "Click any Phase 0-3 deliverable above to trace its transitive upstream prerequisites, downstream unlocks, size estimate, CQL grammar and native protocol impact, rolling-upgrade safety guard, and primary codebase files.";
       inspGrid.style.display = "none";
       return;
     }
@@ -2173,7 +2210,8 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
       { txt: n.track === "Core" ? "Core Prereq" : "Track " + n.track, cls: "" },
       { txt: n.tier, cls: n.kind === "core" ? "pill-ja" : "pill-" + n.kind },
       { txt: "Size: " + n.size, cls: "" },
-      { txt: "Driver: " + n.driver, cls: "" }
+      { txt: "Grammar: " + n.grammar, cls: "" },
+      { txt: "Protocol: " + n.proto, cls: n.proto === "None" ? "pill-t1" : "" }
     ].forEach(function(item) {
       var s = document.createElement("span");
       s.className = "pill " + item.cls;
