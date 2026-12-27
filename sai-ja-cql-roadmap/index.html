@@ -815,7 +815,7 @@ footer {
     </div>
 
     <div class="callout">
-      <p><strong>Target Baseline (<code>JA</code> v4 + Block-Max WAND):</strong> This proposal builds on the upcoming <code>JA</code> v4 + Block-Max WAND iteration, not the earlier <code>1c9d796200e</code> snapshot on <code>poc/sai-ja-format</code> documented on the companion <a href="../sai-ja-format/">SAI GA &amp; JA On-Disk File Formats</a> page. That earlier snapshot does not yet include <code>V10Bm25Scorer</code>, <code>V10Bm25Impacts</code>, <code>DfaLiveTable</code>, <code>InlinePageCheck</code>, or <code>DIR_FLAG_HAS_POSITIONS</code>. Changing <code>Version.LATEST</code> from <code>GA</code> to <code>JA</code> remains an <strong>open decision</strong> (<code>GA</code> stays the default until explicitly changed).</p>
+      <p><strong>Target Baseline (<code>JA</code> v4 + Block-Max WAND):</strong> This proposal builds on the upcoming <code>JA</code> v4 + Block-Max WAND iteration on top of <code>poc/sai-ja-format</code>, which is now documented on the companion <a href="../sai-ja-format/">SAI GA &amp; JA On-Disk File Formats</a> page (covering <code>V10Bm25Scorer</code>, <code>V10Bm25Impacts</code>, <code>DfaLiveTable</code>, <code>InlinePageCheck</code>, and reserved <code>DIR_FLAG_HAS_POSITIONS</code>). Changing <code>Version.LATEST</code> from <code>GA</code> to <code>JA</code> remains an <strong>open decision</strong> (<code>ga</code> stays the default until explicitly changed).</p>
     </div>
 
     <p class="note">Every grammar, restriction, planner, and storage claim below is verified against Cassandra&rsquo;s <code>Parser.g</code>, <code>Operator.java</code>, <code>SelectStatement.java</code>, <code>StatementRestrictions.java</code>, <code>CreateIndexStatement.java</code>, <code>StorageAttachedIndex.java</code>, <code>IndexContext.java</code>, <code>QueryController.java</code>, <code>TopKProcessor.java</code>, and <code>disk/v10/*</code>.</p>
@@ -857,7 +857,7 @@ footer {
         <span class="filter-label">On-Disk</span>
         <div class="seg-bar" id="cap-disk-bar">
           <button type="button" class="seg-btn active" data-cap-disk="all">All</button>
-          <button type="button" class="seg-btn" data-cap-disk="none">None / Live</button>
+          <button type="button" class="seg-btn" data-cap-disk="none">None / In JA v4</button>
           <button type="button" class="seg-btn" data-cap-disk="additive">Additive / Opt-in</button>
         </div>
       </div>
@@ -884,7 +884,7 @@ footer {
             <td><a href="#t1-wand">Block-Max WAND for conjunctive <code>BM25 OF</code></a></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
             <td><code>V10Bm25Scorer</code>, <code>V10Bm25Impacts</code></td>
-            <td>Already in <code>JA</code></td>
+            <td>In <code>JA</code> v4</td>
             <td>None</td>
             <td>None</td>
           </tr>
@@ -1003,6 +1003,7 @@ footer {
         </tbody>
       </table>
     </div>
+    <p class="note"><strong>On-disk default &amp; runtime scoring note:</strong> In <code>JA</code> v4, Pareto Block-Max WAND impacts are written unconditionally for every BM25-eligible analyzed text index (<code>isLiteral &amp;&amp; isAnalyzed &amp;&amp; !isCollection</code>, +2.9% to +3.2% over plain <code>JA</code> v4, still &minus;48% smaller than <code>GA</code>, zero reindex required when BM25 queries start later), while unanalyzed literals and numerics omit <code>DOC_LENGTHS</code>, frequencies, and impacts. Choosing block-max pruning versus plain conjunctive posting galloping is a lightweight per-segment runtime decision inside <code>V10Bm25Scorer</code> with no on-disk toggle or CQL planner change.</p>
   </section>
 
   <!-- SECTION 2: INTERACTIVE SVG DEPENDENCY DAG & 7-TRACK PARALLEL ROADMAP -->
@@ -1192,13 +1193,25 @@ footer {
         <div class="feat-tags">
           <span class="pill pill-t1">Tier 1</span>
           <span class="pill pill-ja">Track C</span>
-          <span class="pill">Live on JA</span>
+          <span class="pill">In JA v4</span>
         </div>
       </div>
       <pre><code>SELECT id, title FROM articles
 ORDER BY body BM25 OF 'distributed consensus'
 LIMIT 10;</code></pre>
-      <p><strong>Current State &amp; Remaining Work:</strong> Already wired on <code>JA</code> segments in the upcoming <code>JA</code> v4 + Block-Max WAND iteration via <code>V10LiteralIndexSearcher.orderByBM25</code> and <code>V10Bm25Scorer</code> for single-term and conjunctive multi-term queries (<code>scoreSingleTerm</code>, <code>scoreMultiTerm</code>). Updating <code>Plan.Bm25IndexScan.estimateCost</code> reflects block skipping on opt-in <code>JA</code> deployments, while changing <code>Version.LATEST</code> from <code>GA</code> to <code>JA</code> remains an <strong>open decision</strong> (<code>GA</code> remains the default until explicitly changed).</p>
+      <p><strong>Current State &amp; Remaining Work:</strong> Implemented on <code>JA</code> v4 segments via <code>V10LiteralIndexSearcher.orderByBM25</code> and <code>V10Bm25Scorer</code> for single-term and conjunctive multi-term queries (<code>scoreSingleTerm</code>, <code>scoreMultiTerm</code>). Updating <code>Plan.Bm25IndexScan.estimateCost</code> reflects block skipping on opt-in <code>JA</code> deployments, while changing <code>Version.LATEST</code> from <code>GA</code> to <code>JA</code> remains an <strong>open decision</strong> (<code>ga</code> stays the default until explicitly changed).</p>
+      <div class="two-col">
+        <div class="mini-card safe-a">
+          <h4>Always-On On-Disk Impacts (Zero Reindex)</h4>
+          <p>In <code>JA</code> v4, Pareto Block-Max WAND impacts are written unconditionally by default for every BM25-eligible index (<code>isLiteral &amp;&amp; isAnalyzed &amp;&amp; !isCollection</code>), with no opt-in index option. Anyone who creates an analyzed text index automatically gets Block-Max WAND when running <code>ORDER BY ... BM25 OF ...</code> queries later, with <strong>no reindex required</strong>.</p>
+          <p>On-disk overhead is only <strong>+2.9% to +3.2%</strong> over <code>JA</code> v4 without impacts (still <strong>&minus;48% smaller than <code>GA</code></strong>), and non-BM25 queries (<code>=</code>, prefix, <code>LIKE</code>, filter-only) open directly at <code>blocksStart</code> with zero impact-decoding cost. Unanalyzed literal columns (UUIDs, URLs, enums) and numerics still omit <code>DOC_LENGTHS</code>, term frequencies, and impacts (saving an extra open file and ~3.8 MB per 1M rows), because switching an unanalyzed column to full-text BM25 requires adding an analyzer and rebuilding anyway.</p>
+        </div>
+        <div class="mini-card safe-b">
+          <h4>Per-Segment Runtime Scorer Decision</h4>
+          <p>Using block-max pruning versus plain conjunctive posting galloping is a lightweight <strong>runtime scorer choice</strong> inside <code>V10Bm25Scorer</code>, with no on-disk toggle and no CQL planner change needed.</p>
+          <p>For selective multi-term independent conjunctions (for example <code>termCount &gt;= 4</code> or a small rarest-term posting count, where conjunctive intersection alone eliminates almost all candidates and block-max overhead caused ~0.80&times; vs plain <code>JA</code> v4 while still beating <code>GA</code> by ~1.8&times; to 2.1&times;), the scorer can bypass impact decoding or bail out adaptively if the first few blocks do not prune. That keeps always-on on-disk impacts while selecting the fastest execution path on every query shape.</p>
+        </div>
+      </div>
       <p><strong>Compatibility &amp; Consistency:</strong> Falls back to <code>InvertedIndexSearcher.orderByBM25</code> when <code>orderer.bm25stats.hasOldFormatIndex()</code> is true (pre-<code>ED</code> SSTables lacking <code>totalTermCount</code>) or when <code>limit</code> is unbounded. Preserves exact <code>(score DESC, rowId ASC)</code> parity with <code>BM25Utils.termScore</code> via <code>FLOAT_ROUNDING_GUARD</code>, <code>Math.nextUp((float) ub) &lt;= thresh</code>, and lazy refill (<code>MAX_WAND_REFILL_PASSES = 3</code> up to <code>MAX_WAND_BATCH = 4096</code>, then full-drain fallback) when rows are discarded due to tombstones or overwrites. Existing top-K rules remain in force (<code>CL</code> downgraded to <code>ONE</code>/<code>LOCAL_ONE</code>/<code>NODE_LOCAL</code>, no <code>OFFSET</code>, no aggregation, <code>LIMIT &lt;= MAX_TOP_K</code>).</p>
       <div class="files-line"><strong>Files:</strong> <code>Version.java</code>, <code>Plan.java</code>, <code>V10LiteralIndexSearcher.java</code>, <code>V10Bm25Scorer.java</code></div>
     </article>
@@ -1234,7 +1247,7 @@ LIMIT 20;</code></pre>
       </div>
       <pre><code>SELECT id, email FROM users WHERE email LIKE '%@example.com';
 SELECT id, path FROM files WHERE path LIKE '/var/log/%error_2026%';</code></pre>
-      <p><strong>Codebase Gap to Wire:</strong> <code>LikePatterns</code> already compiles non-prefix <code>LIKE</code> predicates into cached UTF-8 <code>CompiledAutomaton</code> instances, and <code>V10UpperTrie.collectAutomatonBlocks</code> plus <code>V10StringLeafBlock.scanAutomatonTerms</code> (with <code>DfaLiveTable</code> 8-entry restart-bucket skipping) are already implemented in <code>V10DictionaryReader.visitAutomaton</code>. However, CQL <code>LIKE</code> queries execute via <code>V10LiteralIndexSearcher.searchPosting</code> &rarr; <code>V10DictionaryReader.rangeMatch</code> (and <code>OrderedPostingsIterator</code> for ordered <code>LIKE</code>), which currently scan every leaf block linearly via <code>V10StringLeafBlock.scanAutomaton</code> without invoking <code>collectAutomatonBlocks</code> or <code>DfaLiveTable</code>.</p>
+      <p><strong>Codebase Gap to Wire:</strong> <code>LikePatterns</code> already compiles non-prefix <code>LIKE</code> predicates into cached UTF-8 <code>CompiledAutomaton</code> instances, and <code>V10UpperTrie.collectAutomatonBlocks</code> plus <code>V10StringLeafBlock.scanAutomatonTerms</code> (with <code>DfaLiveTable</code> 8-entry restart-bucket skipping) are implemented in <code>JA</code> v4 (<code>V10DictionaryReader.visitAutomaton</code>). However, CQL <code>LIKE</code> queries execute via <code>V10LiteralIndexSearcher.searchPosting</code> &rarr; <code>V10DictionaryReader.rangeMatch</code> (and <code>OrderedPostingsIterator</code> for ordered <code>LIKE</code>), which currently scan every leaf block linearly via <code>V10StringLeafBlock.scanAutomaton</code> without invoking <code>collectAutomatonBlocks</code> or <code>DfaLiveTable</code>.</p>
       <p><strong>Wiring Impact &amp; Caveats:</strong> Routing <code>rangeMatch</code> and <code>OrderedPostingsIterator</code> through <code>collectAutomatonBlocks</code> and <code>DfaLiveTable</code> requires zero wire or on-disk changes. <code>DfaLiveTable.forAutomaton</code> caps precomputation at <code>MAX_CACHED_STATES = 16_384</code> and falls back to linear block scanning above that limit. <code>LIKE</code> stays restricted to non-analyzed, non-collection <code>text</code>/<code>ascii</code> columns (<code>IndexContext.supportsLikeQueries()</code>).</p>
       <div class="files-line"><strong>Files:</strong> <code>V10DictionaryReader.java</code>, <code>V10StringLeafBlock.java</code></div>
     </article>
@@ -1863,7 +1876,7 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
     /* Phase 0 (Col 0) */
     { id: "F0", col: 0, row: 0, kind: "core", phase: "Phase 0", track: "Core", tier: "Prereq", size: "M", grammar: "None", proto: "None",
       title: "JA Format Freeze (v4 WAND)", sub: "V10OnDiskFormat / GA default",
-      desc: "Finalizes JA v4 + Block-Max WAND segment attributes (dict_start, norm_encoding, field_norms_offsets) and V10BlockCodec flag bits. Changing Version.LATEST from GA to JA remains an open decision (GA stays default until explicitly changed).",
+      desc: "Finalizes JA v4 + Block-Max WAND segment attributes (dict_start, norm_encoding, field_norms_offsets) and V10BlockCodec flag bits; Pareto WAND impacts stay always-on for analyzed text (+2.9% to +3.2% vs plain JA, -48% vs GA) with per-segment runtime scorer bypass on selective conjunctions. Changing Version.LATEST from GA to JA remains an open decision (ga stays default until explicitly changed).",
       upgrade: "Guarded by StorageCompatibilityMode; GA remains default until explicitly changed, and mixed GA/JA SSTables coexist transparently per segment.",
       files: "Version.java, V10OnDiskFormat.java, V10SegmentMeta.java, V10BlockCodec.java" },
     { id: "F1", col: 0, row: 2, kind: "core", phase: "Phase 0", track: "Core", tier: "Prereq", size: "S", grammar: "None", proto: "None",

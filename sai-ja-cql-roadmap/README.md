@@ -5,7 +5,12 @@ Interactive design proposal and 7-track parallel execution roadmap:
 
 Updated 27 December 2026. Grounded in standard Cassandra CQL grammar (`Parser.g`, `Operator.java`, `SelectStatement.java`, `StatementRestrictions.java`, `CreateIndexStatement.java`, `SelectOptions.java`) and the **upcoming `JA` v4 + Block-Max WAND iteration** (`V10OnDiskFormat`, `V10Bm25Scorer`, `V10Bm25Impacts`, `V10UpperTrie`, `DfaLiveTable`, `V10DictionaryReader`, `V10PostingsWriter`, `V10PageChecksums`, `InlinePageCheck`).
 
-> **Version clarity:** This proposal builds on the upcoming `JA` v4 + Block-Max WAND iteration, not the earlier `1c9d796200e` snapshot on `poc/sai-ja-format` documented on the companion [SAI GA & JA On-Disk File Formats](../sai-ja-format/README.md) page. That earlier snapshot does not yet include `V10Bm25Scorer`, `V10Bm25Impacts`, `DfaLiveTable`, `InlinePageCheck`, or `DIR_FLAG_HAS_POSITIONS`. Changing `Version.LATEST` from `GA` to `JA` remains an **open decision** (`GA` stays the default until explicitly changed).
+> **Version clarity:** This proposal builds on the upcoming `JA` v4 + Block-Max WAND iteration on top of `poc/sai-ja-format`, which is now documented on the companion [SAI GA & JA On-Disk File Formats](../sai-ja-format/README.md) page (covering `V10Bm25Scorer`, `V10Bm25Impacts`, `DfaLiveTable`, `InlinePageCheck`, and reserved `DIR_FLAG_HAS_POSITIONS`). Changing `Version.LATEST` from `GA` to `JA` remains an **open decision** (`ga` stays the default until explicitly changed).
+
+## Block-Max WAND On-Disk Default & Runtime Scorer Decision
+
+- **Always-on on-disk impacts for analyzed text indexes (zero reindex):** In `JA` v4, Pareto Block-Max WAND impacts are written unconditionally by default for every BM25-eligible index (`isLiteral && isAnalyzed && !isCollection`), with no opt-in index option. Anyone who creates an analyzed text index automatically gets Block-Max WAND when running `ORDER BY ... BM25 OF ...` queries later, with no reindex required. On-disk overhead is only **+2.9% to +3.2%** over `JA` v4 without impacts (still **-48% smaller than `GA`**), and non-BM25 queries (`=`, prefix, `LIKE`, filter-only) open directly at `blocksStart` with zero cost. Unanalyzed literal columns (UUIDs, URLs, enums) and numerics still omit `DOC_LENGTHS`, term frequencies, and impacts (saving an extra open file and ~3.8 MB per 1M rows), because switching an unanalyzed column to full-text BM25 requires adding an analyzer and rebuilding anyway.
+- **Per-segment runtime scorer decision (no on-disk toggle or CQL planner change):** Choosing block-max pruning versus plain conjunctive posting galloping is a lightweight runtime scorer choice inside `V10Bm25Scorer`. For selective multi-term independent conjunctions (for example `termCount >= 4` or a small rarest-term posting count, where conjunctive intersection alone eliminates almost all candidates and block-max overhead caused ~0.80x vs plain `JA` v4 while still beating `GA` by ~1.8x to 2.1x), the scorer can bypass impact decoding or bail out adaptively if the first few blocks do not prune. That keeps always-on on-disk impacts while picking the fastest execution path on every query shape.
 
 ## CQL Grammar vs Native Protocol Impact
 
@@ -27,7 +32,7 @@ SAI format **`JA`** (`V10OnDiskFormat`) combines four primitives on standard Cas
 
 ### Tier 1: Zero New CQL Syntax (Zero Native Protocol Change)
 
-1. **Block-Max WAND for conjunctive `BM25 OF`** (live on opt-in `JA` v4; changing `Version.LATEST` from `GA` to `JA` remains an open decision).
+1. **Block-Max WAND for conjunctive `BM25 OF`** (in `JA` v4; always-on impacts for analyzed text with zero reindex and per-segment runtime scorer bypass on selective conjunctions; changing `Version.LATEST` from `GA` to `JA` remains an open decision).
 2. **Filtered BM25 (`WHERE ... ORDER BY BM25`)** using segment-local filter bitsets inside `V10Bm25Scorer`, enforcing multi-SSTable overwrite safety.
 3. **DFA-accelerated `LIKE`** wiring existing `collectAutomatonBlocks` and `DfaLiveTable` into `V10DictionaryReader.rangeMatch` and `OrderedPostingsIterator`.
 4. **Literal string ranges (`<, <=, >, >=`) and `ORDER BY text_col ASC/DESC`** lifting regular-column restrictions on static/PK columns and adding `inet` decoding (`BETWEEN` is placed in Tier 2 as zero-wire parser sugar).
