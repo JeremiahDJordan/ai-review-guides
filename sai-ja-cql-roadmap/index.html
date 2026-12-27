@@ -703,6 +703,7 @@ footer {
 @media (max-width: 520px) {
   .kpi-grid { grid-template-columns: minmax(0, 1fr); }
   .feat-card { padding: 14px 12px; }
+  .insp-pills .pill { white-space: normal; }
   pre { font-size: 11.8px; padding: 10px 11px; }
 }
 
@@ -823,7 +824,7 @@ footer {
   <!-- SECTION 1B: FILTERABLE CAPABILITY MATRIX -->
   <section id="matrix">
     <h2>Interactive Capability Matrix</h2>
-    <p>Filter the 15 CQL capabilities unlocked by SAI format <code>JA</code> by rollout tier, <strong>CQL grammar</strong> impact, <strong>native protocol</strong> impact, and on-disk layout impact. Every Tier 1 item, every Tier 2 item, and 3 of 4 Tier 3 items (<code>BM25_SCORE</code>/<code>SIMILARITY_SCORE</code>, <code>SNIPPET</code>, <code>SUGGEST</code>, standalone <code>GROUP BY</code>/<code>SELECT FACET(...)</code>, and <code>RRF</code>/<code>HYBRID</code>) require <strong>zero native protocol version change</strong> because new CQL query strings use standard bind types and return standard <code>ROWS</code> frames (driver query-builder DSL updates are optional convenience only). Only a combined dual-result <code>SELECT ... ORDER BY ... FACET BY ...</code> returning two result sets in one response would need a native protocol extension, and even that can stay on protocol v4/v5 via <code>custom_payload</code> or a separate <code>SELECT FACET(...)</code> query.</p>
+    <p>Filter the 15 CQL capabilities unlocked by SAI format <code>JA</code> by rollout tier, <strong>CQL grammar</strong> impact, <strong>native protocol</strong> impact, and on-disk layout impact. Every Tier 1 item, every Tier 2 item, and 3 of 4 Tier 3 items (<code>BM25_SCORE</code>/<code>SIMILARITY_SCORE</code>, <code>SNIPPET</code>, <code>SUGGEST</code>, standalone <code>GROUP BY</code>/<code>SELECT FACET(...)</code>, and <code>RRF</code>/<code>HYBRID</code>) require <strong>zero native protocol version change</strong> because new CQL query strings use standard bind types and return standard <code>ROWS</code> frames (driver query-builder DSL updates are optional convenience only). For combined multi-result queries (such as <code>SELECT ... ORDER BY ... FACET BY ...</code>), <strong>native protocol v4/v5</strong> delivers secondary result data via existing <code>custom_payload</code> with zero protocol bump, while <strong>native protocol v6+</strong> introduces a <strong>generic multi-result-set <code>RESULT</code> kind</strong> (not facet-specific) carrying a primary <code>ROWS</code> set plus named, typed secondary <code>ROWS</code> sets.</p>
 
     <div class="filter-panel" role="region" aria-label="Capability matrix filters">
       <div class="filter-group">
@@ -849,7 +850,7 @@ footer {
         <div class="seg-bar" id="cap-proto-bar">
           <button type="button" class="seg-btn active" data-cap-proto="all">All</button>
           <button type="button" class="seg-btn" data-cap-proto="none">None</button>
-          <button type="button" class="seg-btn" data-cap-proto="optional-ext">Opt. Ext.</button>
+          <button type="button" class="seg-btn" data-cap-proto="optional-ext">v6+ Multi-Result</button>
         </div>
       </div>
       <div class="filter-group">
@@ -989,7 +990,7 @@ footer {
             <td><code>V10SectionB</code> counts + aux pyramid + bitsets</td>
             <td>None</td>
             <td><code>GROUP BY</code> lift / <code>FACET BY</code> CEP</td>
-            <td>None (<code>GROUP BY</code>/<code>SELECT FACET</code>); opt. ext. or <code>custom_payload</code> for dual-result <code>FACET BY</code></td>
+            <td>v4/v5: None (<code>GROUP BY</code>/<code>SELECT FACET</code>) or <code>custom_payload</code>; v6+: generic multi-result <code>RESULT</code> kind</td>
           </tr>
           <tr data-tier="3" data-grammar="grammar" data-proto="none" data-disk="none">
             <td><a href="#t3-hybrid">Hybrid Vector + BM25 fusion (<code>RRF</code> / <code>HYBRID</code>)</a></td>
@@ -1539,7 +1540,7 @@ ORDER BY (title^3, body^1) BM25 OF 'raft consensus' LIMIT 10;</code></pre>
   <!-- SECTION 5: TIER 3 -->
   <section id="tier3">
     <h2>Tier 3: New CQL Syntax to Invent (CEP Scope)</h2>
-    <p>Tier 3 capabilities introduce new CQL query shapes or projections warranting CEPs. Three of the four areas (<code>BM25_SCORE</code>/<code>SNIPPET</code>, <code>SUGGEST</code>, standalone <code>GROUP BY</code>/<code>SELECT FACET(...)</code>, and <code>RRF</code>/<code>HYBRID</code>) require <strong>zero native protocol version change</strong> because they return standard <code>ROWS</code> frames; only a combined dual-result <code>FACET BY</code> returning two result sets in one response would use an optional native protocol extension (or <code>custom_payload</code> on v4/v5). Notably, <code>BM25_SCORE</code> can fast-track into Phase 1 with zero wire changes because replicas already send <code>syntheticScoreColumn</code>.</p>
+    <p>Tier 3 capabilities introduce new CQL query shapes or projections warranting CEPs. Three of the four areas (<code>BM25_SCORE</code>/<code>SNIPPET</code>, <code>SUGGEST</code>, standalone <code>GROUP BY</code>/<code>SELECT FACET(...)</code>, and <code>RRF</code>/<code>HYBRID</code>) require <strong>zero native protocol version change</strong> because they return standard <code>ROWS</code> frames. Combined multi-result queries such as <code>FACET BY</code> stay v4/v5-compatible via <code>custom_payload</code> and adopt a generic multi-result-set <code>RESULT</code> kind in native protocol v6+. Notably, <code>BM25_SCORE</code> can fast-track into Phase 1 with zero wire changes because replicas already send <code>syntheticScoreColumn</code>.</p>
 
     <article class="feat-card tier3" id="t3-score">
       <div class="feat-head">
@@ -1596,13 +1597,20 @@ SELECT category, COUNT(*) FROM products
 WHERE price &gt;= 10 AND price &lt;= 100
 GROUP BY category LIMIT 20;
 
--- Combined top-K hits + facets (optional protocol ext. or custom_payload on v4/v5; or standalone SELECT FACET(...))
+-- Combined top-K hits + facets (v4/v5: custom_payload; v6+: generic multi-result RESULT kind)
 SELECT id, title FROM products
 WHERE brand = 'acme'
 ORDER BY description BM25 OF 'wireless headphones' LIMIT 10
 FACET BY category (LIMIT 10),
          price RANGES ([0, 50), [50, 200), [200, *));</code></pre>
       <p><strong>Consistency &amp; Coordinator Merge:</strong> Today <code>SelectStatement.prepareAggregationSpec</code> (lines 2235&ndash;2255) restricts <code>GROUP BY</code> to primary-key prefixes and forbids top-K + aggregation (<code>TOPK_AGGREGATION_ERROR</code>). Exact facets intersect the <code>WHERE</code> bitset with facet indexes, reconcile candidate rows across overlapping SSTables and replicas at <code>CL &gt;= QUORUM</code> with minimal <code>ColumnFilter</code>, and merge partial hash-grouped count maps. Opt-in <code>WITH facet_options = {'mode': 'approximate'}</code> at <code>CL=ONE</code>/<code>LOCAL_ONE</code> intersects bitsets directly against <code>V10SectionB</code> and numeric <code>auxLevelCounts</code> without reading base SSTables, guarded by <code>sai_max_facet_buckets</code> (default 1,000).</p>
+      <div class="callout t3">
+        <p><strong>Native Protocol Strategy for Multi-Result Responses:</strong></p>
+        <ul>
+          <li><strong>Native protocol v4/v5 (zero protocol bump):</strong> Return the primary top-K hit rows in the standard <code>ROWS</code> frame and deliver secondary facet bucket payloads via the existing <code>custom_payload</code> map, working on all existing v4/v5 drivers without a protocol version upgrade (or run a standalone <code>SELECT FACET(...)</code> query returning standard <code>ROWS</code>).</li>
+          <li><strong>Native protocol v6+ (generic multi-result-set <code>RESULT</code> kind):</strong> Define a generic, non-facet-specific multi-result-set <code>RESULT</code> kind carrying one primary <code>ROWS</code> result set plus one or more named, typed secondary <code>ROWS</code> result sets. Keeping the frame generic serves multiple Cassandra features beyond facets, including combined <code>FACET BY</code> hits + bucket tables, <code>BATCH</code> per-statement LWT/CAS results, <code>SELECT</code> + <code>SUGGEST</code> or query telemetry, and multi-statement or diagnostic payloads.</li>
+        </ul>
+      </div>
     </article>
 
     <article class="feat-card tier3" id="t3-hybrid">
@@ -1700,7 +1708,7 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
           <tr data-phase="3" data-track="E"><td><span class="pill pill-t3">P3</span></td><td>Multi-column composite SAI <code>(title, body)</code> + weighted BM25 / BM25F</td><td>E</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td>Tuple <code>ORDER BY</code></td><td>None</td><td>Schema creation guarded by <code>validateSupportedByAllNodes</code>; single-column <code>IndexContext</code> path stays untouched.</td></tr>
           <tr data-phase="3" data-track="F"><td><span class="pill pill-t3">P3</span></td><td><code>SNIPPET(...)</code> coordinator highlighting (with optional phrase awareness)</td><td>F</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>New selector</td><td>None</td><td>Runs purely on coordinator over final top-K rows; zero replica wire changes; returns standard <code>ROWS</code>.</td></tr>
           <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Prefix autocomplete &amp; term suggestions (<code>SELECT SUGGEST(...)</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>New selector</td><td>None</td><td>New internode verb guarded by peer version check; returns standard <code>ROWS</code>; CEP documents approximate semantics.</td></tr>
-          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Faceted counts &amp; range buckets (<code>GROUP BY</code>, <code>SELECT FACET</code>, <code>FACET BY</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New grammar</td><td>None / Opt. Ext.</td><td>Standalone <code>GROUP BY</code> / <code>SELECT FACET(...)</code> need zero protocol change; dual-result <code>FACET BY</code> uses optional protocol ext. or v4/v5 <code>custom_payload</code>.</td></tr>
+          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Faceted counts &amp; range buckets (<code>GROUP BY</code>, <code>SELECT FACET</code>, <code>FACET BY</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New grammar</td><td>v4/v5 <code>custom_payload</code>; v6+ generic multi-result</td><td>Standalone <code>GROUP BY</code> / <code>SELECT FACET(...)</code> return standard <code>ROWS</code>; dual-result <code>FACET BY</code> uses <code>custom_payload</code> on v4/v5 and a generic multi-result-set <code>RESULT</code> kind on v6+ (reusable by LWT batches, telemetry, and diagnostics).</td></tr>
           <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Hybrid Vector + BM25 fusion (<code>ORDER BY RRF(...)</code> / <code>HYBRID(...)</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New grammar</td><td>None</td><td>Phase A coordinator dual top-K requires zero replica wire changes; Phase B single-RPC fusion gated by peer version; standard <code>ROWS</code>.</td></tr>
         </tbody>
       </table>
@@ -1954,10 +1962,10 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
       desc: "Combines JVector ANN and JA BM25 indexes via scale-invariant Reciprocal Rank Fusion (default) or normalized weighted combination; Phase A runs dual coordinator top-K reads, Phase B fuses in one RPC.",
       upgrade: "Phase A requires zero replica wire changes; Phase B multi-orderer ReadCommand is gated by peer version check; zero native protocol change.",
       files: "Parser.g, StatementRestrictions.java, TopKProcessor.java, SelectStatement.java, ReadCommand.java" },
-    { id: "T3_FACET", col: 3, row: 5, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "L", grammar: "New grammar", proto: "None / Opt. Ext.",
+    { id: "T3_FACET", col: 3, row: 5, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "L", grammar: "New grammar", proto: "v4/v5 payload / v6+ multi-result",
       title: "Faceted GROUP BY / FACET", sub: "Buckets + Aux Pyramid",
       desc: "Lifts GROUP BY for indexed non-PK columns and adds numeric/term range buckets (exact reconciled mode and opt-in approximate index-only mode) bounded by sai_max_facet_buckets.",
-      upgrade: "Standalone GROUP BY and SELECT FACET(...) need zero native protocol change; combined dual-result FACET BY uses optional protocol extension or v4/v5 custom_payload.",
+      upgrade: "Standalone GROUP BY and SELECT FACET(...) return standard ROWS; combined FACET BY uses custom_payload on v4/v5 (zero protocol bump) and a generic multi-result-set RESULT kind on v6+ (also serving LWT batches, SUGGEST/telemetry, and diagnostics).",
       files: "SelectStatement.java, AggregationSpecification.java, V10SectionB.java, V10DictionaryReader.java" }
   ];
 

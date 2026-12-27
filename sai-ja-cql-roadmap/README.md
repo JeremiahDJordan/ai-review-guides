@@ -10,7 +10,9 @@ Updated 27 December 2026. Grounded in standard Cassandra CQL grammar (`Parser.g`
 ## CQL Grammar vs Native Protocol Impact
 
 - **Zero native protocol version change** for every Tier 1 feature, every Tier 2 feature, and 3 out of 4 Tier 3 areas (`BM25_SCORE`/`SIMILARITY_SCORE`, `SNIPPET`, `SUGGEST`, standalone `GROUP BY`/`SELECT FACET(...)`, and `RRF`/`HYBRID`). New CQL syntax strings use standard bind types and return standard `ROWS` frames; client driver query-builder DSL updates are optional convenience only.
-- **Optional native protocol extension** applies only if a combined dual-result `SELECT ... ORDER BY ... FACET BY ...` returns two result sets in one response, and even that can stay on protocol v4/v5 via `custom_payload` or a separate `SELECT FACET(...)` query.
+- **Combined multi-result queries (such as `SELECT ... ORDER BY ... FACET BY ...`):**
+  - **Native protocol v4/v5:** Deliver secondary result data (facet buckets, etc.) via the existing `custom_payload` map (zero protocol version bump; works on all existing v4/v5 drivers), or execute a separate `SELECT FACET(...)` query returning standard `ROWS`.
+  - **Native protocol v6+:** Introduce a **generic multi-result-set `RESULT` kind** (not facet-specific) carrying one primary `ROWS` result set plus one or more typed, named secondary `ROWS` result sets. Keeping the frame generic benefits other Cassandra features as well, including combined `FACET BY` hits + bucket tables, `BATCH` per-statement LWT/CAS results, `SELECT` + `SUGGEST` or query telemetry, and multi-statement or diagnostic payloads.
 
 ## Overview
 
@@ -40,11 +42,11 @@ SAI format **`JA`** (`V10OnDiskFormat`) combines four primitives on standard Cas
 3. **Fuzzy (`~1`, `~2`), `REGEX`/`RLIKE`, and `BETWEEN`** riding `Expression.Op.AUTOMATON` with mandatory determinization, edit-distance, minimum-length, and term-expansion guardrails.
 4. **Multi-column composite SAI `(title, body)` and field boosts** reusing existing multi-target `CREATE CUSTOM INDEX` parsing, 1-byte `fieldId` prefixes inside one `TERMS_DATA` + `POSTING_LISTS` pair, `setEncodedNorms`, and weighted BM25 / BM25F.
 
-### Tier 3: CEP Scope (Zero Native Protocol Change Except Optional Dual-Result `FACET BY`)
+### Tier 3: CEP Scope (v4/v5 `custom_payload` and v6+ Generic Multi-Result `RESULT` Kind for Dual-Result `FACET BY`)
 
 1. **Score projection (`BM25_SCORE`, `SIMILARITY_SCORE`) and `SNIPPET` highlighting** (score projection fast-tracks in Phase 1 with zero wire or protocol changes by exposing existing `syntheticScoreColumn`; `SNIPPET` runs on the coordinator over final top-K rows).
 2. **Prefix autocomplete and term suggestions (`SELECT SUGGEST(...)`)** over `visitPrefix` / `visitAutomaton` with explicit approximate-count semantics and standard `ROWS` responses.
-3. **Faceted counts and range buckets** (`GROUP BY indexed_col` and `SELECT FACET(...)` require zero native protocol change; combined dual-result `FACET BY` uses an optional protocol extension or v4/v5 `custom_payload`).
+3. **Faceted counts and range buckets** (`GROUP BY indexed_col` and `SELECT FACET(...)` return standard `ROWS` with zero protocol change; combined dual-result `FACET BY` uses existing `custom_payload` on native protocol v4/v5 and a generic multi-result-set `RESULT` kind on v6+ shared with LWT batches, query telemetry, and diagnostic payloads).
 4. **Hybrid Vector + BM25 fusion (`ORDER BY RRF(...)` / `HYBRID(...)`)** starting with scale-invariant coordinator dual-top-K Reciprocal Rank Fusion before optional single-RPC replica fusion, returning standard `ROWS` frames.
 
 ## Parallel Execution Summary
