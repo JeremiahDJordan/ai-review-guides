@@ -628,13 +628,13 @@ footer {
     </div>
     <div class="kpi">
       <div class="kpi-label">Exact String Hit &amp; Miss</div>
-      <div class="kpi-val">2.2&times;&ndash;22&times; faster</div>
-      <div class="kpi-sub">UUID-200K hit 1,045 &rarr; 471 ns (CC), 754 &rarr; 187 ns (mmap); URL miss 22&times; via Bloom</div>
+      <div class="kpi-val">1.3&times;&ndash;4.0&times; hits</div>
+      <div class="kpi-sub">English 1.3&times;, UUID/URL 1.8&times;&ndash;4.0&times;; in-range misses 4.6&times;&ndash;22&times; faster via Bloom</div>
     </div>
     <div class="kpi k-ok">
       <div class="kpi-label">Numeric Equality Hit</div>
-      <div class="kpi-val">35&times;&ndash;140&times; faster</div>
-      <div class="kpi-sub">128-element columnar chunks drop BKD leaf scans (24&ndash;69 &mu;s) to 209&ndash;769 ns</div>
+      <div class="kpi-val">36&times;&ndash;271&times; faster</div>
+      <div class="kpi-sub">Uncompressed EQ hits across mmap/CC (6&times;&ndash;104&times; compressed) vs 24&ndash;69 &mu;s BKD leaves</div>
     </div>
     <div class="kpi k-comp">
       <div class="kpi-label">Inline Page CRC32C</div>
@@ -1721,7 +1721,7 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
   </ul>
 
   <div class="callout warn">
-    <p><strong>Tradeoffs &amp; caveats to read first.</strong> (1) <strong>1D numeric disk sizes depend on value repetition and cardinality.</strong> After compact <code>V10SectionB</code> (<code>1c9d796200e</code>), <code>JA</code> is <strong>44%&ndash;57% smaller than <code>GA</code></strong> on skewed or repeated numerics (<code>Int4-Zipf-200K</code>, <code>Int4-Rep50-200K</code>), <strong>3%&ndash;37% smaller</strong> with compression on <code>Int4-Unique-200K</code> and <code>Decimal24-100K</code>, and <strong>+4.5% to +61% larger</strong> on dense/random unique ints and monotonic timestamps where <code>GA</code>'s BKD tree stores raw leaf points without per-term headers or inline page CRC32Cs; in return, equality hits run <strong>35&times;&ndash;140&times; faster</strong> and wide 50% ranges run <strong>1.8&times;&ndash;17&times; faster</strong>. (2) <strong>Zstd-1 hit CPU.</strong> Zstd-1 cuts string disk size by up to <strong>&minus;85%</strong> while keeping misses fast via the Bloom filter, at the cost of <strong>3.1&ndash;5.2 &mu;s</strong> decompression CPU on warm hits (vs 0.2&ndash;0.7 &mu;s uncompressed). (3) <strong>Cold uncached ZFS hits.</strong> On cold ZFS <code>mmap</code>, <code>JA</code> hits take <code>19.64 &mu;s</code> vs <code>15.79 &mu;s</code> on <code>GA</code> because first-touch inline CRC32C verifies both the Bloom page and trie/leaf page and ZFS 128 KiB <code>recordsize</code> amplifies small random 4 KiB reads (<code>ChunkCache</code> cold hits match at <code>75.32</code> vs <code>75.10 &mu;s</code>, and cold misses still drop <strong>4.1&times;&ndash;7.0&times;</strong>).</p>
+    <p><strong>Tradeoffs &amp; caveats to read first.</strong> (1) <strong>1D numeric disk sizes and range tradeoffs.</strong> After compact <code>V10SectionB</code> (<code>1c9d796200e</code>), <code>JA</code> is <strong>44%&ndash;57% smaller than <code>GA</code></strong> on skewed or repeated numerics (<code>Int4-Zipf-200K</code>, <code>Int4-Rep50-200K</code>), <strong>3%&ndash;37% smaller</strong> with compression on <code>Int4-Unique-200K</code> and <code>Decimal24-100K</code>, and <strong>+4.5% to +61% larger</strong> on dense/random unique ints and monotonic timestamps where <code>GA</code>'s BKD tree stores raw leaf points without per-term headers or inline page CRC32Cs. In return, equality hits run <strong>36&times;&ndash;271&times; faster</strong> uncompressed across both read modes (<strong>6&times;&ndash;104&times;</strong> compressed), and wide 50% ranges run <strong>1.1&times;&ndash;17.3&times; faster</strong> uncompressed (lowest is <code>1.1&times;</code> on <code>Int4-Rep50-200K</code> <code>ChunkCache</code> and <code>1.7&times;</code> on mapped <code>Int4-Rand-200K</code>). On <code>Int4-Rep50-200K</code>, the 10% range on <code>ChunkCache</code> (<code>315 &rarr; 646 &mu;s</code>) had a slower shared-host median with overlapping isolated runs (<code>248&ndash;581</code> vs <code>284&ndash;1,101 &mu;s</code>). (2) <strong>Zstd-1 hit CPU.</strong> Zstd-1 cuts string disk size by up to <strong>&minus;85%</strong> while keeping misses fast via the Bloom filter, at the cost of <strong>3.1&ndash;5.2 &mu;s</strong> decompression CPU on warm hits (vs 0.2&ndash;0.7 &mu;s uncompressed). (3) <strong>Cold uncached ZFS hits.</strong> On uncached ZFS <code>mmap</code>, median <code>JA</code> hits (<code>19.64 &mu;s</code>) sit above <code>GA</code> (<code>15.79 &mu;s</code>), while the 3 isolated runs overlap (<code>11.8&ndash;21.7</code> vs <code>14.2&ndash;35.1 &mu;s</code>). <code>ChunkCache</code> cold hits stay level (<code>75.3</code> vs <code>75.1 &mu;s</code>) despite also verifying every page on first read, and cold misses drop <strong>4.1&times;&ndash;7.0&times;</strong> across both modes; the true cold-hit delta awaits quiet-host x86-64 XFS NVMe measurement.</p>
   </div>
 
   <h3>1. Disk Size Comparison &amp; Compact <code>V10SectionB</code> Impact (<code>1c9d796200e</code>)</h3>
