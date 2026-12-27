@@ -1,0 +1,2249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SAI JA CQL Search &amp; Full-Text Roadmap — Design Proposal</title>
+<meta name="description" content="Grounded design proposal and 7-track parallel execution roadmap for unlocking CQL search, Block-Max WAND, DFA pattern matching, phrase/fuzzy/regex search, composite SAI, and hybrid vector+BM25 fusion on standard Cassandra tables using SAI format JA.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root {
+  --bg: #f5f7fa;
+  --surface: #ffffff;
+  --surface-2: #edf1f6;
+  --surface-3: #e3e9f1;
+  --fg: #151c27;
+  --fg-2: #445063;
+  --muted: #5d6a7e;
+  --line: #d4dce6;
+  --code-bg: #eef2f7;
+
+  /* Semantic accents: Core/JA (cobalt), Tier 1 (emerald), Tier 2 (amber), Tier 3 (plum), Neutral (slate), Alert (crimson) */
+  --ja: #1666b8;
+  --ja-soft: #e7f2fd;
+  --ja-border: #80b4ea;
+  --t1: #157a4c;
+  --t1-soft: #e3f5ec;
+  --t1-border: #7bc7a0;
+  --t2: #b8690a;
+  --t2-soft: #fef4e6;
+  --t2-border: #e5b776;
+  --t3: #962f82;
+  --t3-soft: #f8e8f5;
+  --t3-border: #d896cb;
+  --neu: #5a6978;
+  --neu-soft: #eef2f6;
+  --bad: #c0392b;
+  --bad-soft: #fdebe9;
+  --bad-border: #e69c95;
+  --warn-soft: #fef8e4;
+  --warn-border: #e2c26b;
+
+  --radius: 10px;
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --font-head: "Space Grotesk", "IBM Plex Sans", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f141b;
+    --surface: #161d26;
+    --surface-2: #1e2733;
+    --surface-3: #253040;
+    --fg: #e7edf5;
+    --fg-2: #b5c0d0;
+    --muted: #8b98ac;
+    --line: #2a3444;
+    --code-bg: #202a37;
+
+    --ja: #5ea3f5;
+    --ja-soft: #142538;
+    --ja-border: #2c5b8e;
+    --t1: #4cc38a;
+    --t1-soft: #122b20;
+    --t1-border: #256b4b;
+    --t2: #e59e3c;
+    --t2-soft: #2b2113;
+    --t2-border: #7c541d;
+    --t3: #d774c4;
+    --t3-soft: #2c1829;
+    --t3-border: #7c3870;
+    --neu: #94a3b3;
+    --neu-soft: #1d2530;
+    --bad: #f2746b;
+    --bad-soft: #361917;
+    --bad-border: #873a34;
+    --warn-soft: #2d2612;
+    --warn-border: #7a6423;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f141b;
+  --surface: #161d26;
+  --surface-2: #1e2733;
+  --surface-3: #253040;
+  --fg: #e7edf5;
+  --fg-2: #b5c0d0;
+  --muted: #8b98ac;
+  --line: #2a3444;
+  --code-bg: #202a37;
+
+  --ja: #5ea3f5;
+  --ja-soft: #142538;
+  --ja-border: #2c5b8e;
+  --t1: #4cc38a;
+  --t1-soft: #122b20;
+  --t1-border: #256b4b;
+  --t2: #e59e3c;
+  --t2-soft: #2b2113;
+  --t2-border: #7c541d;
+  --t3: #d774c4;
+  --t3-soft: #2c1829;
+  --t3-border: #7c3870;
+  --neu: #94a3b3;
+  --neu-soft: #1d2530;
+  --bad: #f2746b;
+  --bad-soft: #361917;
+  --bad-border: #873a34;
+  --warn-soft: #2d2612;
+  --warn-border: #7a6423;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-padding-top: 20px; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.64 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 24px 18px 72px;
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: 30px;
+}
+
+nav.toc {
+  position: sticky;
+  top: 20px;
+  align-self: start;
+  font-size: 13px;
+}
+nav.toc .home {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 14px;
+  font: 600 12px/1 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ja);
+  text-decoration: none;
+}
+nav.toc .home:hover { text-decoration: underline; }
+nav.toc .toc-group {
+  font: 600 10.8px/1.2 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 14px 0 5px 10px;
+}
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+nav.toc a.s {
+  color: var(--muted);
+  text-decoration: none;
+  display: block;
+  padding: 4px 10px;
+  border-left: 2px solid var(--line);
+  transition: color 0.15s, border-color 0.15s;
+}
+nav.toc a.s:hover, nav.toc a.s:focus-visible, nav.toc a.s.current {
+  color: var(--ja);
+  border-left-color: var(--ja);
+}
+
+main {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 28px 36px 46px;
+  box-shadow: var(--shadow-sm);
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.topbar-badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--fg-2);
+  white-space: nowrap;
+}
+.badge-ja { border-color: var(--ja-border); background: var(--ja-soft); color: var(--ja); }
+.badge-t1 { border-color: var(--t1-border); background: var(--t1-soft); color: var(--t1); }
+.badge-t2 { border-color: var(--t2-border); background: var(--t2-soft); color: var(--t2); }
+.badge-t3 { border-color: var(--t3-border); background: var(--t3-soft); color: var(--t3); }
+.badge-bad { border-color: var(--bad-border); background: var(--bad-soft); color: var(--bad); }
+
+.sw {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  vertical-align: 0;
+}
+.sw-ja { background: var(--ja); }
+.sw-t1 { background: var(--t1); }
+.sw-t2 { background: var(--t2); }
+.sw-t3 { background: var(--t3); }
+.sw-neu { background: var(--neu); }
+
+.theme-btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--fg-2);
+  font: 500 12px/1 var(--font-body);
+  padding: 7px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.theme-btn:hover { color: var(--fg); border-color: var(--ja); }
+
+h1 {
+  font: 700 clamp(1.72rem, 3.1vw, 2.35rem)/1.16 var(--font-head);
+  margin: 0 0 12px;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+h2 {
+  font: 600 22px/1.25 var(--font-head);
+  margin: 44px 0 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  letter-spacing: -0.01em;
+}
+h3 {
+  font: 600 17px/1.3 var(--font-head);
+  margin: 26px 0 8px;
+}
+h4 {
+  font: 600 14.5px/1.3 var(--font-head);
+  margin: 14px 0 6px;
+}
+p, li { max-width: 82ch; }
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 14px; padding-left: 22px; }
+li { margin-bottom: 5px; }
+a { color: var(--ja); text-underline-offset: 2px; }
+
+code {
+  font: 12.6px/1.4 var(--font-mono);
+  background: var(--code-bg);
+  padding: 1px 5px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+pre {
+  overflow-x: auto;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  padding: 12px 14px;
+  border-radius: 8px;
+  font: 12.5px/1.52 var(--font-mono);
+  margin: 10px 0 14px;
+}
+pre code { background: none; padding: 0; overflow-wrap: normal; }
+.lead { font-size: 15.8px; color: var(--fg-2); max-width: 78ch; margin-bottom: 18px; }
+.note { font-size: 13px; color: var(--muted); }
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0 22px;
+}
+.kpi {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--ja);
+  border-radius: var(--radius);
+  padding: 13px 15px;
+}
+.kpi.k-t1 { border-top-color: var(--t1); }
+.kpi.k-t2 { border-top-color: var(--t2); }
+.kpi.k-t3 { border-top-color: var(--t3); }
+.kpi-label { font-size: 11.5px; color: var(--muted); font-weight: 500; }
+.kpi-val {
+  font: 700 22px/1.2 var(--font-head);
+  margin: 4px 0 3px;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-sub { font-size: 11.8px; color: var(--fg-2); line-height: 1.42; }
+
+.prim-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 16px 0 24px;
+}
+.prim-card {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+}
+.prim-card h4 {
+  margin: 0 0 6px;
+  font: 600 14.5px/1.3 var(--font-head);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.prim-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--ja);
+  color: #ffffff;
+  font: 600 12px/1 var(--font-mono);
+  flex-shrink: 0;
+}
+.prim-card p { font-size: 13.4px; color: var(--fg-2); margin: 0; }
+
+.callout {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--ja);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin: 16px 0;
+  font-size: 13.8px;
+}
+.callout.warn { border-left-color: var(--t2); background: var(--t2-soft); }
+.callout.ok { border-left-color: var(--t1); background: var(--t1-soft); }
+.callout.t3 { border-left-color: var(--t3); background: var(--t3-soft); }
+.callout p:last-child, .callout ul:last-child { margin-bottom: 0; }
+
+/* Interactive Filter Bars & Segmented Tabs */
+.filter-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin: 14px 0;
+}
+.filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.filter-label {
+  font: 600 11.5px/1 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-right: 2px;
+}
+.seg-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  background: var(--surface);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.seg-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--fg-2);
+  font: 500 12.2px/1.2 var(--font-body);
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.seg-btn:hover { color: var(--fg); background: var(--surface-2); }
+.seg-btn.active {
+  background: var(--ja);
+  color: #ffffff;
+  font-weight: 600;
+}
+.seg-btn.active.t1-tab { background: var(--t1); }
+.seg-btn.active.t2-tab { background: var(--t2); }
+.seg-btn.active.t3-tab { background: var(--t3); }
+
+.filter-meta {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.btn-sm {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg-2);
+  font: 500 12px/1 var(--font-body);
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.btn-sm:hover { border-color: var(--ja); color: var(--fg); }
+
+/* Tables */
+.tbl {
+  overflow-x: auto;
+  margin: 12px 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 640px;
+  font-size: 13.1px;
+}
+th, td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+th {
+  background: var(--surface-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+tr:last-child td { border-bottom: 0; }
+tr.hidden-row { display: none; }
+
+.pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font: 600 11px/1.3 var(--font-mono);
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--fg-2);
+}
+.pill-ja { background: var(--ja-soft); border-color: var(--ja-border); color: var(--ja); }
+.pill-t1 { background: var(--t1-soft); border-color: var(--t1-border); color: var(--t1); }
+.pill-t2 { background: var(--t2-soft); border-color: var(--t2-border); color: var(--t2); }
+.pill-t3 { background: var(--t3-soft); border-color: var(--t3-border); color: var(--t3); }
+.pill-sz { font-weight: 700; min-width: 24px; text-align: center; }
+
+/* Interactive SVG DAG */
+figure.dag-fig {
+  margin: 16px 0 22px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+}
+.svg-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+figure.dag-fig svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 920px;
+}
+figcaption {
+  margin-top: 10px;
+  font-size: 12.8px;
+  color: var(--muted);
+  max-width: 90ch;
+}
+
+svg .dag-col-hdr { fill: var(--surface-2); stroke: var(--line); stroke-width: 1; }
+svg .dag-col-title { fill: var(--fg); font: 600 12.5px var(--font-head); }
+svg .dag-col-sub { fill: var(--muted); font: 11px var(--font-mono); }
+svg .dag-corridor-lbl { fill: var(--muted); font: 600 10px var(--font-mono); letter-spacing: 0.04em; }
+
+svg .dag-node { cursor: pointer; transition: opacity 0.18s; }
+svg .dag-node rect.node-bg {
+  fill: var(--surface);
+  stroke-width: 1.5;
+  transition: stroke-width 0.15s, fill 0.15s, filter 0.15s;
+}
+svg .dag-node.kind-core rect.node-bg { stroke: var(--ja); fill: var(--ja-soft); }
+svg .dag-node.kind-t1 rect.node-bg { stroke: var(--t1); fill: var(--surface); }
+svg .dag-node.kind-t2 rect.node-bg { stroke: var(--t2); fill: var(--surface); }
+svg .dag-node.kind-t3 rect.node-bg { stroke: var(--t3); fill: var(--surface); }
+
+svg .dag-node:hover rect.node-bg, svg .dag-node:focus-visible rect.node-bg { stroke-width: 2.5; }
+svg .dag-node.is-selected rect.node-bg { stroke-width: 3; filter: drop-shadow(0 2px 5px rgba(22, 102, 184, 0.25)); }
+svg .dag-node.is-upstream rect.node-bg { stroke: var(--t2); stroke-width: 2.5; fill: var(--t2-soft); }
+svg .dag-node.is-downstream rect.node-bg { stroke: var(--t1); stroke-width: 2.5; fill: var(--t1-soft); }
+svg .dag-node.is-dimmed { opacity: 0.22; }
+
+svg .node-bar-core { fill: var(--ja); }
+svg .node-bar-t1 { fill: var(--t1); }
+svg .node-bar-t2 { fill: var(--t2); }
+svg .node-bar-t3 { fill: var(--t3); }
+
+svg .node-title { fill: var(--fg); font: 600 11.8px var(--font-body); }
+svg .node-sub { fill: var(--fg-2); font: 10.6px var(--font-mono); }
+svg .node-meta { fill: var(--muted); font: 600 10px var(--font-mono); }
+
+svg .dag-edge {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  transition: opacity 0.18s, stroke-width 0.18s;
+}
+svg .dag-edge.bus-edge { stroke: var(--neu); opacity: 0.34; }
+svg .dag-edge.direct-edge { stroke: var(--ja); opacity: 0.72; }
+svg .dag-edge.opt-edge { stroke: var(--t3); stroke-dasharray: 5 4; opacity: 0.65; }
+svg .dag-edge.edge-upstream { stroke: var(--t2); stroke-width: 2.4; opacity: 1; }
+svg .dag-edge.edge-downstream { stroke: var(--t1); stroke-width: 2.4; opacity: 1; }
+svg .dag-edge.edge-dimmed { opacity: 0.08; }
+
+.inspector {
+  margin-top: 14px;
+  padding: 15px 18px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--ja);
+  border-radius: 8px;
+  font-size: 13.5px;
+}
+.inspector.k-t1 { border-left-color: var(--t1); }
+.inspector.k-t2 { border-left-color: var(--t2); }
+.inspector.k-t3 { border-left-color: var(--t3); }
+.insp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.insp-head h4 { margin: 0; font: 600 15.5px/1.25 var(--font-head); }
+.insp-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.insp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 18px;
+  margin-top: 10px;
+}
+.insp-block-title {
+  font: 600 11px/1.2 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+.jump-list { display: flex; flex-wrap: wrap; gap: 5px; }
+.jump-btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
+  font: 500 11.5px/1.2 var(--font-mono);
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.jump-btn:hover { border-color: var(--ja); color: var(--ja); }
+.jump-btn.up { border-color: var(--t2-border); background: var(--t2-soft); color: var(--t2); }
+.jump-btn.dn { border-color: var(--t1-border); background: var(--t1-soft); color: var(--t1); }
+
+/* Feature Cards & Syntax Comparison Switchers */
+.feat-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 18px 20px;
+  margin: 18px 0;
+  background: var(--surface);
+}
+.feat-card.tier1 { border-top: 3px solid var(--t1); }
+.feat-card.tier2 { border-top: 3px solid var(--t2); }
+.feat-card.tier3 { border-top: 3px solid var(--t3); }
+.feat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.feat-head h3 { margin: 0; font-size: 16.8px; }
+.feat-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 12px 0;
+}
+.three-col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.mini-card {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 13px 15px;
+  font-size: 13.3px;
+}
+.mini-card.safe-a { border-top: 3px solid var(--t1); }
+.mini-card.safe-b { border-top: 3px solid var(--ja); }
+.mini-card.safe-c { border-top: 3px solid var(--t2); }
+.mini-card h4 { margin: 0 0 6px; font-size: 14px; }
+.mini-card p:last-child, .mini-card ul:last-child { margin-bottom: 0; }
+
+.syntax-box {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 12px 0 14px;
+}
+.syntax-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.syntax-pane { display: none; }
+.syntax-pane.active { display: block; }
+.syntax-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 12.8px;
+}
+
+.files-line {
+  font-size: 12.5px;
+  color: var(--fg-2);
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+footer {
+  margin-top: 44px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+@media (max-width: 960px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 14px 12px 52px; }
+  nav.toc {
+    position: static;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  nav.toc ol { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  nav.toc a.s { border-left: 0; padding: 2px 0; }
+  nav.toc .toc-group { margin: 10px 0 4px 0; }
+  main { padding: 18px 14px 32px; }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .prim-grid, .two-col, .three-col, .insp-grid { grid-template-columns: minmax(0, 1fr); }
+  .filter-meta { margin-left: 0; width: 100%; justify-content: space-between; }
+}
+
+@media (max-width: 520px) {
+  .kpi-grid { grid-template-columns: minmax(0, 1fr); }
+  .feat-card { padding: 14px 12px; }
+  pre { font-size: 11.8px; padding: 10px 11px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  svg .dag-node, svg .dag-edge, nav.toc a.s { transition: none !important; }
+}
+@media print {
+  nav.toc, .theme-btn, .filter-panel, .seg-bar { display: none !important; }
+  .wrap { display: block; }
+  .syntax-pane { display: block !important; margin-bottom: 10px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="toc" aria-label="Contents">
+  <a class="home" href="../">&larr; AI review guides</a>
+  <div class="toc-group">Overview</div>
+  <ol>
+    <li><a class="s" href="#summary">Executive summary</a></li>
+    <li><a class="s" href="#matrix">Capability matrix</a></li>
+    <li><a class="s" href="#dag">Dependency DAG &amp; tracks</a></li>
+  </ol>
+  <div class="toc-group">Tier 1 &middot; Zero Syntax</div>
+  <ol>
+    <li><a class="s" href="#t1-wand">2.1 Block-Max WAND BM25</a></li>
+    <li><a class="s" href="#t1-filtered">2.2 Filtered BM25 bitset</a></li>
+    <li><a class="s" href="#t1-like">2.3 DFA-guided LIKE</a></li>
+    <li><a class="s" href="#t1-ranges">2.4 Literal ranges &amp; ORDER BY</a></li>
+    <li><a class="s" href="#t1-count">2.5 COUNT(*) pushdown</a></li>
+    <li><a class="s" href="#t1-zstd">2.6 Compression &amp; Zstd dicts</a></li>
+    <li><a class="s" href="#t1-norms">2.7 Norms, CRC32C &amp; prefetch</a></li>
+  </ol>
+  <div class="toc-group">Tier 2 &middot; Low Friction</div>
+  <ol>
+    <li><a class="s" href="#t2-or">3.1 Disjunctive OR &amp; MSM</a></li>
+    <li><a class="s" href="#t2-phrase">3.2 Phrase &amp; proximity</a></li>
+    <li><a class="s" href="#t2-fuzzy">3.3 Fuzzy, REGEX &amp; BETWEEN</a></li>
+    <li><a class="s" href="#t2-composite">3.4 Composite SAI &amp; boosts</a></li>
+  </ol>
+  <div class="toc-group">Tier 3 &middot; CEP Scope</div>
+  <ol>
+    <li><a class="s" href="#t3-score">4.1 BM25_SCORE &amp; SNIPPET</a></li>
+    <li><a class="s" href="#t3-suggest">4.2 Autocomplete SUGGEST</a></li>
+    <li><a class="s" href="#t3-facets">4.3 Facets &amp; GROUP BY</a></li>
+    <li><a class="s" href="#t3-hybrid">4.4 Hybrid Vector + BM25</a></li>
+  </ol>
+  <div class="toc-group">Delivery Plan</div>
+  <ol>
+    <li><a class="s" href="#delivery">Phased delivery table</a></li>
+  </ol>
+</nav>
+
+<main>
+  <div class="topbar">
+    <div class="topbar-badges">
+      <span class="badge badge-ja"><i class="sw sw-ja"></i>SAI Format JA (V10OnDiskFormat)</span>
+      <span class="badge badge-t1"><i class="sw sw-t1"></i>7 Zero-Syntax Wins</span>
+      <span class="badge badge-t2"><i class="sw sw-t2"></i>7 Parallel Tracks</span>
+      <span class="badge">Updated 27 December 2026</span>
+    </div>
+    <button id="theme-toggle" class="theme-btn" type="button" aria-label="Toggle dark or light color theme">Toggle dark/light</button>
+  </div>
+
+  <header id="summary">
+    <h1>Unlocking CQL Search and Full-Text Features on SAI Format <code>JA</code></h1>
+    <p class="lead">A codebase-grounded design proposal and 7-track parallel execution roadmap for bringing Block-Max WAND ranking, filtered BM25, DFA upper-trie pattern matching, phrase/fuzzy/regex search, composite multi-column SAI, score projection, facets, and hybrid vector + BM25 fusion directly to standard Cassandra tables via <code>V10OnDiskFormat</code>.</p>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Foundation Engine</div>
+        <div class="kpi-val">4 Primitives</div>
+        <div class="kpi-sub">Unified trie/leaves, PFOR-128 Pareto WAND, DFA traversal, chunk-cache PageCheck</div>
+      </div>
+      <div class="kpi k-t1">
+        <div class="kpi-label">Tier 1 (Zero New Syntax)</div>
+        <div class="kpi-val">7 Features</div>
+        <div class="kpi-sub">Ship directly on today&rsquo;s CQL grammar with zero driver changes</div>
+      </div>
+      <div class="kpi k-t2">
+        <div class="kpi-label">Concurrent Execution</div>
+        <div class="kpi-val">7 Tracks</div>
+        <div class="kpi-sub">Disjoint file ownership across Tracks A&ndash;G after 3 Phase 0 contracts</div>
+      </div>
+      <div class="kpi k-t3">
+        <div class="kpi-label">Phased Roadmap</div>
+        <div class="kpi-val">19 Deliverables</div>
+        <div class="kpi-sub">Phases 0&ndash;3 with explicit peer guards and rolling-upgrade safety</div>
+      </div>
+    </div>
+
+    <div class="prim-grid">
+      <div class="prim-card">
+        <h4><span class="prim-num">1</span>Two-Section Page-Aligned Dictionary</h4>
+        <p><code>V10UpperTrie</code>, <code>V10BlockCodec</code>, <code>V10StringLeafBlock</code>, <code>V10NumericLeafBlock</code>, and <code>V10SectionB</code> separate keys (Section A, optionally compressed) from uncompressed O(1) postings descriptors (all-singleton delta-bitpacking, split slots, inline lists &le;255 rows / 256 B, 20 B external descriptors) plus a single-pass numeric auxiliary pyramid.</p>
+      </div>
+      <div class="prim-card">
+        <h4><span class="prim-num">2</span>Streaming PFOR-128 &amp; Pareto WAND</h4>
+        <p><code>V10PostingsWriter</code>, <code>V10PostingList</code>, <code>V10Bm25Impacts</code>, and <code>V10Bm25Scorer</code> pair 128-row PFOR-128 docID deltas and lazy frequencies with factor-8 skip trees, up to 4 coarse levels (<code>8^L</code> blocks), Pareto <code>(freq, 1-byte SmallFloat norm)</code> skylines, and reserved <code>DIR_FLAG_HAS_POSITIONS</code> (<code>1 &lt;&lt; 3</code>).</p>
+      </div>
+      <div class="prim-card">
+        <h4><span class="prim-num">3</span>Direct DFA Upper-Trie Traversal</h4>
+        <p><code>V10UpperTrie.collectAutomatonBlocks</code>, <code>DfaLiveTable</code>, and <code>V10StringLeafBlock.scanAutomatonTerms</code> intersect any Lucene UTF-8 <code>CompiledAutomaton</code> directly with the separator trie and skip dead 8-entry restart buckets inside leaf blocks.</p>
+      </div>
+      <div class="prim-card">
+        <h4><span class="prim-num">4</span>Chunk-Cache Integrity &amp; Multi-Term Prefetch</h4>
+        <p><code>V10PageChecksums</code> and <code>InlinePageCheck</code> verify per-4-KiB-page CRC32C trailers on chunk load through <code>StorageProvider</code> without mmap. <code>V10DictionaryReader</code> already exposes <code>Prefetches</code> batch helpers (<code>probeTermsToLeaves</code>, <code>askLeafBlocks</code>, <code>askExternalPostings</code>) and <code>setEncodedNorms</code> for multi-field file pairs.</p>
+      </div>
+    </div>
+
+    <p class="note">See companion on-disk format guide: <a href="../sai-ja-format/">SAI GA &amp; JA On-Disk File Formats</a>. Every grammar, restriction, planner, and storage claim below is verified against Cassandra&rsquo;s <code>Parser.g</code>, <code>Operator.java</code>, <code>SelectStatement.java</code>, <code>StatementRestrictions.java</code>, <code>CreateIndexStatement.java</code>, <code>StorageAttachedIndex.java</code>, <code>IndexContext.java</code>, <code>QueryController.java</code>, <code>TopKProcessor.java</code>, and <code>disk/v10/*</code>.</p>
+  </header>
+
+  <!-- SECTION 1B: FILTERABLE CAPABILITY MATRIX -->
+  <section id="matrix">
+    <h2>Interactive Capability Matrix</h2>
+    <p>Filter the 15 CQL capabilities unlocked by SAI format <code>JA</code> by rollout tier, client driver impact, and on-disk layout impact.</p>
+
+    <div class="filter-panel" role="region" aria-label="Capability matrix filters">
+      <div class="filter-group">
+        <span class="filter-label">Tier</span>
+        <div class="seg-bar" id="cap-tier-bar">
+          <button type="button" class="seg-btn active" data-cap-tier="all">All</button>
+          <button type="button" class="seg-btn t1-tab" data-cap-tier="1">Tier 1</button>
+          <button type="button" class="seg-btn t2-tab" data-cap-tier="2">Tier 2</button>
+          <button type="button" class="seg-btn t3-tab" data-cap-tier="3">Tier 3</button>
+        </div>
+      </div>
+      <div class="filter-group">
+        <span class="filter-label">Driver</span>
+        <div class="seg-bar" id="cap-driver-bar">
+          <button type="button" class="seg-btn active" data-cap-driver="all">All</button>
+          <button type="button" class="seg-btn" data-cap-driver="none">None</button>
+          <button type="button" class="seg-btn" data-cap-driver="optional">Optional</button>
+          <button type="button" class="seg-btn" data-cap-driver="protocol">Protocol</button>
+        </div>
+      </div>
+      <div class="filter-group">
+        <span class="filter-label">On-Disk</span>
+        <div class="seg-bar" id="cap-disk-bar">
+          <button type="button" class="seg-btn active" data-cap-disk="all">All</button>
+          <button type="button" class="seg-btn" data-cap-disk="none">None / Live</button>
+          <button type="button" class="seg-btn" data-cap-disk="additive">Additive / Opt-in</button>
+        </div>
+      </div>
+      <div class="filter-meta">
+        <span id="cap-count">Showing 15 of 15 capabilities</span>
+        <button type="button" class="btn-sm" id="cap-reset">Reset</button>
+      </div>
+    </div>
+
+    <div class="tbl">
+      <table id="cap-table">
+        <thead>
+          <tr>
+            <th>Capability</th>
+            <th>Tier</th>
+            <th>Primary <code>JA</code> Primitive</th>
+            <th>On-Disk Impact</th>
+            <th>CQL / Driver Impact</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-tier="1" data-driver="none" data-disk="none">
+            <td><a href="#t1-wand">Block-Max WAND for conjunctive <code>BM25 OF</code></a></td>
+            <td><span class="pill pill-t1">Tier 1</span></td>
+            <td><code>V10Bm25Scorer</code>, <code>V10Bm25Impacts</code></td>
+            <td>Already in <code>JA</code></td>
+            <td>None</td>
+          </tr>
+          <tr data-tier="1" data-driver="none" data-disk="none">
+            <td><a href="#t1-filtered">Filtered BM25 (<code>WHERE ... ORDER BY BM25</code>)</a></td>
+            <td><span class="pill pill-t1">Tier 1</span></td>
+            <td>Filter bitset cursor inside <code>V10Bm25Scorer</code></td>
+            <td>None</td>
+            <td>None</td>
+          </tr>
+          <tr data-tier="1" data-driver="none" data-disk="none">
+            <td><a href="#t1-like">DFA-accelerated <code>LIKE</code> (<code>%x</code>, <code>%x%</code>, <code>a%b</code>, <code>a_c%</code>)</a></td>
+            <td><span class="pill pill-t1">Tier 1</span></td>
+            <td><code>collectAutomatonBlocks</code>, <code>DfaLiveTable</code></td>
+            <td>None</td>
+            <td>None</td>
+          </tr>
+          <tr data-tier="1" data-driver="none" data-disk="none">
+            <td><a href="#t1-ranges">Literal ranges (<code>&lt;, &lt;=, &gt;, &gt;=</code>) &amp; <code>ORDER BY text</code></a></td>
+            <td><span class="pill pill-t1">Tier 1</span></td>
+            <td><code>V10DictionaryReader</code> ordered/range scan</td>
+            <td>None</td>
+            <td>None (restriction lifts only)</td>
+          </tr>
+          <tr data-tier="1" data-driver="none" data-disk="none">
+            <td><a href="#t1-count"><code>COUNT(*)</code> pushdown (exact fast-path &amp; minimal-col)</a></td>
+            <td><span class="pill pill-t1">Tier 1</span></td>
+            <td><code>V10SectionB</code> counts + numeric aux pyramid</td>
+            <td>None</td>
+            <td>None (optional approx opt-in)</td>
+          </tr>
+          <tr data-tier="1" data-driver="none" data-disk="additive">
+            <td><a href="#t1-zstd"><code>'compression'</code> option + 16 KiB Zstd dictionaries</a></td>
+            <td><span class="pill pill-t1">Tier 1</span></td>
+            <td><code>V10BlockCodec</code>, <code>IndexCompressionOptions</code></td>
+            <td>Additive <code>V10SegmentMeta</code> dict pointer</td>
+            <td>None (<code>CREATE INDEX</code> option)</td>
+          </tr>
+          <tr data-tier="1" data-driver="none" data-disk="additive">
+            <td><a href="#t1-norms">1-byte <code>SmallFloat</code> norms, <code>PageCheck</code>, multi-term prefetch</a></td>
+            <td><span class="pill pill-t1">Tier 1</span></td>
+            <td><code>V10PageChecksums</code>, <code>Prefetches</code>, <code>V10Bm25Impacts</code></td>
+            <td>Optional norm format flag in <code>META</code></td>
+            <td>None</td>
+          </tr>
+          <tr data-tier="2" data-driver="none" data-disk="none">
+            <td><a href="#t2-or">Disjunctive (<code>OR</code>) &amp; <code>minimum_should_match</code> BM25</a></td>
+            <td><span class="pill pill-t2">Tier 2</span></td>
+            <td>Pivot Block-Max WAND in <code>V10Bm25Scorer</code></td>
+            <td>None</td>
+            <td>None (<code>WITH bm25_options</code> + peer guard)</td>
+          </tr>
+          <tr data-tier="2" data-driver="optional" data-disk="additive">
+            <td><a href="#t2-phrase">Phrase &amp; proximity search (<code>"a b"</code>, <code>"a b"~3</code>)</a></td>
+            <td><span class="pill pill-t2">Tier 2</span></td>
+            <td><code>DIR_FLAG_HAS_POSITIONS</code>, positional PFOR-128</td>
+            <td>Opt-in <code>'positions': 'true'</code></td>
+            <td>Optional (<code>PHRASE(...)</code> + <code>bm25_options</code>)</td>
+          </tr>
+          <tr data-tier="2" data-driver="optional" data-disk="none">
+            <td><a href="#t2-fuzzy">Fuzzy (<code>~1</code>, <code>~2</code>), <code>REGEX</code>/<code>RLIKE</code> &amp; <code>BETWEEN</code></a></td>
+            <td><span class="pill pill-t2">Tier 2</span></td>
+            <td><code>CompiledAutomaton</code> &rarr; <code>collectAutomatonBlocks</code></td>
+            <td>None</td>
+            <td>Optional (<code>Parser.g</code> + <code>Operator</code> + guard)</td>
+          </tr>
+          <tr data-tier="2" data-driver="optional" data-disk="additive">
+            <td><a href="#t2-composite">Multi-column composite SAI <code>(title, body)</code> &amp; field boosts</a></td>
+            <td><span class="pill pill-t2">Tier 2</span></td>
+            <td>Field-prefixed single file pair + <code>setEncodedNorms</code></td>
+            <td>Field-tagged terms + per-field norms</td>
+            <td>Optional (tuple <code>ORDER BY</code> + <code>bm25_options</code>)</td>
+          </tr>
+          <tr data-tier="3" data-driver="none" data-disk="none">
+            <td><a href="#t3-score">Score projection (<code>BM25_SCORE</code>) &amp; <code>SNIPPET</code></a></td>
+            <td><span class="pill pill-t3">Tier 3</span></td>
+            <td>Existing <code>syntheticScoreColumn</code> + optional positions</td>
+            <td>None (positions optional)</td>
+            <td>None (<code>Selectable</code>/<code>Selection</code>, Phase 1 fast-track)</td>
+          </tr>
+          <tr data-tier="3" data-driver="optional" data-disk="none">
+            <td><a href="#t3-suggest">Prefix autocomplete &amp; term suggestions (<code>SUGGEST</code>)</a></td>
+            <td><span class="pill pill-t3">Tier 3</span></td>
+            <td><code>V10DictionaryReader.visitPrefix</code> / <code>visitAutomaton</code></td>
+            <td>None</td>
+            <td>Optional (new CEP projection, v5 Rows frame)</td>
+          </tr>
+          <tr data-tier="3" data-driver="protocol" data-disk="none">
+            <td><a href="#t3-facets">Faceted counts &amp; range buckets (<code>GROUP BY</code> / <code>FACET BY</code>)</a></td>
+            <td><span class="pill pill-t3">Tier 3</span></td>
+            <td><code>V10SectionB</code> counts + aux pyramid + bitsets</td>
+            <td>None</td>
+            <td>Optional (<code>GROUP BY</code>) / Protocol v6 (<code>FACET BY</code>)</td>
+          </tr>
+          <tr data-tier="3" data-driver="optional" data-disk="none">
+            <td><a href="#t3-hybrid">Hybrid Vector + BM25 fusion (<code>RRF</code> / <code>HYBRID</code>)</a></td>
+            <td><span class="pill pill-t3">Tier 3</span></td>
+            <td>Parallel <code>V10Bm25Scorer</code> + JVector ANN</td>
+            <td>None</td>
+            <td>Optional (<code>Parser.g</code>; Phase A zero replica change)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SECTION 2: INTERACTIVE SVG DEPENDENCY DAG & 7-TRACK PARALLEL ROADMAP -->
+  <section id="dag">
+    <h2>Interactive Dependency DAG &amp; 7-Track Parallel Roadmap</h2>
+    <p>Click any node in the graph to highlight its transitive <strong>upstream prerequisites</strong> (amber) and <strong>downstream unlocks</strong> (emerald), and inspect its size, driver impact, rolling-upgrade guard, and codebase files. Use the track bar to isolate any of the 7 concurrent engineering tracks.</p>
+
+    <div class="filter-panel" role="region" aria-label="Dependency graph track filters">
+      <div class="filter-group">
+        <span class="filter-label">Track</span>
+        <div class="seg-bar" id="dag-track-bar">
+          <button type="button" class="seg-btn active" data-dag-track="all">All (20)</button>
+          <button type="button" class="seg-btn" data-dag-track="Core">Core (P0)</button>
+          <button type="button" class="seg-btn" data-dag-track="A">A: Storage</button>
+          <button type="button" class="seg-btn" data-dag-track="B">B: Automaton</button>
+          <button type="button" class="seg-btn" data-dag-track="C">C: WAND</button>
+          <button type="button" class="seg-btn" data-dag-track="D">D: Positions</button>
+          <button type="button" class="seg-btn" data-dag-track="E">E: Composite</button>
+          <button type="button" class="seg-btn" data-dag-track="F">F: Projections</button>
+          <button type="button" class="seg-btn" data-dag-track="G">G: Coordinator</button>
+        </div>
+      </div>
+      <div class="filter-meta">
+        <button type="button" class="btn-sm" id="dag-clear">Clear selection</button>
+      </div>
+    </div>
+
+    <figure class="dag-fig">
+      <div class="svg-scroll">
+        <svg id="dag-svg" viewBox="0 0 1180 776" role="img" aria-label="Interactive dependency graph from SAI JA Phase 0 prerequisites to Phases 1 through 3 across 7 parallel tracks">
+          <defs>
+            <marker id="mk-bus" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M1,1.5 L9,5 L1,8.5 Z" fill="var(--neu)"></path>
+            </marker>
+            <marker id="mk-direct" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+              <path d="M1,1.5 L9,5 L1,8.5 Z" fill="var(--ja)"></path>
+            </marker>
+            <marker id="mk-opt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+              <path d="M1,1.5 L9,5 L1,8.5 Z" fill="var(--t3)"></path>
+            </marker>
+            <marker id="mk-up" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M1,1.5 L9,5 L1,8.5 Z" fill="var(--t2)"></path>
+            </marker>
+            <marker id="mk-dn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M1,1.5 L9,5 L1,8.5 Z" fill="var(--t1)"></path>
+            </marker>
+          </defs>
+
+          <!-- Column Headers -->
+          <g id="dag-headers">
+            <rect class="dag-col-hdr" x="24" y="12" width="210" height="40" rx="7"></rect>
+            <text class="dag-col-title" x="129" y="29" text-anchor="middle">Phase 0: Must-Serialize</text>
+            <text class="dag-col-sub" x="129" y="44" text-anchor="middle">Format, Peer Guards &amp; Options</text>
+
+            <rect class="dag-col-hdr" x="330" y="12" width="210" height="40" rx="7"></rect>
+            <text class="dag-col-title" x="435" y="29" text-anchor="middle">Phase 1: Immediate Wins</text>
+            <text class="dag-col-sub" x="435" y="44" text-anchor="middle">Tier 1 Wiring + Score</text>
+
+            <rect class="dag-col-hdr" x="636" y="12" width="210" height="40" rx="7"></rect>
+            <text class="dag-col-title" x="741" y="29" text-anchor="middle">Phase 2: Storage &amp; Tier 2</text>
+            <text class="dag-col-sub" x="741" y="44" text-anchor="middle">Zstd, Norms, OR, Phrases</text>
+
+            <rect class="dag-col-hdr" x="942" y="12" width="210" height="40" rx="7"></rect>
+            <text class="dag-col-title" x="1047" y="29" text-anchor="middle">Phase 3: Composite &amp; CEPs</text>
+            <text class="dag-col-sub" x="1047" y="44" text-anchor="middle">BM25F, Suggest, Facets, RRF</text>
+          </g>
+
+          <!-- Open Corridor Labels (positioned strictly clear of all bus trunks and risers) -->
+          <text class="dag-corridor-lbl" x="942" y="76">TOP BUS: JA FORMAT &amp; DFA</text>
+          <text class="dag-corridor-lbl" x="24" y="676">BOTTOM BUS</text>
+          <text class="dag-corridor-lbl" x="24" y="690">PEERS &amp; OPTS</text>
+
+          <!-- Populated cleanly via JS with strictly gutter-routed orthogonal paths -->
+          <g id="dag-edges"></g>
+          <g id="dag-nodes"></g>
+
+          <!-- Legend strip at y=740..768 (strictly below bottom bus y=704) -->
+          <g id="dag-legend" transform="translate(24, 742)">
+            <rect x="0" y="2" width="12" height="12" rx="3" fill="var(--ja)"></rect>
+            <text class="node-sub" x="18" y="12">Core Prereq (P0)</text>
+
+            <rect x="148" y="2" width="12" height="12" rx="3" fill="var(--t1)"></rect>
+            <text class="node-sub" x="166" y="12">Tier 1 (Zero Syntax)</text>
+
+            <rect x="316" y="2" width="12" height="12" rx="3" fill="var(--t2)"></rect>
+            <text class="node-sub" x="334" y="12">Tier 2 (Low Friction)</text>
+
+            <rect x="490" y="2" width="12" height="12" rx="3" fill="var(--t3)"></rect>
+            <text class="node-sub" x="508" y="12">Tier 3 (CEP / Protocol)</text>
+
+            <line x1="670" y1="8" x2="700" y2="8" stroke="var(--ja)" stroke-width="2"></line>
+            <text class="node-sub" x="708" y="12">Hard prereq</text>
+
+            <line x1="802" y1="8" x2="832" y2="8" stroke="var(--t3)" stroke-width="2" stroke-dasharray="5 4"></line>
+            <text class="node-sub" x="840" y="12">Optional boost</text>
+
+            <rect x="954" y="2" width="12" height="12" rx="3" fill="var(--t2-soft)" stroke="var(--t2)" stroke-width="1.8"></rect>
+            <text class="node-sub" x="972" y="12">Upstream</text>
+
+            <rect x="1044" y="2" width="12" height="12" rx="3" fill="var(--t1-soft)" stroke="var(--t1)" stroke-width="1.8"></rect>
+            <text class="node-sub" x="1062" y="12">Downstream</text>
+          </g>
+        </svg>
+      </div>
+      <figcaption>All edges route orthogonally through dedicated 96 px vertical column gutters and open top/bottom bus corridors so zero connectors cross behind node boxes or text labels. Click any node (or press Enter while focused) to inspect its dependency chain.</figcaption>
+    </figure>
+
+    <div id="dag-inspector" class="inspector" aria-live="polite">
+      <div class="insp-head">
+        <h4 id="insp-title">Select a node in the DAG to inspect prerequisites and unlocks</h4>
+        <div class="insp-pills" id="insp-pills"></div>
+      </div>
+      <p id="insp-desc">Click any Phase 0&ndash;3 deliverable above to trace its transitive upstream prerequisites, downstream unlocks, size estimate, client driver impact, rolling-upgrade safety guard, and primary codebase files.</p>
+      <div class="insp-grid" id="insp-grid" style="display:none;">
+        <div>
+          <div class="insp-block-title">Direct Upstream Prerequisites</div>
+          <div class="jump-list" id="insp-up"></div>
+        </div>
+        <div>
+          <div class="insp-block-title">Direct Downstream Unlocks</div>
+          <div class="jump-list" id="insp-dn"></div>
+        </div>
+        <div>
+          <div class="insp-block-title">Rolling-Upgrade &amp; Compatibility Guard</div>
+          <div id="insp-upgrade" style="font-size:13px; color:var(--fg-2);"></div>
+        </div>
+        <div>
+          <div class="insp-block-title">Primary Codebase Files</div>
+          <div id="insp-files" style="font-size:12.5px; color:var(--fg-2);"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="two-col" style="margin-top:20px;">
+      <div class="mini-card safe-c">
+        <h4>Must-Serialize Prerequisites (Phase 0)</h4>
+        <ul>
+          <li><strong><code>JA</code> On-Disk Flag &amp; Attribute Freeze:</strong> Finalize <code>V10SegmentMeta</code> attributes (<code>dict_start</code>, <code>dict_len</code>, <code>norm_encoding</code>, <code>field_norms_offsets</code>) and <code>V10BlockCodec</code> bits (<code>FLAG_HAS_POSITIONS = 1 &lt;&lt; 11</code>, <code>FLAG_SECTION_A_DICT = 1 &lt;&lt; 12</code>) plus <code>StorageCompatibilityMode</code> checks before GA cutover.</li>
+          <li><strong><code>MessagingService</code> &amp; <code>RowFilter</code> Peer-Guard Registry:</strong> Centralize feature-version registration for new <code>Operator</code> IDs (<code>ANALYZER_PHRASE</code>, <code>REGEX</code>, <code>FUZZY</code>), option payloads, and verbs so mixed-version coordinators reject unsupported queries cleanly.</li>
+          <li><strong>Extensible <code>BM25Options</code> Serializer:</strong> Land one 32-bit bitflag serializer on <code>RowFilter</code> (mirroring <code>ANNOptions.Serializer</code>) so Disjunctive/MSM WAND, Phrase BM25, Fuzzy BM25, and Field Weights never collide on wire layout.</li>
+        </ul>
+      </div>
+      <div class="mini-card safe-a">
+        <h4>7 Independent Parallel Tracks (Tracks A&ndash;G)</h4>
+        <ul>
+          <li><strong>Track A (Storage &amp; I/O):</strong> Multi-term <code>Prefetches</code>, 16 KiB Zstd dicts, 1-byte <code>SmallFloat</code> norms.</li>
+          <li><strong>Track B (Automaton Engine):</strong> Wire DFA into <code>rangeMatch</code>/<code>orderedPostings</code>, <code>REGEX</code>/<code>FUZZY</code>, <code>BETWEEN</code>.</li>
+          <li><strong>Track C (WAND Scorer):</strong> Filtered BM25 bitset, Disjunctive/MSM WAND, optional Global IDF RPC.</li>
+          <li><strong>Track D (Positions):</strong> <code>DIR_FLAG_HAS_POSITIONS</code>, analyzer positions, <code>PHRASE</code> predicate.</li>
+          <li><strong>Track E (Composite SAI):</strong> Multi-column <code>IndexContext</code>, field-prefixed <code>JA</code> segments, BM25F.</li>
+          <li><strong>Track F (Projections &amp; Count):</strong> <code>COUNT(*)</code> fast path, <code>BM25_SCORE</code>, <code>SNIPPET</code>, <code>ORDER BY</code> lifts.</li>
+          <li><strong>Track G (Coordinator Aggs):</strong> <code>SUGGEST</code> autocomplete, facets/<code>GROUP BY</code>, Hybrid RRF fusion.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="tbl">
+      <table>
+        <thead>
+          <tr>
+            <th>Track</th>
+            <th>Scope</th>
+            <th>Disjoint Primary File Ownership</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><span class="pill pill-ja">Track A</span></td><td><code>JA</code> Storage &amp; I/O</td><td><code>disk/v10/V10LiteralIndexSearcher.java</code>, <code>V10BlockCodec.java</code>, <code>V10DictionaryWriter.java</code>, <code>V10SegmentMeta.java</code>, <code>IndexCompressionOptions.java</code>, <code>DocLengthsReader.java</code></td></tr>
+          <tr><td><span class="pill pill-t1">Track B</span></td><td>Automaton Query Engine</td><td><code>disk/v10/dict/V10DictionaryReader.java</code>, <code>V10StringLeafBlock.java</code>, <code>cql3/LikePatterns.java</code>, <code>utils/AutomatonQueries.java</code>, <code>SingleColumnRestriction.java</code></td></tr>
+          <tr><td><span class="pill pill-t1">Track C</span></td><td>WAND Scoring Engine</td><td><code>disk/v10/V10Bm25Scorer.java</code>, <code>utils/BM25Utils.java</code>, <code>utils/DocBm25Stats.java</code>, <code>plan/Plan.java</code>, <code>plan/QueryController.java</code></td></tr>
+          <tr><td><span class="pill pill-t2">Track D</span></td><td>Positional Postings &amp; Phrases</td><td><code>disk/v10/postings/V10PostingsWriter.java</code>, <code>V10PostingList.java</code>, <code>disk/RAMStringIndexer.java</code>, <code>analyzer/LuceneAnalyzer.java</code>, <code>memory/TrieMemtableIndex.java</code></td></tr>
+          <tr><td><span class="pill pill-t2">Track E</span></td><td>Composite Multi-Column SAI</td><td><code>StorageAttachedIndex.java</code>, <code>IndexContext.java</code>, <code>index/TargetParser.java</code>, <code>disk/v10/V10LiteralIndexWriter.java</code></td></tr>
+          <tr><td><span class="pill pill-t3">Track F</span></td><td>Projections &amp; Count Pushdown</td><td><code>cql3/selection/Selectable.java</code>, <code>Selection.java</code>, <code>SelectStatement.java</code>, <code>disk/v10/dict/V10SectionB.java</code>, <code>plan/StorageAttachedIndexSearcher.java</code></td></tr>
+          <tr><td><span class="pill pill-t3">Track G</span></td><td>Coordinator Search Aggregations</td><td><code>cql3/statements/SelectStatement.java</code>, <code>plan/TopKProcessor.java</code>, <code>service/reads/*</code>, <code>db/aggregation/*</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SECTION 3: TIER 1 -->
+  <section id="tier1">
+    <h2>Tier 1: Zero New CQL Syntax</h2>
+    <p>Every capability below either runs on unchanged CQL syntax today or lifts planner, searcher, and validation restrictions without modifying <code>src/antlr/Parser.g</code>.</p>
+
+    <article class="feat-card tier1" id="t1-wand">
+      <div class="feat-head">
+        <h3>2.1 Block-Max WAND for Existing <code>ORDER BY col BM25 OF '...' LIMIT K</code></h3>
+        <div class="feat-tags">
+          <span class="pill pill-t1">Tier 1</span>
+          <span class="pill pill-ja">Track C</span>
+          <span class="pill">Live on JA</span>
+        </div>
+      </div>
+      <pre><code>SELECT id, title FROM articles
+ORDER BY body BM25 OF 'distributed consensus'
+LIMIT 10;</code></pre>
+      <p><strong>Current State &amp; Remaining Work:</strong> Already wired on <code>JA</code> segments via <code>V10LiteralIndexSearcher.orderByBM25</code> and <code>V10Bm25Scorer</code> for single-term and conjunctive multi-term queries (<code>scoreSingleTerm</code>, <code>scoreMultiTerm</code>). Remaining rollout work is promoting <code>Version.LATEST</code> from <code>GA</code> to <code>JA</code> after soak and upgrade verification and updating <code>Plan.Bm25IndexScan.estimateCost</code> to reflect block skipping.</p>
+      <p><strong>Compatibility &amp; Consistency:</strong> Falls back to <code>InvertedIndexSearcher.orderByBM25</code> when <code>orderer.bm25stats.hasOldFormatIndex()</code> is true (pre-<code>ED</code> SSTables lacking <code>totalTermCount</code>) or when <code>limit</code> is unbounded. Preserves exact <code>(score DESC, rowId ASC)</code> parity with <code>BM25Utils.termScore</code> via <code>FLOAT_ROUNDING_GUARD</code>, <code>Math.nextUp((float) ub) &lt;= thresh</code>, and lazy refill (<code>MAX_WAND_REFILL_PASSES = 3</code> up to <code>MAX_WAND_BATCH = 4096</code>, then full-drain fallback) when rows are discarded due to tombstones or overwrites. Existing top-K rules remain in force (<code>CL</code> downgraded to <code>ONE</code>/<code>LOCAL_ONE</code>/<code>NODE_LOCAL</code>, no <code>OFFSET</code>, no aggregation, <code>LIMIT &lt;= MAX_TOP_K</code>).</p>
+      <div class="files-line"><strong>Files:</strong> <code>Version.java</code>, <code>Plan.java</code>, <code>V10LiteralIndexSearcher.java</code>, <code>V10Bm25Scorer.java</code></div>
+    </article>
+
+    <article class="feat-card tier1" id="t1-filtered">
+      <div class="feat-head">
+        <h3>2.2 Filtered BM25 (<code>WHERE ... ORDER BY BM25</code>) via In-WAND Filter Bitsets</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t1">Tier 1</span>
+          <span class="pill pill-ja">Track C</span>
+          <span class="pill">Phase 1 &middot; M</span>
+        </div>
+      </div>
+      <pre><code>SELECT id, title FROM articles
+WHERE tenant_id = 'acme' AND published_at &gt;= '2026-01-01'
+ORDER BY body BM25 OF 'storage attached index'
+LIMIT 20;</code></pre>
+      <p><strong>Current Cliff &amp; Design:</strong> Today <code>QueryController</code> picks either <code>Plan.KeysSort</code> (filter-then-sort through <code>InvertedIndexSearcher.orderResultsByBM25</code>, which reads base SSTable text cells and re-runs the Lucene analyzer on disk data) or <code>Plan.Bm25IndexScan</code> (unfiltered WAND with post-filtering, causing repeated refills on selective filters). Passing a segment-local <code>PostingList</code> or <code>V10RowIdSet</code> bitset directly into <code>V10Bm25Scorer</code> as a zero-IDF conjunctive cursor (<code>idf = 0.0</code>, <code>upperBound = 0.0</code>) lets a sparse filter drive <code>advanceBlockTo</code> and <code>advanceRowInBlock</code> directly, or gates dense filters before frequency decoding and <code>DocLengthsReader</code> I/Os.</p>
+      <div class="callout warn">
+        <p><strong>Multi-SSTable Overwrite Safety:</strong> A filter bitset built from an older SSTable must never exclude a row whose filtered regular column was updated to a matching value in a newer SSTable while its BM25 text column was never rewritten. Restrict segment-local filter pushdown to predicates over immutable primary-key columns (partition or clustering keys), or segments where newer SSTables and memtables hold no updates for the filtered column, or union the bitset with primary keys touched by newer sources for that column. Base-row reconciliation and <code>FilterTree</code> evaluation still run on every returned candidate. Keep the new plan choice behind a setting defaulting to today&rsquo;s behavior until validated.</p>
+      </div>
+      <div class="files-line"><strong>Files:</strong> <code>V10Bm25Scorer.java</code>, <code>V10LiteralIndexSearcher.java</code>, <code>IndexSearcher.java</code>, <code>Segment.java</code>, <code>QueryController.java</code>, <code>Plan.java</code></div>
+    </article>
+
+    <article class="feat-card tier1" id="t1-like">
+      <div class="feat-head">
+        <h3>2.3 DFA-Accelerated <code>LIKE</code> (<code>prefix%</code>, <code>%infix%</code>, <code>%suffix</code>, <code>a%b</code>, <code>a_c%</code>)</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t1">Tier 1</span>
+          <span class="pill pill-ja">Track B</span>
+          <span class="pill">Phase 1 &middot; S</span>
+        </div>
+      </div>
+      <pre><code>SELECT id, email FROM users WHERE email LIKE '%@example.com';
+SELECT id, path FROM files WHERE path LIKE '/var/log/%error_2026%';</code></pre>
+      <p><strong>Codebase Gap to Wire:</strong> <code>LikePatterns</code> already compiles non-prefix <code>LIKE</code> predicates into cached UTF-8 <code>CompiledAutomaton</code> instances, and <code>V10UpperTrie.collectAutomatonBlocks</code> plus <code>V10StringLeafBlock.scanAutomatonTerms</code> (with <code>DfaLiveTable</code> 8-entry restart-bucket skipping) are already implemented in <code>V10DictionaryReader.visitAutomaton</code>. However, CQL <code>LIKE</code> queries execute via <code>V10LiteralIndexSearcher.searchPosting</code> &rarr; <code>V10DictionaryReader.rangeMatch</code> (and <code>OrderedPostingsIterator</code> for ordered <code>LIKE</code>), which currently scan every leaf block linearly via <code>V10StringLeafBlock.scanAutomaton</code> without invoking <code>collectAutomatonBlocks</code> or <code>DfaLiveTable</code>.</p>
+      <p><strong>Wiring Impact &amp; Caveats:</strong> Routing <code>rangeMatch</code> and <code>OrderedPostingsIterator</code> through <code>collectAutomatonBlocks</code> and <code>DfaLiveTable</code> requires zero wire or on-disk changes. <code>DfaLiveTable.forAutomaton</code> caps precomputation at <code>MAX_CACHED_STATES = 16_384</code> and falls back to linear block scanning above that limit. <code>LIKE</code> stays restricted to non-analyzed, non-collection <code>text</code>/<code>ascii</code> columns (<code>IndexContext.supportsLikeQueries()</code>).</p>
+      <div class="files-line"><strong>Files:</strong> <code>V10DictionaryReader.java</code>, <code>V10StringLeafBlock.java</code></div>
+    </article>
+
+    <article class="feat-card tier1" id="t1-ranges">
+      <div class="feat-head">
+        <h3>2.4 Literal String Ranges (<code>&lt;, &lt;=, &gt;, &gt;=</code>) &amp; <code>ORDER BY text_col ASC/DESC</code></h3>
+        <div class="feat-tags">
+          <span class="pill pill-t1">Tier 1</span>
+          <span class="pill pill-ja">Track F</span>
+          <span class="pill">Phase 1 &middot; S</span>
+        </div>
+      </div>
+      <pre><code>SELECT id, sku FROM catalog WHERE sku &gt;= 'AA-100' AND sku &lt; 'AB-000';
+SELECT id, name FROM catalog WHERE category = 'books' ORDER BY name DESC LIMIT 50;</code></pre>
+      <p><strong>Exact Codebase Status:</strong> Literal ranges (<code>&lt;, &lt;=, &gt;, &gt;=</code>) are already supported on non-analyzed, non-collection <code>text</code>, <code>ascii</code>, and <code>boolean</code> columns via <code>IndexContext.supportsLiteralRangeQueries()</code> and execute on <code>JA</code> through <code>exp.isLiteralTermRange()</code>. Note that CQL does <strong>not</strong> define a <code>BETWEEN</code> keyword in <code>Parser.g</code> or <code>Lexer.g</code> today; <code>BETWEEN</code> parser sugar is placed in <a href="#t2-fuzzy">Tier 2.3</a>. Regular-column <code>ORDER BY text_col ASC/DESC</code> is already enabled by default (<code>SAI_ENABLE_GENERAL_ORDER_BY = true</code>) using <code>V10DictionaryReader.orderedPostings</code> and <code>prevBlockDelta</code> reverse pointers.</p>
+      <p><strong>Restrictions Lifted in Tier 1:</strong> (1) Lift <code>column.isRegular()</code> in <code>IndexContext.supports(ORDER_BY_ASC/DESC)</code> so static and primary-key columns support general <code>ORDER BY</code> (reusing <code>QueryController.expandPartitionKeys</code> and static-column safety rules). (2) Verify combined <code>WHERE</code> range slices always push down into <code>V10LiteralIndexSearcher.openOrderedPostings</code>. (3) Add <code>InetAddressType</code> decode support to unlock <code>ORDER BY ip_addr</code> (while <code>DecimalType</code> and <code>IntegerType</code> remain truncated to 24/20 bytes and require base-row tie-breaking before lifting). Analyzed columns stay disallowed because tokens do not preserve whole-value order.</p>
+      <div class="files-line"><strong>Files:</strong> <code>IndexContext.java</code>, <code>StatementRestrictions.java</code>, <code>QueryController.java</code>, <code>Plan.java</code>, <code>TypeUtil.java</code></div>
+    </article>
+
+    <article class="feat-card tier1" id="t1-count">
+      <div class="feat-head">
+        <h3>2.5 <code>COUNT(*)</code> Pushdown Over Section B &amp; Numeric Aux Pyramid</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t1">Tier 1</span>
+          <span class="pill pill-ja">Track F</span>
+          <span class="pill">Phase 2 &middot; M</span>
+        </div>
+      </div>
+      <pre><code>SELECT COUNT(*) FROM events WHERE status = 'OPEN';
+SELECT COUNT(*) FROM metrics WHERE latency_ms &gt;= 100 AND latency_ms &lt; 500;</code></pre>
+      <p>Today <code>SELECT COUNT(*)</code> streams every matching row from base SSTables through <code>AggregateFcts.countRowsFunction</code>. Although <code>JA</code> stores exact per-term counts in <code>V10SectionB</code> and per-group counts in <code>V10DictionaryReader.auxLevelCounts</code>, Cassandra cannot blindly sum posting counts because of multi-SSTable overwrites, row/range/partition tombstones, TTL expirations, multi-replica reconciliation at <code>CL &gt; ONE</code>, and collection/analyzed multiplicity. Execution must split cleanly into three safety paths:</p>
+      <div class="three-col">
+        <div class="mini-card safe-a">
+          <h4>Safe Path A: Exact Zero-Base-Read</h4>
+          <p>Only when <code>CL</code> is <code>ONE</code>/<code>LOCAL_ONE</code>/<code>NODE_LOCAL</code>, single non-collection non-analyzed equality or range, empty memtable for the token range, at most one SSTable per disjoint token range, and <code>maxLocalDeletionTime == Cell.NO_DELETION_TIME</code> with zero partition/range deletions. Sums <code>V10SectionB</code> + <code>auxLevelCounts</code> in O(log N) I/O.</p>
+        </div>
+        <div class="mini-card safe-b">
+          <h4>Safe Path B: Minimal-Column Exact</h4>
+          <p>For general mutable tables with overlaps, tombstones, TTLs, or <code>CL &gt; ONE</code>. Keeps <code>ColumnFilter</code> restricted to indexed columns required by <code>FilterTree</code> (skipping wide non-indexed columns), and deduplicates <code>PrimaryKey</code>s via <code>PrimaryKeyMap</code> when overlapping SSTables have zero deletions on immutable columns.</p>
+        </div>
+        <div class="mini-card safe-c">
+          <h4>Safe Path C: Explicit Approximate</h4>
+          <p>Opt-in <code>APPROX_COUNT(*)</code> or <code>WITH count_options = {'approximate': 'true'}</code> summing <code>V10SectionB</code> + <code>auxLevelCounts</code> directly with a client warning when tombstones or overlaps exist. Standard <code>SELECT COUNT(*)</code> never returns approximate counts silently.</p>
+        </div>
+      </div>
+      <div class="files-line"><strong>Files:</strong> <code>V10DictionaryReader.java</code>, <code>V10SectionB.java</code>, <code>StorageAttachedIndexSearcher.java</code>, <code>QueryController.java</code>, <code>SelectStatement.java</code></div>
+    </article>
+
+    <article class="feat-card tier1" id="t1-zstd">
+      <div class="feat-head">
+        <h3>2.6 Optional <code>'compression'</code> Option &amp; 16 KiB Per-Segment Zstd Dictionaries</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t1">Tier 1</span>
+          <span class="pill pill-ja">Track A</span>
+          <span class="pill">Phase 2 &middot; M</span>
+        </div>
+      </div>
+      <pre><code>CREATE INDEX idx_url ON pages (url) USING 'sai'
+WITH OPTIONS = {
+    'compression': '{"class": "ZstdCompressor", "chunk_length_in_kb": 4, "compression_level": 3}'
+};</code></pre>
+      <p><strong>Current State &amp; Dictionary Upgrade:</strong> Key-only Section A compression is already live in <code>IndexCompressionOptions</code>, <code>IndexWriterConfig.COMPRESSION</code>, and <code>V10BlockCodec</code> with <code>StorageCompatibilityMode</code> and <code>MessagingService.supportsSaiBlockCompression</code> peer guards. Because 4 KiB leaf blocks give plain Zstd limited match history, training an optional <strong>16 KiB per-segment Zstd dictionary</strong> via <code>ZstdDictTrainer</code> (already available in <code>zstd-jni 1.6.0-2</code>) on compaction/rebuild segments above 32 blocks cuts <code>TERMS_DATA</code> size another 20% to 45% on repetitive URLs, keys, and English tokens.</p>
+      <p><strong>Layout &amp; Lifecycle:</strong> Store the 16 KiB dictionary page-checksummed inside <code>TERMS_DATA</code> between <code>blocksEnd</code> and <code>trieRoot</code>, record <code>dict_start</code> and <code>dict_len</code> in <code>V10SegmentMeta</code> (with <code>FLAG_SECTION_A_DICT</code> in <code>V10BlockCodec</code>), read through <code>StorageProvider</code> without mmap, load one reusable <code>ZstdDictDecompress</code> per opened segment (counted in <code>indexFileCacheSize()</code> and closed safely via <code>AtomicBoolean closed</code>), and gate emission behind peer/compatibility checks.</p>
+      <div class="files-line"><strong>Files:</strong> <code>IndexCompressionOptions.java</code>, <code>V10SegmentMeta.java</code>, <code>V10DictionaryWriter.java</code>, <code>V10DictionaryReader.java</code>, <code>V10BlockCodec.java</code></div>
+    </article>
+
+    <article class="feat-card tier1" id="t1-norms">
+      <div class="feat-head">
+        <h3>2.7 1-Byte <code>SmallFloat</code> Norms, Per-Load 4 KiB CRC32C &amp; Single-Wait Multi-Term Prefetch</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t1">Tier 1</span>
+          <span class="pill pill-ja">Track A</span>
+          <span class="pill">Phase 1 (S) &amp; Phase 2 (M)</span>
+        </div>
+      </div>
+      <div class="three-col">
+        <div class="mini-card safe-a">
+          <h4>4 KiB <code>PageCheck</code> (Live)</h4>
+          <p><code>V10OnDiskFormat.pageCheckFor</code> + <code>V10PageChecksums</code> + <code>InlinePageCheck</code> verify inline CRC32C trailers at bytes <code>4092..4095</code> on chunk load with zero whole-file scan and zero mmap.</p>
+        </div>
+        <div class="mini-card safe-b">
+          <h4>Multi-Term <code>Prefetches</code> (Phase 1)</h4>
+          <p>Wire <code>V10DictionaryReader.probeTermsToLeaves</code>, <code>askLeafBlocks</code>, and <code>askExternalPostings</code> into <code>V10LiteralIndexSearcher.orderByBM25</code> (plus <code>:</code> and <code>IN</code>) to collapse <code>O(terms &times; depth)</code> sequential network-storage RTTs into 2&ndash;3 parallel waits.</p>
+        </div>
+        <div class="mini-card safe-c">
+          <h4>1-Byte <code>SmallFloat</code> Norms (Phase 2)</h4>
+          <p>Replace 4-byte <code>DOC_LENGTHS</code> ints with 1-byte <code>V10Bm25Impacts.encodeNorm</code> values (4x smaller; 3 &rarr; 2 open files per BM25 index if folded into <code>TERMS_DATA</code>). Behind a config flag defaulting to exact ints; adopt uniform <code>SmallFloat</code> decoding in <code>BM25Utils</code> for cross-segment score consistency.</p>
+        </div>
+      </div>
+      <div class="files-line"><strong>Files:</strong> <code>V10LiteralIndexSearcher.java</code>, <code>V10OnDiskFormat.java</code>, <code>V10LiteralIndexWriter.java</code>, <code>V10SegmentMeta.java</code>, <code>DocLengthsReader.java</code>, <code>BM25Utils.java</code></div>
+    </article>
+  </section>
+
+  <!-- SECTION 4: TIER 2 WITH INTERACTIVE SYNTAX SWITCHERS -->
+  <section id="tier2">
+    <h2>Tier 2: Low-Friction Extensions to Existing CQL Syntax</h2>
+    <p>Each Tier 2 capability compares CQL grammar, <code>WITH</code> option, and query-string alternatives interactively below, recommending the option with minimal driver breakage and clean peer-version gating.</p>
+
+    <!-- 3.1 Disjunctive OR & MSM -->
+    <article class="feat-card tier2" id="t2-or">
+      <div class="feat-head">
+        <h3>3.1 Disjunctive (<code>OR</code>) &amp; <code>minimum_should_match</code> BM25</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t2">Tier 2</span>
+          <span class="pill pill-ja">Track C</span>
+          <span class="pill">Phase 2 &middot; L</span>
+        </div>
+      </div>
+      <p>Today <code>ORDER BY col BM25 OF 'a b c' LIMIT 10</code> is strictly conjunctive (<code>AND</code>), because <code>QueryController.intersectWhereClauseWithBM25Terms</code>, <code>TrieMemtableIndex.orderBy</code>, <code>BM25Utils.EagerDocTF.createFromDocument</code>, and <code>V10Bm25Scorer.scoreMultiTerm</code> require every analyzed query term to match.</p>
+
+      <div class="syntax-box" data-syntax-group="or">
+        <div class="syntax-header">
+          <span class="filter-label">Compare CQL Syntax Options</span>
+          <div class="seg-bar">
+            <button type="button" class="seg-btn active t2-tab" data-syn="or-a">A: WITH bm25_options (Rec.)</button>
+            <button type="button" class="seg-btn" data-syn="or-b">B: ORDER BY clause</button>
+            <button type="button" class="seg-btn" data-syn="or-c">C: Query-string OR</button>
+          </div>
+        </div>
+        <div class="syntax-pane active" data-pane="or-a">
+          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">Driver Impact: None</span><span>Reuses existing <code>K_WITH properties</code> grammar (<code>Parser.g:277</code>) alongside <code>ann_options</code> and <code>optimizer_options</code>.</span></div>
+          <pre><code>SELECT id, title FROM docs
+ORDER BY body BM25 OF 'distributed database raft'
+LIMIT 10
+WITH bm25_options = {'operator': 'or', 'minimum_should_match': '2'};</code></pre>
+          <p class="note">Backed by a new <code>BM25Options</code> bitflag serializer on <code>RowFilter</code> (mirroring <code>ANNOptions.Serializer</code>). Supports integer or percentage <code>minimum_should_match</code> (such as <code>'75%'</code>) and cleanly hosts future knobs (<code>slop</code>, <code>fuzziness</code>, <code>field_weights</code>).</p>
+        </div>
+        <div class="syntax-pane" data-pane="or-b">
+          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">Driver Impact: Low</span><span>Adds unreserved keywords to <code>Parser.g</code> <code>orderByClause</code>.</span></div>
+          <pre><code>SELECT id, title FROM docs
+ORDER BY body BM25 OF 'distributed database raft' MINIMUM SHOULD MATCH 2
+LIMIT 10;</code></pre>
+          <p class="note">Readable for a single knob, though verbose and rigid as phrase slop, fuzziness, and field boosts are added later.</p>
+        </div>
+        <div class="syntax-pane" data-pane="or-c">
+          <div class="syntax-meta"><span class="pill pill-bad">Not Recommended</span><span class="pill">Driver Impact: None</span><span>Overloads raw search text with boolean operators.</span></div>
+          <pre><code>SELECT id, title FROM docs
+ORDER BY body BM25 OF 'distributed OR database'
+LIMIT 10;</code></pre>
+          <p class="note">Ambiguous when natural-language user queries contain literal words <code>"OR"</code> or <code>"AND"</code>, and unsafe for bind variables (<code>BM25 OF ?</code>).</p>
+        </div>
+      </div>
+
+      <p><strong>Execution &amp; Multi-Node IDF Mechanics:</strong> <code>V10Bm25Scorer</code> adds true pivot-based Block-Max WAND over docID-sorted cursors using each term&rsquo;s global max Pareto score, aligns cursors via <code>advanceBlockTo(pivotDoc)</code> without decoding payloads when block-max sums stay &le; threshold, and guards <code>df == 0</code> (dropping absent terms instead of short-circuiting to empty unless remaining terms &lt; <code>minShouldMatch</code>). <code>TrieMemtableIndex</code> and <code>EagerDocTF</code> switch to union / <code>K</code>-of-<code>N</code> thresholds. Because <code>DocBm25Stats</code> is currently aggregated locally per replica in <code>QueryController.searchTopKRows</code>, initial rollout stays single-RTT with a Phase 3 opt-in <code>'idf_scope': 'global'</code> pre-flight <code>BM25_STATS_REQ</code> verb for skewed rare-term disjunctive queries.</p>
+      <div class="files-line"><strong>Files:</strong> <code>SelectOptions.java</code>, new <code>BM25Options.java</code>, <code>RowFilter.java</code>, <code>Orderer.java</code>, <code>V10Bm25Scorer.java</code>, <code>V10LiteralIndexSearcher.java</code>, <code>TrieMemtableIndex.java</code>, <code>BM25Utils.java</code>, <code>QueryController.java</code></div>
+    </article>
+
+    <!-- 3.2 Phrase & Proximity -->
+    <article class="feat-card tier2" id="t2-phrase">
+      <div class="feat-head">
+        <h3>3.2 Phrase &amp; Proximity Search (<code>"distributed database"</code>, <code>"distributed database"~3</code>)</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t2">Tier 2</span>
+          <span class="pill pill-ja">Track D</span>
+          <span class="pill">Phase 2 &middot; L</span>
+        </div>
+      </div>
+      <p><strong>On-Disk Storage (Zero Format Bump Inside <code>JA</code>):</strong> Enabled opt-in via <code>'positions': 'true'</code> on analyzed non-collection indexes. Activates the already-reserved <code>V10PostingsWriter.DIR_FLAG_HAS_POSITIONS = 1 &lt;&lt; 3</code> flag and a free <code>V10BlockCodec</code> flag bit (<code>FLAG_HAS_POSITIONS = 1 &lt;&lt; 11</code>). Each 128-row external block appends <code>posPayloadLen</code> (VInt) plus delta-PFOR-128 positions after frequencies so non-phrase scans skip positions in O(1). <code>LuceneAnalyzer</code> exposes <code>PositionIncrementAttribute</code> and <code>TrieMemtableIndex</code> stores compact per-(term, row) position arrays.</p>
+
+      <div class="syntax-box" data-syntax-group="phr">
+        <div class="syntax-header">
+          <span class="filter-label">Compare CQL Syntax Options</span>
+          <div class="seg-bar">
+            <button type="button" class="seg-btn active t2-tab" data-syn="phr-a">A: PHRASE(...) + bm25_options (Rec.)</button>
+            <button type="button" class="seg-btn" data-syn="phr-b">B: Overload ':' with quotes</button>
+            <button type="button" class="seg-btn" data-syn="phr-c">C: MATCH_PHRASE infix</button>
+          </div>
+        </div>
+        <div class="syntax-pane active" data-pane="phr-a">
+          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">Driver Impact: Optional / None</span><span>Clean separation of ranked BM25 phrases and boolean filter predicates.</span></div>
+          <pre><code>-- Opt-in positional index
+CREATE INDEX idx_body ON articles (body) USING 'sai'
+WITH OPTIONS = {'index_analyzer': 'standard', 'positions': 'true'};
+
+-- Ranked phrase/proximity (zero grammar change, bind-variable safe)
+SELECT id, title FROM articles
+ORDER BY body BM25 OF 'distributed database' LIMIT 10
+WITH bm25_options = {'match_type': 'phrase', 'slop': 3};
+
+-- Boolean predicate (modeled on GEO_DISTANCE in Parser.g:1830)
+SELECT id FROM articles WHERE PHRASE(body, 'distributed database', 3);</code></pre>
+          <p class="note">Inside <code>V10Bm25Scorer</code>, proximity checks run on matched docIDs <em>after</em> Block-Max upper-bound pruning and <em>before</em> reading <code>docLengthsReader</code> or base SSTables. Missing <code>'positions': 'true'</code> fails cleanly with <code>FeatureNeedsIndexRebuildException</code>.</p>
+        </div>
+        <div class="syntax-pane" data-pane="phr-b">
+          <div class="syntax-meta"><span class="pill pill-bad">Not Recommended</span><span class="pill">Driver Impact: None</span><span>Overloads existing <code>ANALYZER_MATCHES</code> (<code>:</code>).</span></div>
+          <pre><code>SELECT id FROM articles WHERE body : '"distributed database"~3';</code></pre>
+          <p class="note">Breaks backward compatibility for existing <code>:</code> queries containing literal quotes or <code>~</code>, and introduces query-syntax injection on bound user input.</p>
+        </div>
+        <div class="syntax-pane" data-pane="phr-c">
+          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">Driver Impact: Optional</span><span>Adds infix operator keyword <code>MATCH_PHRASE</code>.</span></div>
+          <pre><code>SELECT id FROM articles WHERE body MATCH_PHRASE 'distributed database';</code></pre>
+          <p class="note">Clean for exact 0-slop phrases, though passing an optional integer slop argument fits more naturally into <code>PHRASE(col, query [, slop])</code> and <code>WITH bm25_options</code>.</p>
+        </div>
+      </div>
+      <div class="files-line"><strong>Files:</strong> <code>V10PostingsWriter.java</code>, <code>V10PostingList.java</code>, <code>V10BlockCodec.java</code>, <code>V10SectionB.java</code>, <code>V10Bm25Scorer.java</code>, <code>RAMStringIndexer.java</code>, <code>TrieMemtableIndex.java</code>, <code>LuceneAnalyzer.java</code>, <code>Operator.java</code>, <code>Parser.g</code></div>
+    </article>
+
+    <!-- 3.3 Fuzzy, REGEX & BETWEEN -->
+    <article class="feat-card tier2" id="t2-fuzzy">
+      <div class="feat-head">
+        <h3>3.3 Fuzzy (<code>~1</code>, <code>~2</code>), <code>REGEX</code>/<code>RLIKE</code> &amp; <code>BETWEEN</code> Sugar</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t2">Tier 2</span>
+          <span class="pill pill-ja">Track B</span>
+          <span class="pill">Phase 2 &middot; M</span>
+        </div>
+      </div>
+      <p>Reuses <code>JA</code>&rsquo;s existing DFA upper-trie traversal (<code>V10UpperTrie.collectAutomatonBlocks</code> + <code>DfaLiveTable</code> + <code>scanAutomatonTerms</code>) and Lucene&rsquo;s <code>LevenshteinAutomata</code> and <code>RegExp</code> compilers (already on the classpath) routed through <code>Expression.Op.AUTOMATON</code>.</p>
+
+      <div class="syntax-box" data-syntax-group="fuz">
+        <div class="syntax-header">
+          <span class="filter-label">Compare CQL Syntax Options</span>
+          <div class="seg-bar">
+            <button type="button" class="seg-btn active t2-tab" data-syn="fuz-a">A: REGEX, FUZZY(...) &amp; bm25_options (Rec.)</button>
+            <button type="button" class="seg-btn" data-syn="fuz-b">B: Inline ~2 in ':' or BM25</button>
+            <button type="button" class="seg-btn" data-syn="fuz-c">C: BETWEEN Parser Sugar</button>
+          </div>
+        </div>
+        <div class="syntax-pane active" data-pane="fuz-a">
+          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">Driver Impact: Optional / None</span><span>Explicit typed operators + bind-safe fuzzy BM25 option.</span></div>
+          <pre><code>-- Regex on non-analyzed text/ascii (K_REGEX / optional RLIKE alias)
+SELECT id, code FROM items WHERE code REGEX '[a-z]+-[0-9]{4}';
+
+-- Fuzzy predicate (non-analyzed whole value or analyzed tokens)
+SELECT id, name FROM users WHERE FUZZY(name, 'cassandra', 2);
+
+-- Fuzzy BM25 (zero grammar change; expands terms via visitAutomaton)
+SELECT id FROM docs ORDER BY body BM25 OF 'casandra datbase' LIMIT 10
+WITH bm25_options = {'fuzziness': 1, 'prefix_length': 1};</code></pre>
+        </div>
+        <div class="syntax-pane" data-pane="fuz-b">
+          <div class="syntax-meta"><span class="pill pill-bad">Not Recommended</span><span class="pill">Driver Impact: None</span><span>Embeds <code>~1</code> / <code>~2</code> inside raw query strings.</span></div>
+          <pre><code>SELECT id FROM users WHERE name : 'cassandra~2';</code></pre>
+          <p class="note">Breaks literal <code>~</code> values in existing queries and prevents cleanly validating edit distance as a typed integer parameter.</p>
+        </div>
+        <div class="syntax-pane" data-pane="fuz-c">
+          <div class="syntax-meta"><span class="pill pill-t1">Zero-Risk Bonus</span><span class="pill">Driver Impact: Optional</span><span>Pure coordinator desugaring in <code>Parser.g</code> to <code>GTE</code> + <code>LTE</code>.</span></div>
+          <pre><code>SELECT id, sku FROM catalog WHERE sku BETWEEN 'AA-100' AND 'AB-999';
+SELECT id FROM metrics WHERE latency_ms BETWEEN 100 AND 500;</code></pre>
+          <p class="note">Zero new <code>Operator</code> IDs, zero replica wire changes, zero rolling-upgrade risk, and works immediately on both numeric and literal <code>JA</code> indexes.</p>
+        </div>
+      </div>
+
+      <div class="callout warn">
+        <p><strong>Mandatory Guardrails &amp; Cost Limits:</strong> (1) Reuse <code>Operations.DEFAULT_DETERMINIZE_WORK_LIMIT</code> (10,000 states) and <code>LikePatterns</code>&rsquo;s 32 MiB weight-bounded <code>Caffeine</code> cache; disable <code>RegExp.INTERSECTION</code> and <code>RegExp.COMPLEMENT</code>. (2) Hard-cap <code>max_edits &lt;= 2</code>; require &ge;3 code points for <code>ed=1</code> and &ge;5 code points (or <code>prefix_length &gt;= 1</code>) for <code>ed=2</code>. (3) Cap expanded terms per query term via guardrail <code>sai_max_automaton_term_expansions</code> (default 50 for fuzzy BM25) with periodic <code>QueryContext.checkpointPeriodically</code> calls.</p>
+      </div>
+      <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>Lexer.g</code>, <code>Operator.java</code>, <code>LikePatterns.java</code>, <code>SingleColumnRestriction.java</code>, <code>Expression.java</code>, <code>IndexContext.java</code>, <code>StorageAttachedIndexQueryPlan.java</code>, <code>RowFilter.java</code>, <code>V10DictionaryReader.java</code>, <code>V10Bm25Scorer.java</code></div>
+    </article>
+
+    <!-- 3.4 Multi-Column Composite SAI -->
+    <article class="feat-card tier2" id="t2-composite">
+      <div class="feat-head">
+        <h3>3.4 Multi-Column Composite SAI <code>(title, body)</code> &amp; Field Boosts</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t2">Tier 2</span>
+          <span class="pill pill-ja">Track E</span>
+          <span class="pill">Phase 3 &middot; L</span>
+        </div>
+      </div>
+      <p><strong>Grounded in Existing Code:</strong> <code>Parser.g:893-898</code> and <code>CreateIndexStatement.java:203-214</code> already parse multi-column targets for <code>CREATE CUSTOM INDEX</code>. Today <code>StorageAttachedIndex.validateOptions</code> (line 588) rejects comma-separated targets and <code>IndexContext</code> holds a single <code>ColumnMetadata</code>. Prefixing terms with a 1-byte <code>fieldId</code> (<code>0..254</code>) partitions ONE <code>TERMS_DATA</code> + <code>POSTING_LISTS</code> pair cleanly per field, while <code>V10PostingsWriter.setEncodedNorms(byte[])</code> already switches per-field norm arrays mid-segment.</p>
+
+      <div class="syntax-box" data-syntax-group="cmp">
+        <div class="syntax-header">
+          <span class="filter-label">Compare CQL Syntax Options</span>
+          <div class="seg-bar">
+            <button type="button" class="seg-btn active t2-tab" data-syn="cmp-a">A: Tuple ORDER BY + bm25_options (Rec.)</button>
+            <button type="button" class="seg-btn" data-syn="cmp-b">B: Index name in ORDER BY</button>
+            <button type="button" class="seg-btn" data-syn="cmp-c">C: Inline title^3 boost</button>
+          </div>
+        </div>
+        <div class="syntax-pane active" data-pane="cmp-a">
+          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">Driver Impact: Optional</span><span>Declarative column tuple + bindable weights in <code>bm25_options</code>.</span></div>
+          <pre><code>CREATE CUSTOM INDEX idx_article_text ON articles (title, body)
+USING 'StorageAttachedIndex'
+WITH OPTIONS = {
+    'index_analyzer': 'standard',
+    'field_analyzers': '{"title": "english", "body": "standard"}'
+};
+
+SELECT id, title FROM articles
+ORDER BY (title, body) BM25 OF 'raft consensus' LIMIT 10
+WITH bm25_options = {'field_weights': {'title': 3.0, 'body': 1.0}};</code></pre>
+          <p class="note">Phase 1 scoring uses linear weighted BM25 (<code>sum_f w_f * BM25(q, f)</code>), multiplying each field-term&rsquo;s IDF by <code>w_f</code> so Pareto WAND bounds stay exact immediately; Phase 2 adds true BM25F field-weighted TF saturation inside the monotonic curve <code>x / (k1 + x)</code>.</p>
+        </div>
+        <div class="syntax-pane" data-pane="cmp-b">
+          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">Driver Impact: Optional</span><span>References the physical index name directly.</span></div>
+          <pre><code>SELECT id, title FROM articles
+ORDER BY idx_article_text BM25 OF 'raft consensus' LIMIT 10;</code></pre>
+          <p class="note">Couples application CQL to physical index names and breaks if an index is renamed or recreated.</p>
+        </div>
+        <div class="syntax-pane" data-pane="cmp-c">
+          <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">Driver Impact: Optional</span><span>Introduces caret boost operator <code>^</code> in <code>Lexer.g</code>.</span></div>
+          <pre><code>SELECT id, title FROM articles
+ORDER BY (title^3, body^1) BM25 OF 'raft consensus' LIMIT 10;</code></pre>
+          <p class="note">Harder to parameterize dynamically per request and adds lexer ambiguity.</p>
+        </div>
+      </div>
+      <div class="files-line"><strong>Files:</strong> <code>StorageAttachedIndex.java</code>, <code>IndexContext.java</code>, <code>TargetParser.java</code>, <code>Parser.g</code>, <code>Ordering.java</code>, <code>RowFilter.java</code>, <code>Orderer.java</code>, <code>V10DictionaryWriter.java</code>, <code>V10DictionaryReader.java</code>, <code>V10LiteralIndexWriter.java</code>, <code>V10Bm25Scorer.java</code>, <code>TopKProcessor.java</code></div>
+    </article>
+  </section>
+
+  <!-- SECTION 5: TIER 3 -->
+  <section id="tier3">
+    <h2>Tier 3: New CQL Syntax to Invent (CEP &amp; Protocol Scope)</h2>
+    <p>Tier 3 capabilities introduce new query shapes or result-set projections warranting CEPs and protocol/driver review. Notably, <code>BM25_SCORE</code> can fast-track into Phase 1 with zero wire changes because replicas already send <code>syntheticScoreColumn</code>.</p>
+
+    <article class="feat-card tier3" id="t3-score">
+      <div class="feat-head">
+        <h3>4.1 Score Projection (<code>BM25_SCORE</code>, <code>SIMILARITY_SCORE</code>) &amp; <code>SNIPPET</code> Highlighting</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t1">Score: Phase 1 Fast-Track (S)</span>
+          <span class="pill pill-t3">Snippet: Phase 3 (M)</span>
+          <span class="pill pill-ja">Track F</span>
+        </div>
+      </div>
+      <div class="callout ok">
+        <p><strong>Zero Wire Changes for Score Projection:</strong> <code>ColumnMetadata.syntheticScoreColumn(sourceColumn, FloatType.instance)</code> is already created in <code>SelectStatement.getScoreOrdering</code>, injected on replicas in <code>StorageAttachedIndexSearcher.PrimaryKeyIterator</code> (lines 1068&ndash;1079) with the exact float score and cell timestamp, serialized over internode messaging since <code>Version.ED</code>, and consumed by <code>TopKProcessor.getScoreForRow</code>. Exposing <code>BM25_SCORE(col)</code> and <code>SIMILARITY_SCORE(col)</code> only needs a pseudo-selector in <code>Parser.g</code> (like <code>WRITETIME</code>/<code>TTL</code> at lines 412&ndash;414) and a <code>ScoreSelector</code> reading that synthetic column.</p>
+      </div>
+      <pre><code>SELECT id,
+       title,
+       BM25_SCORE(body) AS score,
+       SNIPPET(body, 'distributed consensus',
+               {'pre_tag': '&lt;b&gt;', 'post_tag': '&lt;/b&gt;', 'max_chars': 160}) AS snippet
+FROM articles
+ORDER BY body BM25 OF 'distributed consensus'
+LIMIT 10;</code></pre>
+      <p><strong><code>SNIPPET(...)</code> Mechanics:</strong> Executes purely on the coordinator over the final top-<code>K</code> rows (typically 10&ndash;100 rows, zero extra replica wire payload). Re-analyzes the returned base cell using Lucene&rsquo;s <code>OffsetAttribute</code> to pick the highest-scoring UTF-16 span up to <code>max_chars</code>, using exact phrase spans when <code>'positions': 'true'</code> is active. Returns standard native-protocol <code>float</code> and <code>text</code> columns.</p>
+    </article>
+
+    <article class="feat-card tier3" id="t3-suggest">
+      <div class="feat-head">
+        <h3>4.2 Prefix Autocomplete &amp; Term Suggestions (<code>SUGGEST</code>)</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t3">Tier 3 &middot; CEP</span>
+          <span class="pill pill-ja">Track G</span>
+          <span class="pill">Phase 3 &middot; M</span>
+        </div>
+      </div>
+      <pre><code>-- Option A (native protocol v5 compatible Rows result)
+SELECT SUGGEST(body, 'distr', {'max_edits': 1, 'limit': 10}) FROM articles;
+
+-- Option B (table-valued virtual projection)
+SELECT term, doc_freq FROM TABLE_TERMS(ks.articles, body, 'distr')
+ORDER BY doc_freq DESC LIMIT 10;</code></pre>
+      <p><strong>Execution &amp; Semantics:</strong> Backed directly by <code>V10DictionaryReader.visitPrefix</code> and <code>visitAutomaton</code>, reading per-term posting counts straight from <code>V10SectionB.EntryDescriptor</code> without touching <code>POSTING_LISTS</code> or base SSTables. Replicas merge top-<code>K &times; oversample</code> counts locally and return partial <code>(term, count)</code> pairs via a lightweight <code>TERM_SUGGEST_REQ</code> verb; the coordinator merges across disjoint token ranges. Because SSTable dictionaries retain deleted terms until compaction and overlapping SSTables double-count rows, counts are explicitly documented as approximate (with an optional <code>'verify_live': true</code> check for small prefix sets).</p>
+    </article>
+
+    <article class="feat-card tier3" id="t3-facets">
+      <div class="feat-head">
+        <h3>4.3 Faceted Counts &amp; Range Buckets (<code>GROUP BY</code> / <code>FACET BY</code>)</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t3">Tier 3 &middot; CEP</span>
+          <span class="pill pill-ja">Track G</span>
+          <span class="pill">Phase 3 &middot; L</span>
+        </div>
+      </div>
+      <pre><code>-- Standalone non-PK GROUP BY (protocol v5 compatible, lifts SelectStatement.prepareAggregationSpec)
+SELECT category, COUNT(*) FROM products
+WHERE price &gt;= 10 AND price &lt;= 100
+GROUP BY category LIMIT 20;
+
+-- Combined top-K hits + facets (protocol v6 multi-result or standalone SELECT FACET(...))
+SELECT id, title FROM products
+WHERE brand = 'acme'
+ORDER BY description BM25 OF 'wireless headphones' LIMIT 10
+FACET BY category (LIMIT 10),
+         price RANGES ([0, 50), [50, 200), [200, *));</code></pre>
+      <p><strong>Consistency &amp; Coordinator Merge:</strong> Today <code>SelectStatement.prepareAggregationSpec</code> (lines 2235&ndash;2255) restricts <code>GROUP BY</code> to primary-key prefixes and forbids top-K + aggregation (<code>TOPK_AGGREGATION_ERROR</code>). Exact facets intersect the <code>WHERE</code> bitset with facet indexes, reconcile candidate rows across overlapping SSTables and replicas at <code>CL &gt;= QUORUM</code> with minimal <code>ColumnFilter</code>, and merge partial hash-grouped count maps. Opt-in <code>WITH facet_options = {'mode': 'approximate'}</code> at <code>CL=ONE</code>/<code>LOCAL_ONE</code> intersects bitsets directly against <code>V10SectionB</code> and numeric <code>auxLevelCounts</code> without reading base SSTables, guarded by <code>sai_max_facet_buckets</code> (default 1,000).</p>
+    </article>
+
+    <article class="feat-card tier3" id="t3-hybrid">
+      <div class="feat-head">
+        <h3>4.4 Hybrid Vector + BM25 Fusion (<code>RRF</code> &amp; <code>HYBRID</code>)</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t3">Tier 3 &middot; CEP</span>
+          <span class="pill pill-ja">Track G</span>
+          <span class="pill">Phase 3 &middot; L</span>
+        </div>
+      </div>
+      <pre><code>-- Reciprocal Rank Fusion (scale-invariant default)
+SELECT id, title, FUSION_SCORE() AS score FROM documents
+WHERE tenant_id = 'acme'
+ORDER BY RRF(embedding ANN OF [0.12, -0.44, ...],
+             body BM25 OF 'distributed consensus')
+LIMIT 10
+WITH fusion_options = {'rrf_k': 60, 'candidate_limit': 100};
+
+-- Weighted linear combination with normalization
+SELECT id, title, FUSION_SCORE() AS score FROM documents
+ORDER BY HYBRID(embedding ANN OF [0.12, -0.44, ...],
+                body BM25 OF 'distributed consensus')
+LIMIT 10
+WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candidate_limit': 100};</code></pre>
+      <p><strong>Why RRF Ships First:</strong> Vector similarity scores lie in <code>[0, 1]</code> (cosine) whereas BM25 scores lie in <code>[0, +&infin;)</code> and depend on local replica <code>DocBm25Stats</code> IDF and <code>avgDocLength</code>. <code>RRF</code> (<code>score(d) = sum_i w_i / (rrf_k + rank_i(d))</code>) relies purely on global rank order, eliminating cross-replica score distortion. <strong>Phase A</strong> runs coordinator-orchestrated parallel dual top-<code>candidate_limit</code> reads (one ANN, one BM25, zero replica wire changes) and fuses via <code>TopKProcessor</code>; <strong>Phase B</strong> extends <code>ReadCommand</code> to carry multiple <code>Orderer</code>s for single-RPC replica fusion behind a peer version guard. Inherits top-K rules and caps <code>candidate_limit &lt;= MAX_TOP_K</code>.</p>
+    </article>
+  </section>
+
+  <!-- SECTION 6: PHASED DELIVERY TABLE -->
+  <section id="delivery">
+    <h2>Phased Delivery Plan (Phases 0&ndash;3, All 19 Deliverables)</h2>
+    <p>Filter the complete 19-deliverable execution table by phase or engineering track.</p>
+
+    <div class="filter-panel" role="region" aria-label="Delivery table filters">
+      <div class="filter-group">
+        <span class="filter-label">Phase</span>
+        <div class="seg-bar" id="del-phase-bar">
+          <button type="button" class="seg-btn active" data-del-phase="all">All</button>
+          <button type="button" class="seg-btn" data-del-phase="0">Phase 0</button>
+          <button type="button" class="seg-btn" data-del-phase="1">Phase 1</button>
+          <button type="button" class="seg-btn" data-del-phase="2">Phase 2</button>
+          <button type="button" class="seg-btn" data-del-phase="3">Phase 3</button>
+        </div>
+      </div>
+      <div class="filter-group">
+        <span class="filter-label">Track</span>
+        <div class="seg-bar" id="del-track-bar">
+          <button type="button" class="seg-btn active" data-del-track="all">All</button>
+          <button type="button" class="seg-btn" data-del-track="Core">Core</button>
+          <button type="button" class="seg-btn" data-del-track="A">A</button>
+          <button type="button" class="seg-btn" data-del-track="B">B</button>
+          <button type="button" class="seg-btn" data-del-track="C">C</button>
+          <button type="button" class="seg-btn" data-del-track="D">D</button>
+          <button type="button" class="seg-btn" data-del-track="E">E</button>
+          <button type="button" class="seg-btn" data-del-track="F">F</button>
+          <button type="button" class="seg-btn" data-del-track="G">G</button>
+        </div>
+      </div>
+      <div class="filter-meta">
+        <span id="del-count">Showing 19 of 19 deliverables</span>
+        <button type="button" class="btn-sm" id="del-reset">Reset</button>
+      </div>
+    </div>
+
+    <div class="tbl">
+      <table id="del-table">
+        <thead>
+          <tr>
+            <th>Phase</th>
+            <th>Deliverable</th>
+            <th>Track</th>
+            <th>Tier</th>
+            <th>Size</th>
+            <th>Driver</th>
+            <th>Rolling-Upgrade Safety Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-phase="0" data-track="Core"><td><span class="pill pill-ja">P0</span></td><td><code>JA</code> format stabilization, flag/attribute freeze, <code>Version.LATEST</code> cutover</td><td>Core</td><td>Prereq</td><td><span class="pill pill-sz">M</span></td><td>None</td><td>Guarded by <code>StorageCompatibilityMode</code>; mixed <code>GA</code>/<code>JA</code> SSTables coexist transparently per segment.</td></tr>
+          <tr data-phase="0" data-track="Core"><td><span class="pill pill-ja">P0</span></td><td><code>BM25Options</code> extensible bitflag serializer &amp; <code>MessagingService</code> peer checks</td><td>Core</td><td>Prereq</td><td><span class="pill pill-sz">S</span></td><td>None</td><td>Rejects <code>bm25_options</code> at coordinator when any contacted peer is below target version; zero overhead when unset.</td></tr>
+          <tr data-phase="1" data-track="A"><td><span class="pill pill-t1">P1</span></td><td>Single-wait multi-term <code>Prefetches</code> in <code>V10LiteralIndexSearcher.orderByBM25</code></td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>Pure local read optimization; zero format or wire changes.</td></tr>
+          <tr data-phase="1" data-track="B"><td><span class="pill pill-t1">P1</span></td><td>Wire DFA upper-trie &amp; restart-bucket skipping into <code>rangeMatch</code> / <code>orderedPostings</code></td><td>B</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>Pure local read optimization on <code>JA</code> segments; preserves exact <code>LIKE</code> semantics.</td></tr>
+          <tr data-phase="1" data-track="C"><td><span class="pill pill-t1">P1</span></td><td>Filtered BM25 via in-WAND segment filter bitset in <code>V10Bm25Scorer</code></td><td>C</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>Behind optimizer setting defaulting to current path until validated; falls back on mixed/non-<code>JA</code> segments.</td></tr>
+          <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Lift remaining literal &amp; general <code>ORDER BY</code> restrictions (static/PK, <code>inet</code> decode)</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>Uses existing <code>ORDER_BY_ASC</code>/<code>DESC</code> peer guards and <code>IndexFeatureSet.isRowAware()</code>.</td></tr>
+          <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td><code>BM25_SCORE(col)</code> &amp; <code>SIMILARITY_SCORE(col)</code> selectors (fast-track)</td><td>F</td><td><span class="pill pill-t3">T3*</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>Zero wire changes because replicas already send <code>syntheticScoreColumn</code> since <code>Version.ED</code>.</td></tr>
+          <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>16 KiB per-segment Zstd dictionary compression (<code>V10DictionaryWriter</code> / <code>V10BlockCodec</code>)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>Gated by <code>StorageCompatibilityMode</code> and peer version before writing <code>dict_start</code>.</td></tr>
+          <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>1-byte <code>SmallFloat</code> norms (flag-gated in <code>JA</code> + uniform <code>BM25Utils</code> alignment)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>Behind config flag defaulting to 4-byte ints; <code>V10SegmentMeta</code> distinguishes <code>int4</code> vs <code>smallfloat1</code> per segment.</td></tr>
+          <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Exact fast-path <code>COUNT(*)</code> pushdown over Section B &amp; numeric aux pyramid</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>Strictly gated to single-replica <code>CL</code>, non-overlapping single-SSTable ranges, empty memtable, zero tombstones/TTLs.</td></tr>
+          <tr data-phase="2" data-track="C"><td><span class="pill pill-t2">P2</span></td><td>Disjunctive (<code>OR</code>) &amp; <code>minimum_should_match</code> Block-Max WAND (<code>WITH bm25_options</code>)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td>None</td><td>Guarded by <code>BM25Options</code> peer version check; default remains conjunctive <code>'and'</code>.</td></tr>
+          <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td><code>REGEX</code> / <code>FUZZY</code> operators on DFA engine + <code>BETWEEN</code> parser sugar</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>Optional</td><td>New <code>Operator</code> IDs rejected via <code>RowFilter.validateForPeers</code> when older peers exist; <code>BETWEEN</code> has zero upgrade risk.</td></tr>
+          <tr data-phase="2" data-track="D"><td><span class="pill pill-t2">P2</span></td><td>Positional postings (<code>'positions': 'true'</code>, <code>DIR_FLAG_HAS_POSITIONS</code>) &amp; <code>PHRASE</code></td><td>D</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td>Optional</td><td>Opt-in index option guarded at <code>CREATE INDEX</code> by <code>validateSupportedByAllNodes</code> and <code>StorageCompatibilityMode</code>.</td></tr>
+          <tr data-phase="3" data-track="C"><td><span class="pill pill-t3">P3</span></td><td>Optional Global IDF pre-flight RPC for multi-node BM25 (<code>'idf_scope': 'global'</code>)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>Opt-in via <code>bm25_options</code> and guarded by messaging verb check; defaults to single-RTT local stats.</td></tr>
+          <tr data-phase="3" data-track="E"><td><span class="pill pill-t3">P3</span></td><td>Multi-column composite SAI <code>(title, body)</code> + weighted BM25 / BM25F</td><td>E</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td>Optional</td><td>Schema creation guarded by <code>validateSupportedByAllNodes</code>; single-column <code>IndexContext</code> path stays untouched.</td></tr>
+          <tr data-phase="3" data-track="F"><td><span class="pill pill-t3">P3</span></td><td><code>SNIPPET(...)</code> coordinator highlighting (with optional phrase awareness)</td><td>F</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>Runs purely on coordinator over final top-K rows; zero replica wire changes.</td></tr>
+          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Prefix autocomplete &amp; term suggestions (<code>SELECT SUGGEST(...)</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>Optional</td><td>New internode verb guarded by peer version check; CEP documents approximate semantics explicitly.</td></tr>
+          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Faceted counts &amp; range buckets (<code>GROUP BY</code>, <code>SELECT FACET</code>, <code>FACET BY</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>Opt / Proto</td><td>Standalone <code>GROUP BY</code> / <code>SELECT FACET(...)</code> need no protocol bump; multi-result <code>FACET BY</code> needs protocol v6.</td></tr>
+          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Hybrid Vector + BM25 fusion (<code>ORDER BY RRF(...)</code> / <code>HYBRID(...)</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>Optional</td><td>Phase A coordinator dual top-K requires zero replica wire changes; Phase B single-RPC fusion gated by peer version.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <p>Design proposal and parallel execution roadmap for CQL search and full-text capabilities on Cassandra SAI format <code>JA</code> (<code>V10OnDiskFormat</code>). Self-contained HTML/SVG/JS guide (no JavaScript libraries; loads IBM Plex and Space Grotesk webfonts with system fallbacks). <a href="../">&larr; Back to AI review guides</a> &middot; <a href="README.md">Markdown summary</a></p>
+  </footer>
+</main>
+</div>
+
+<script>
+(function() {
+  /* ---------------- Theme Toggle ---------------- */
+  var root = document.documentElement;
+  var savedTheme = null;
+  try { savedTheme = localStorage.getItem("sai-ja-cql-theme"); } catch (e) {}
+  if (savedTheme === "dark" || savedTheme === "light") {
+    root.setAttribute("data-theme", savedTheme);
+  }
+  var themeBtn = document.getElementById("theme-toggle");
+  function updateThemeLabel() {
+    var dark = root.getAttribute("data-theme") === "dark" ||
+      (!root.getAttribute("data-theme") && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    themeBtn.textContent = dark ? "Switch to light" : "Switch to dark";
+  }
+  updateThemeLabel();
+  themeBtn.addEventListener("click", function() {
+    var isDark = root.getAttribute("data-theme") === "dark" ||
+      (!root.getAttribute("data-theme") && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    var next = isDark ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("sai-ja-cql-theme", next); } catch (e) {}
+    updateThemeLabel();
+  });
+
+  /* ---------------- Capability Matrix Filter ---------------- */
+  var capTier = "all", capDriver = "all", capDisk = "all";
+  var capRows = Array.prototype.slice.call(document.querySelectorAll("#cap-table tbody tr"));
+  var capCountEl = document.getElementById("cap-count");
+
+  function applyCapFilter() {
+    var shown = 0;
+    capRows.forEach(function(tr) {
+      var okTier = capTier === "all" || tr.getAttribute("data-tier") === capTier;
+      var okDrv = capDriver === "all" || tr.getAttribute("data-driver") === capDriver;
+      var okDisk = capDisk === "all" || tr.getAttribute("data-disk") === capDisk;
+      var vis = okTier && okDrv && okDisk;
+      tr.classList.toggle("hidden-row", !vis);
+      if (vis) shown++;
+    });
+    capCountEl.textContent = "Showing " + shown + " of " + capRows.length + " capabilities";
+  }
+  document.querySelectorAll("[data-cap-tier]").forEach(function(b) {
+    b.addEventListener("click", function() {
+      capTier = b.getAttribute("data-cap-tier");
+      document.querySelectorAll("[data-cap-tier]").forEach(function(x) { x.classList.toggle("active", x === b); });
+      applyCapFilter();
+    });
+  });
+  document.querySelectorAll("[data-cap-driver]").forEach(function(b) {
+    b.addEventListener("click", function() {
+      capDriver = b.getAttribute("data-cap-driver");
+      document.querySelectorAll("[data-cap-driver]").forEach(function(x) { x.classList.toggle("active", x === b); });
+      applyCapFilter();
+    });
+  });
+  document.querySelectorAll("[data-cap-disk]").forEach(function(b) {
+    b.addEventListener("click", function() {
+      capDisk = b.getAttribute("data-cap-disk");
+      document.querySelectorAll("[data-cap-disk]").forEach(function(x) { x.classList.toggle("active", x === b); });
+      applyCapFilter();
+    });
+  });
+  document.getElementById("cap-reset").addEventListener("click", function() {
+    capTier = "all"; capDriver = "all"; capDisk = "all";
+    document.querySelectorAll("[data-cap-tier],[data-cap-driver],[data-cap-disk]").forEach(function(x) {
+      var val = x.getAttribute("data-cap-tier") || x.getAttribute("data-cap-driver") || x.getAttribute("data-cap-disk");
+      x.classList.toggle("active", val === "all");
+    });
+    applyCapFilter();
+  });
+
+  /* ---------------- Delivery Table Filter ---------------- */
+  var delPhase = "all", delTrack = "all";
+  var delRows = Array.prototype.slice.call(document.querySelectorAll("#del-table tbody tr"));
+  var delCountEl = document.getElementById("del-count");
+
+  function applyDelFilter() {
+    var shown = 0;
+    delRows.forEach(function(tr) {
+      var okP = delPhase === "all" || tr.getAttribute("data-phase") === delPhase;
+      var okT = delTrack === "all" || tr.getAttribute("data-track") === delTrack;
+      var vis = okP && okT;
+      tr.classList.toggle("hidden-row", !vis);
+      if (vis) shown++;
+    });
+    delCountEl.textContent = "Showing " + shown + " of " + delRows.length + " deliverables";
+  }
+  document.querySelectorAll("[data-del-phase]").forEach(function(b) {
+    b.addEventListener("click", function() {
+      delPhase = b.getAttribute("data-del-phase");
+      document.querySelectorAll("[data-del-phase]").forEach(function(x) { x.classList.toggle("active", x === b); });
+      applyDelFilter();
+    });
+  });
+  document.querySelectorAll("[data-del-track]").forEach(function(b) {
+    b.addEventListener("click", function() {
+      delTrack = b.getAttribute("data-del-track");
+      document.querySelectorAll("[data-del-track]").forEach(function(x) { x.classList.toggle("active", x === b); });
+      applyDelFilter();
+    });
+  });
+  document.getElementById("del-reset").addEventListener("click", function() {
+    delPhase = "all"; delTrack = "all";
+    document.querySelectorAll("[data-del-phase],[data-del-track]").forEach(function(x) {
+      var val = x.getAttribute("data-del-phase") || x.getAttribute("data-del-track");
+      x.classList.toggle("active", val === "all");
+    });
+    applyDelFilter();
+  });
+
+  /* ---------------- Tier 2 Syntax Comparison Tabs ---------------- */
+  document.querySelectorAll(".syntax-box").forEach(function(box) {
+    var btns = box.querySelectorAll("[data-syn]");
+    var panes = box.querySelectorAll("[data-pane]");
+    btns.forEach(function(btn) {
+      btn.addEventListener("click", function() {
+        var target = btn.getAttribute("data-syn");
+        btns.forEach(function(b) { b.classList.toggle("active", b === btn); });
+        panes.forEach(function(p) { p.classList.toggle("active", p.getAttribute("data-pane") === target); });
+      });
+    });
+  });
+
+  /* ---------------- Interactive SVG Dependency DAG ---------------- */
+  var COL_X = [24, 330, 636, 942];
+  var ROW_Y = [114, 204, 294, 384, 474, 564];
+  var NODE_W = 210;
+  var NODE_H = 68;
+
+  var NODES = [
+    /* Phase 0 (Col 0) */
+    { id: "F0", col: 0, row: 0, kind: "core", phase: "Phase 0", track: "Core", tier: "Prereq", size: "M", driver: "None",
+      title: "JA Format Freeze & Cutover", sub: "V10OnDiskFormat / LATEST",
+      desc: "Finalizes JA segment attributes (dict_start, norm_encoding, field_norms_offsets), V10BlockCodec flag bits, and Version.LATEST promotion from GA to JA (activating conjunctive Block-Max WAND by default).",
+      upgrade: "Guarded by StorageCompatibilityMode; mixed GA and JA SSTables coexist transparently per segment.",
+      files: "Version.java, V10OnDiskFormat.java, V10SegmentMeta.java, V10BlockCodec.java" },
+    { id: "F1", col: 0, row: 2, kind: "core", phase: "Phase 0", track: "Core", tier: "Prereq", size: "S", driver: "None",
+      title: "Peer & Compat Guard Registry", sub: "MessagingService / RowFilter",
+      desc: "Centralizes peer feature-version registration and StorageCompatibilityMode checks across StorageAttachedIndex.validateSupportedByAllNodes and RowFilter.validateForPeers for all Tier 2/3 operators and options.",
+      upgrade: "Mixed-version coordinators reject unsupported index options or operators cleanly before sending read commands.",
+      files: "MessagingService.java, RowFilter.java, StorageAttachedIndex.java, StorageCompatibilityMode.java" },
+    { id: "F2", col: 0, row: 4, kind: "core", phase: "Phase 0", track: "Core", tier: "Prereq", size: "S", driver: "None",
+      title: "BM25Options Bitflag Framework", sub: "SelectOptions / RowFilter",
+      desc: "Adds extensible 32-bit bitflag BM25Options.Serializer (mirroring ANNOptions) under WITH bm25_options = {...}, shared cleanly by Disjunctive/MSM WAND, Phrase BM25, Fuzzy BM25, and Field Weights.",
+      upgrade: "Rejected at coordinator when any contacted peer is below target messaging version; zero bytes when unset.",
+      files: "SelectOptions.java, BM25Options.java, RowFilter.java, Orderer.java" },
+
+    /* Phase 1 (Col 1) */
+    { id: "T1_PREF", col: 1, row: 0, kind: "t1", phase: "Phase 1", track: "A", tier: "Tier 1", size: "S", driver: "None",
+      title: "Multi-Term Prefetches", sub: "V10LiteralIndexSearcher",
+      desc: "Wires existing V10DictionaryReader.probeTermsToLeaves, askLeafBlocks, and askExternalPostings into orderByBM25 (plus : and IN) to collapse sequential network-storage RTTs into 2-3 parallel waits.",
+      upgrade: "Pure local read optimization; zero format or wire changes.",
+      files: "V10LiteralIndexSearcher.java, V10DictionaryReader.java" },
+    { id: "T1_DFA", col: 1, row: 1, kind: "t1", phase: "Phase 1", track: "B", tier: "Tier 1", size: "S", driver: "None",
+      title: "DFA rangeMatch & ordered", sub: "collectAutomatonBlocks",
+      desc: "Wires existing V10UpperTrie.collectAutomatonBlocks and DfaLiveTable 8-entry restart-bucket skipping into V10DictionaryReader.rangeMatch and OrderedPostingsIterator for all non-prefix LIKE queries.",
+      upgrade: "Pure local read optimization on JA segments; preserves exact LIKE semantics.",
+      files: "V10DictionaryReader.java, V10StringLeafBlock.java" },
+    { id: "T1_FILT", col: 1, row: 2, kind: "t1", phase: "Phase 1", track: "C", tier: "Tier 1", size: "M", driver: "None",
+      title: "Filtered BM25 In-WAND Bitset", sub: "V10Bm25Scorer filter cursor",
+      desc: "Passes selective segment-local filter bitsets into V10Bm25Scorer as zero-IDF conjunctive cursors, eliminating base-SSTable cell reads and re-analysis on hybrid WHERE ... ORDER BY BM25 queries.",
+      upgrade: "Behind optimizer setting defaulting to current path; enforces multi-SSTable overwrite safety and falls back on non-JA segments.",
+      files: "V10Bm25Scorer.java, V10LiteralIndexSearcher.java, QueryController.java, Plan.java" },
+    { id: "T1_LIT", col: 1, row: 3, kind: "t1", phase: "Phase 1", track: "F", tier: "Tier 1", size: "S", driver: "None",
+      title: "Literal & ORDER BY Lifts", sub: "Static/PK & inet decode",
+      desc: "Lifts regular-only restriction on general ORDER BY (enabling static and primary-key columns via expandPartitionKeys), verifies combined range-slice pushdown, and adds inet decode support.",
+      upgrade: "Uses existing ORDER_BY_ASC/DESC peer guards and IndexFeatureSet.isRowAware().",
+      files: "IndexContext.java, StatementRestrictions.java, QueryController.java, TypeUtil.java" },
+    { id: "T3_SCORE", col: 1, row: 4, kind: "t3", phase: "Phase 1", track: "F", tier: "Tier 3*", size: "S", driver: "None",
+      title: "BM25_SCORE / SIMILARITY", sub: "Fast-track syntheticScoreCol",
+      desc: "Adds BM25_SCORE(col) and SIMILARITY_SCORE(col) pseudo-selectors in Parser.g reading the syntheticScoreColumn already returned by replicas and consumed by TopKProcessor.",
+      upgrade: "Fast-trackable in Phase 1 with zero wire or protocol changes because syntheticScoreColumn is already sent since Version.ED.",
+      files: "Parser.g, Selectable.java, Selection.java, SelectStatement.java" },
+
+    /* Phase 2 (Col 2) */
+    { id: "T1_ZSTD", col: 2, row: 0, kind: "t1", phase: "Phase 2", track: "A", tier: "Tier 1", size: "M", driver: "None",
+      title: "16 KiB Zstd Dictionaries", sub: "ZstdDictTrainer per segment",
+      desc: "Trains an optional 16 KiB Zstd dictionary per compaction segment (>32 blocks) stored page-checksummed in TERMS_DATA (dict_start, dict_len) to cut 4 KiB string leaf block footprint 20-45%.",
+      upgrade: "Gated by StorageCompatibilityMode and peer feature version before emitting dict_start; existing readers unaffected when off.",
+      files: "IndexCompressionOptions.java, V10DictionaryWriter.java, V10DictionaryReader.java, V10BlockCodec.java" },
+    { id: "T1_NORM", col: 2, row: 1, kind: "t1", phase: "Phase 2", track: "A", tier: "Tier 1", size: "M", driver: "None",
+      title: "1-Byte SmallFloat Norms", sub: "4x smaller doc lengths",
+      desc: "Stores 1-byte SmallFloat document norms instead of 4-byte DOC_LENGTHS ints (shrinking norm storage 4x and reducing open files from 3 to 2 if folded into TERMS_DATA) with uniform BM25Utils decoding.",
+      upgrade: "Behind config flag defaulting to 4-byte ints; V10SegmentMeta attribute distinguishes int4 vs smallfloat1 per segment.",
+      files: "V10OnDiskFormat.java, V10LiteralIndexWriter.java, V10SegmentMeta.java, DocLengthsReader.java, BM25Utils.java" },
+    { id: "T2_FUZZ", col: 2, row: 2, kind: "t2", phase: "Phase 2", track: "B", tier: "Tier 2", size: "M", driver: "Optional",
+      title: "REGEX, FUZZY & BETWEEN", sub: "DFA + mandatory guardrails",
+      desc: "Adds REGEX/RLIKE and FUZZY(col, term, max_edits) operators backed by Lucene RegExp/LevenshteinAutomata on JA DFA traversal with strict state/expansion guardrails, plus zero-wire BETWEEN parser sugar.",
+      upgrade: "New Operator IDs guarded by RowFilter.validateForPeers; BETWEEN is pure coordinator desugaring with zero upgrade risk.",
+      files: "Parser.g, Operator.java, LikePatterns.java, SingleColumnRestriction.java, Expression.java, V10DictionaryReader.java" },
+    { id: "T2_OR", col: 2, row: 3, kind: "t2", phase: "Phase 2", track: "C", tier: "Tier 2", size: "L", driver: "None",
+      title: "Disjunctive OR & MSM WAND", sub: "Pivot WAND + WITH bm25_options",
+      desc: "Implements true pivot-based disjunctive and minimum_should_match Block-Max WAND in V10Bm25Scorer, df==0 handling, and memtable union/K-of-N parity under WITH bm25_options.",
+      upgrade: "Guarded by BM25Options peer version check; default stays conjunctive 'and' for full backward compatibility.",
+      files: "V10Bm25Scorer.java, V10LiteralIndexSearcher.java, TrieMemtableIndex.java, BM25Utils.java, QueryController.java" },
+    { id: "T2_PHR", col: 2, row: 4, kind: "t2", phase: "Phase 2", track: "D", tier: "Tier 2", size: "L", driver: "Optional",
+      title: "Positions & PHRASE Search", sub: "DIR_FLAG_HAS_POSITIONS",
+      desc: "Activates reserved DIR_FLAG_HAS_POSITIONS (1<<3) and opt-in 'positions': 'true' with delta-PFOR-128 position blocks, PHRASE(col, q, slop) predicate, and ranked phrase BM25 options.",
+      upgrade: "Opt-in index option guarded at CREATE INDEX by validateSupportedByAllNodes and StorageCompatibilityMode.",
+      files: "V10PostingsWriter.java, V10PostingList.java, V10BlockCodec.java, LuceneAnalyzer.java, TrieMemtableIndex.java, Parser.g" },
+    { id: "T1_CNT", col: 2, row: 5, kind: "t1", phase: "Phase 2", track: "F", tier: "Tier 1", size: "M", driver: "None",
+      title: "Fast-Path COUNT(*) Pushdown", sub: "Section B & Aux Pyramid",
+      desc: "Adds O(log N) exact zero-base-read COUNT(*) over V10SectionB and numeric auxLevelCounts under strict single-replica, single-SSTable, zero-tombstone/TTL invariants, plus minimal-column fallback.",
+      upgrade: "Local execution optimization; falls back cleanly to normal reconciled read path whenever invariants do not hold.",
+      files: "V10DictionaryReader.java, V10SectionB.java, StorageAttachedIndexSearcher.java, SelectStatement.java" },
+
+    /* Phase 3 (Col 3) */
+    { id: "T2_COMP", col: 3, row: 0, kind: "t2", phase: "Phase 3", track: "E", tier: "Tier 2", size: "L", driver: "Optional",
+      title: "Composite SAI & Boosts", sub: "(title, body) + BM25F",
+      desc: "Lifts single-target SAI check, refactors IndexContext for multi-column field-prefixed single file pairs with per-field norms, and adds tuple ORDER BY (title, body) with weighted BM25 / BM25F.",
+      upgrade: "Schema creation guarded by validateSupportedByAllNodes; single-column IndexContext fast path stays untouched.",
+      files: "StorageAttachedIndex.java, IndexContext.java, TargetParser.java, V10LiteralIndexWriter.java, V10Bm25Scorer.java" },
+    { id: "T3_AUTO", col: 3, row: 1, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "M", driver: "Optional",
+      title: "SUGGEST Autocomplete", sub: "visitPrefix / visitAutomaton",
+      desc: "Adds SELECT SUGGEST(col, prefix, opts) backed by zero-allocation visitPrefix/visitAutomaton dictionary scans and coordinator token-range count merging, with explicit approximate semantics.",
+      upgrade: "New TERM_SUGGEST_REQ internode verb guarded by peer version check; returns standard native-protocol v5 Rows.",
+      files: "V10DictionaryReader.java, SelectStatement.java, Parser.g, service/reads/*" },
+    { id: "T2_GIDF", col: 3, row: 2, kind: "t2", phase: "Phase 3", track: "C", tier: "Tier 2", size: "M", driver: "None",
+      title: "Global IDF Pre-Flight RPC", sub: "BM25_STATS_REQ opt-in",
+      desc: "Optional 'idf_scope': 'global' pre-flight verb collecting cluster-wide (docCount, totalTermCount, df[]) from SegmentMetadata and V10SectionB so every replica scores disjunctive queries on identical IDF.",
+      upgrade: "Opt-in via bm25_options and guarded by messaging verb version check; defaults to existing single-RTT local stats.",
+      files: "DocBm25Stats.java, QueryController.java, ReadCommand.java, MessagingService.java" },
+    { id: "T3_SNIP", col: 3, row: 3, kind: "t3", phase: "Phase 3", track: "F", tier: "Tier 3", size: "M", driver: "None",
+      title: "SNIPPET(...) Highlighting", sub: "Coordinator OffsetAttribute",
+      desc: "Coordinator-side text snippet extraction over final top-K rows using Lucene OffsetAttribute (and exact positional phrase spans when 'positions': 'true' is present).",
+      upgrade: "Runs entirely on coordinator over final LIMIT rows with zero replica wire changes.",
+      files: "Selectable.java, Selection.java, SelectStatement.java, LuceneAnalyzer.java" },
+    { id: "T3_HYB", col: 3, row: 4, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "L", driver: "Optional",
+      title: "Hybrid Vector + BM25 RRF", sub: "ORDER BY RRF / HYBRID",
+      desc: "Combines JVector ANN and JA BM25 indexes via scale-invariant Reciprocal Rank Fusion (default) or normalized weighted combination; Phase A runs dual coordinator top-K reads, Phase B fuses in one RPC.",
+      upgrade: "Phase A requires zero replica wire changes; Phase B multi-orderer ReadCommand is gated by peer version check.",
+      files: "Parser.g, StatementRestrictions.java, TopKProcessor.java, SelectStatement.java, ReadCommand.java" },
+    { id: "T3_FACET", col: 3, row: 5, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "L", driver: "Opt / Proto",
+      title: "Faceted GROUP BY / FACET", sub: "Buckets + Aux Pyramid",
+      desc: "Lifts GROUP BY for indexed non-PK columns and adds numeric/term range buckets (exact reconciled mode and opt-in approximate index-only mode) bounded by sai_max_facet_buckets.",
+      upgrade: "Standalone GROUP BY / SELECT FACET(...) work on native protocol v5; combined hits + facets FACET BY requires protocol v6.",
+      files: "SelectStatement.java, AggregationSpecification.java, V10SectionB.java, V10DictionaryReader.java" }
+  ];
+
+  var nodeMap = {};
+  NODES.forEach(function(n) {
+    n.x = COL_X[n.col];
+    n.y = ROW_Y[n.row];
+    n.w = NODE_W;
+    n.h = NODE_H;
+    nodeMap[n.id] = n;
+  });
+
+  /*
+   * Every edge polyline is strictly orthogonal and routed ONLY through:
+   * - Open vertical gutters: G01=[234..330], G12=[540..636], G23=[846..942]
+   * - Open top bus corridor: y in [60..106] (lanes y=72, y=92)
+   * - Open bottom bus corridor: y in [646..714] (lanes y=660, y=682, y=704)
+   * - Open inter-row gap 4-5: y=553 (between Row 4 bottom 542 and Row 5 top 564)
+   * - Empty Col 0 Row 3 (for F1->F2) and Empty Col 0 Row 5 (for F2->bottom bus)
+   * ZERO interior segments ever enter any node rectangle!
+   */
+  var EDGES = [
+    /* Within Col 0 */
+    { from: "F1", to: "F2", cls: "direct-edge", pts: [[129, 362], [129, 474]] },
+
+    /* F0 -> Col 1 (Gutter 0->1 x=262) */
+    { from: "F0", to: "T1_PREF", cls: "bus-edge", pts: [[234, 148], [330, 148]] },
+    { from: "F0", to: "T1_DFA", cls: "bus-edge", pts: [[234, 148], [262, 148], [262, 238], [330, 238]] },
+    { from: "F0", to: "T1_FILT", cls: "bus-edge", pts: [[234, 148], [262, 148], [262, 328], [330, 328]] },
+    { from: "F0", to: "T1_LIT", cls: "bus-edge", pts: [[234, 148], [262, 148], [262, 418], [330, 418]] },
+    { from: "F0", to: "T3_SCORE", cls: "bus-edge", pts: [[234, 148], [262, 148], [262, 508], [330, 508]] },
+
+    /* F0 -> Col 2 via Top Bus y=72 & Gutter 1->2 x=568 */
+    { from: "F0", to: "T1_ZSTD", cls: "bus-edge", pts: [[129, 114], [129, 72], [568, 72], [568, 136], [636, 136]] },
+    { from: "F0", to: "T1_NORM", cls: "bus-edge", pts: [[129, 114], [129, 72], [568, 72], [568, 238], [636, 238]] },
+    { from: "F0", to: "T2_OR", cls: "bus-edge", pts: [[129, 114], [129, 72], [568, 72], [568, 406], [636, 406]] },
+    { from: "F0", to: "T2_PHR", cls: "bus-edge", pts: [[129, 114], [129, 72], [568, 72], [568, 492], [636, 492]] },
+    { from: "F0", to: "T1_CNT", cls: "bus-edge", pts: [[129, 114], [129, 72], [568, 72], [568, 598], [636, 598]] },
+
+    /* F0 -> Col 3 via Top Bus y=72 & Gutter 2->3 x=876 */
+    { from: "F0", to: "T2_COMP", cls: "bus-edge", pts: [[129, 114], [129, 72], [876, 72], [876, 124], [942, 124]] },
+    { from: "F0", to: "T3_SNIP", cls: "bus-edge", pts: [[129, 114], [129, 72], [876, 72], [876, 408], [942, 408]] },
+    { from: "F0", to: "T3_HYB", cls: "bus-edge", pts: [[129, 114], [129, 72], [876, 72], [876, 492], [942, 492]] },
+
+    /* F1 -> Col 2 & Col 3 via Gutter 0->1 x=296 & Bottom Bus y=660 */
+    { from: "F1", to: "T1_ZSTD", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 660], [586, 660], [586, 160], [636, 160]] },
+    { from: "F1", to: "T2_FUZZ", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 660], [586, 660], [586, 342], [636, 342]] },
+    { from: "F1", to: "T2_PHR", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 660], [586, 660], [586, 508], [636, 508]] },
+    { from: "F1", to: "T2_COMP", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 660], [892, 660], [892, 136], [942, 136]] },
+    { from: "F1", to: "T3_AUTO", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 660], [892, 660], [892, 250], [942, 250]] },
+    { from: "F1", to: "T3_HYB", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 660], [892, 660], [892, 508], [942, 508]] },
+    { from: "F1", to: "T3_FACET", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 660], [892, 660], [892, 582], [942, 582]] },
+
+    /* F2 -> Col 2 & Col 3 via Empty Col 0 Row 5 x=129 & Bottom Bus y=682 */
+    { from: "F2", to: "T2_OR", cls: "bus-edge", pts: [[129, 542], [129, 682], [604, 682], [604, 430], [636, 430]] },
+    { from: "F2", to: "T2_PHR", cls: "bus-edge", pts: [[129, 542], [129, 682], [604, 682], [604, 524], [636, 524]] },
+    { from: "F2", to: "T2_COMP", cls: "bus-edge", pts: [[129, 542], [129, 682], [908, 682], [908, 148], [942, 148]] },
+
+    /* Direct Feature-to-Feature Edges */
+    { from: "T1_DFA", to: "T2_FUZZ", cls: "direct-edge", pts: [[540, 244], [554, 244], [554, 316], [636, 316]] },
+    { from: "T1_DFA", to: "T3_AUTO", cls: "direct-edge", pts: [[540, 230], [554, 230], [554, 92], [860, 92], [860, 226], [942, 226]] },
+    { from: "T1_FILT", to: "T3_FACET", cls: "direct-edge", pts: [[540, 328], [620, 328], [620, 704], [924, 704], [924, 616], [942, 616]] },
+    { from: "T1_NORM", to: "T2_COMP", cls: "direct-edge", pts: [[846, 238], [860, 238], [860, 160], [942, 160]] },
+    { from: "T2_OR", to: "T2_GIDF", cls: "direct-edge", pts: [[846, 410], [860, 410], [860, 328], [942, 328]] },
+    { from: "T2_OR", to: "T2_COMP", cls: "direct-edge", pts: [[846, 426], [924, 426], [924, 172], [942, 172]] },
+    { from: "T1_CNT", to: "T3_FACET", cls: "direct-edge", pts: [[846, 598], [942, 598]] },
+
+    /* Optional Enhancement Edges (dashed) */
+    { from: "T2_PHR", to: "T3_SNIP", cls: "opt-edge", opt: true, pts: [[846, 508], [860, 508], [860, 430], [942, 430]] },
+    { from: "T3_SCORE", to: "T3_HYB", cls: "opt-edge", opt: true, pts: [[540, 508], [554, 508], [554, 553], [924, 553], [924, 524], [942, 524]] }
+  ];
+
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var edgesG = document.getElementById("dag-edges");
+  var nodesG = document.getElementById("dag-nodes");
+
+  function svgEl(tag, attrs) {
+    var el = document.createElementNS(SVG_NS, tag);
+    for (var k in attrs) {
+      if (Object.prototype.hasOwnProperty.call(attrs, k)) el.setAttribute(k, attrs[k]);
+    }
+    return el;
+  }
+
+  function ptsToPath(pts) {
+    var d = "M" + pts[0][0] + "," + pts[0][1];
+    for (var i = 1; i < pts.length; i++) {
+      d += " L" + pts[i][0] + "," + pts[i][1];
+    }
+    return d;
+  }
+
+  var edgeEls = [];
+  EDGES.forEach(function(e) {
+    var marker = e.cls === "bus-edge" ? "url(#mk-bus)" : (e.opt ? "url(#mk-opt)" : "url(#mk-direct)");
+    var p = svgEl("path", {
+      "class": "dag-edge " + e.cls,
+      "d": ptsToPath(e.pts),
+      "data-from": e.from,
+      "data-to": e.to,
+      "data-base-cls": e.cls,
+      "data-base-mk": marker,
+      "marker-end": marker
+    });
+    edgesG.appendChild(p);
+    edgeEls.push({ edge: e, el: p });
+  });
+
+  var nodeEls = {};
+  NODES.forEach(function(n) {
+    var g = svgEl("g", {
+      "class": "dag-node kind-" + n.kind,
+      "data-id": n.id,
+      "data-track": n.track,
+      "tabindex": "0",
+      "role": "button",
+      "aria-label": n.title + " (" + n.phase + ", Track " + n.track + ", Size " + n.size + ")"
+    });
+
+    g.appendChild(svgEl("rect", {
+      "class": "node-bg",
+      "x": n.x, "y": n.y, "width": n.w, "height": n.h, "rx": 8
+    }));
+    /* Left color bar */
+    g.appendChild(svgEl("rect", {
+      "class": "node-bar-" + n.kind,
+      "x": n.x, "y": n.y, "width": 5, "height": n.h, "rx": 2
+    }));
+
+    var t1 = svgEl("text", { "class": "node-title", "x": n.x + 14, "y": n.y + 22 });
+    t1.textContent = n.title;
+    g.appendChild(t1);
+
+    var t2 = svgEl("text", { "class": "node-sub", "x": n.x + 14, "y": n.y + 40 });
+    t2.textContent = n.sub;
+    g.appendChild(t2);
+
+    var t3 = svgEl("text", { "class": "node-meta", "x": n.x + 14, "y": n.y + 57 });
+    t3.textContent = (n.track === "Core" ? "CORE" : "TRACK " + n.track) + "  |  " + n.tier.toUpperCase() + "  |  SIZE " + n.size;
+    g.appendChild(t3);
+
+    g.addEventListener("click", function() { selectNode(n.id); });
+    g.addEventListener("keydown", function(ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); selectNode(n.id); }
+    });
+
+    nodesG.appendChild(g);
+    nodeEls[n.id] = g;
+  });
+
+  /* Adjacency maps */
+  var directUp = {}, directDn = {};
+  NODES.forEach(function(n) { directUp[n.id] = []; directDn[n.id] = []; });
+  EDGES.forEach(function(e) {
+    directUp[e.to].push({ id: e.from, opt: !!e.opt });
+    directDn[e.from].push({ id: e.to, opt: !!e.opt });
+  });
+
+  function collectTransitive(startId, adj) {
+    var visited = {};
+    var q = [startId];
+    while (q.length) {
+      var cur = q.shift();
+      (adj[cur] || []).forEach(function(next) {
+        if (!visited[next.id]) {
+          visited[next.id] = true;
+          q.push(next.id);
+        }
+      });
+    }
+    return visited;
+  }
+
+  var selectedId = null;
+  var activeTrack = "all";
+
+  var inspEl = document.getElementById("dag-inspector");
+  var inspTitle = document.getElementById("insp-title");
+  var inspPills = document.getElementById("insp-pills");
+  var inspDesc = document.getElementById("insp-desc");
+  var inspGrid = document.getElementById("insp-grid");
+  var inspUp = document.getElementById("insp-up");
+  var inspDn = document.getElementById("insp-dn");
+  var inspUpgrade = document.getElementById("insp-upgrade");
+  var inspFiles = document.getElementById("insp-files");
+
+  function renderDagState() {
+    var upSet = selectedId ? collectTransitive(selectedId, directUp) : {};
+    var dnSet = selectedId ? collectTransitive(selectedId, directDn) : {};
+
+    NODES.forEach(function(n) {
+      var g = nodeEls[n.id];
+      g.classList.remove("is-selected", "is-upstream", "is-downstream", "is-dimmed");
+      if (selectedId) {
+        if (n.id === selectedId) g.classList.add("is-selected");
+        else if (upSet[n.id]) g.classList.add("is-upstream");
+        else if (dnSet[n.id]) g.classList.add("is-downstream");
+        else g.classList.add("is-dimmed");
+      } else if (activeTrack !== "all") {
+        if (n.track !== activeTrack) g.classList.add("is-dimmed");
+      }
+    });
+
+    var activeEdges = [];
+    edgeEls.forEach(function(item) {
+      var e = item.edge;
+      var p = item.el;
+      p.classList.remove("edge-upstream", "edge-downstream", "edge-dimmed");
+      var baseMk = p.getAttribute("data-base-mk");
+      p.setAttribute("marker-end", baseMk);
+
+      if (selectedId) {
+        var inUp = (e.to === selectedId || upSet[e.to]) && upSet[e.from];
+        var inDn = (e.from === selectedId || dnSet[e.from]) && dnSet[e.to];
+        if (inUp) {
+          p.classList.add("edge-upstream");
+          p.setAttribute("marker-end", "url(#mk-up)");
+          activeEdges.push(p);
+        } else if (inDn) {
+          p.classList.add("edge-downstream");
+          p.setAttribute("marker-end", "url(#mk-dn)");
+          activeEdges.push(p);
+        } else {
+          p.classList.add("edge-dimmed");
+        }
+      } else if (activeTrack !== "all") {
+        var touchesTrack = nodeMap[e.from].track === activeTrack || nodeMap[e.to].track === activeTrack;
+        if (!touchesTrack) p.classList.add("edge-dimmed");
+        else activeEdges.push(p);
+      }
+    });
+    activeEdges.forEach(function(p) { edgesG.appendChild(p); });
+  }
+
+  function renderInspector(id) {
+    if (!id || !nodeMap[id]) {
+      inspEl.className = "inspector";
+      inspTitle.textContent = "Select a node in the DAG to inspect prerequisites and unlocks";
+      inspPills.innerHTML = "";
+      inspDesc.textContent = "Click any Phase 0-3 deliverable above to trace its transitive upstream prerequisites, downstream unlocks, size estimate, client driver impact, rolling-upgrade safety guard, and primary codebase files.";
+      inspGrid.style.display = "none";
+      return;
+    }
+    var n = nodeMap[id];
+    inspEl.className = "inspector k-" + n.kind;
+    inspTitle.textContent = n.title + " (" + n.sub + ")";
+    inspPills.innerHTML = "";
+    [
+      { txt: n.phase, cls: "pill-ja" },
+      { txt: n.track === "Core" ? "Core Prereq" : "Track " + n.track, cls: "" },
+      { txt: n.tier, cls: n.kind === "core" ? "pill-ja" : "pill-" + n.kind },
+      { txt: "Size: " + n.size, cls: "" },
+      { txt: "Driver: " + n.driver, cls: "" }
+    ].forEach(function(item) {
+      var s = document.createElement("span");
+      s.className = "pill " + item.cls;
+      s.textContent = item.txt;
+      inspPills.appendChild(s);
+    });
+    inspDesc.textContent = n.desc;
+    inspUpgrade.textContent = n.upgrade;
+    inspFiles.textContent = n.files;
+
+    inspUp.innerHTML = "";
+    if (!directUp[id].length) {
+      inspUp.innerHTML = '<span class="note">Root prerequisite (no upstream dependencies)</span>';
+    } else {
+      directUp[id].forEach(function(u) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "jump-btn up";
+        b.textContent = nodeMap[u.id].title + (u.opt ? " (opt)" : "");
+        b.addEventListener("click", function() { selectNode(u.id); });
+        inspUp.appendChild(b);
+      });
+    }
+
+    inspDn.innerHTML = "";
+    if (!directDn[id].length) {
+      inspDn.innerHTML = '<span class="note">Terminal deliverable</span>';
+    } else {
+      directDn[id].forEach(function(d) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "jump-btn dn";
+        b.textContent = nodeMap[d.id].title + (d.opt ? " (opt)" : "");
+        b.addEventListener("click", function() { selectNode(d.id); });
+        inspDn.appendChild(b);
+      });
+    }
+
+    inspGrid.style.display = "grid";
+  }
+
+  function selectNode(id) {
+    selectedId = (selectedId === id) ? null : id;
+    renderDagState();
+    renderInspector(selectedId);
+  }
+
+  document.querySelectorAll("[data-dag-track]").forEach(function(b) {
+    b.addEventListener("click", function() {
+      activeTrack = b.getAttribute("data-dag-track");
+      selectedId = null;
+      document.querySelectorAll("[data-dag-track]").forEach(function(x) { x.classList.toggle("active", x === b); });
+      renderDagState();
+      renderInspector(null);
+    });
+  });
+
+  document.getElementById("dag-clear").addEventListener("click", function() {
+    selectedId = null;
+    activeTrack = "all";
+    document.querySelectorAll("[data-dag-track]").forEach(function(x) {
+      x.classList.toggle("active", x.getAttribute("data-dag-track") === "all");
+    });
+    renderDagState();
+    renderInspector(null);
+  });
+
+  /* Default initial highlight on Phase 0 F0? No — keep overview clean, click any node to focus. */
+  renderDagState();
+})();
+</script>
+</body>
+</html>
