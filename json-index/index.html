@@ -22,6 +22,7 @@
 
   /* Semantic accents */
   --pri: #1666b8;
+  --pri-ink: #ffffff;
   --pri-soft: #e7f2fd;
   --pri-border: #80b4ea;
   --amb: #b8690a;
@@ -64,6 +65,7 @@
     --code-bg: #1e2835;
 
     --pri: #5ea3f5;
+    --pri-ink: #101820;
     --pri-soft: #142538;
     --pri-border: #2c5b8e;
     --amb: #e59e3c;
@@ -101,6 +103,7 @@
   --code-bg: #1e2835;
 
   --pri: #5ea3f5;
+  --pri-ink: #101820;
   --pri-soft: #142538;
   --pri-border: #2c5b8e;
   --amb: #e59e3c;
@@ -512,6 +515,7 @@ svg .mk-neu { fill: var(--neu); }
   border-radius: 10px;
   padding: 10px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 .flow-svg-box svg {
   display: block;
@@ -519,17 +523,58 @@ svg .mk-neu { fill: var(--neu); }
   height: auto;
   min-width: 820px;
 }
-
-svg .arch-node {
-  transition: opacity 0.28s ease;
+.scroll-cue {
+  display: none;
+  font: 500 11.5px/1.3 var(--font-mono);
+  color: var(--muted);
+  margin: 0 0 6px;
 }
+
+.edge-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 10px;
+  min-height: 30px;
+}
+.edge-legend-lbl {
+  font: 600 10.5px/1.2 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-right: 2px;
+}
+.edge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font: 600 11.5px/1.3 var(--font-mono);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--fg);
+}
+.edge-pill.ep-pri { border-color: var(--pri-border); background: var(--pri-soft); color: var(--pri); }
+.edge-pill.ep-amb { border-color: var(--amb-border); background: var(--amb-soft); color: var(--amb); }
+.edge-pill.ep-ok { border-color: var(--ok-border); background: var(--ok-soft); color: var(--ok); }
+.edge-pill.ep-comp { border-color: var(--comp-border); background: var(--comp-soft); color: var(--comp); }
+.edge-pill.ep-vec { border-color: var(--vec-border); background: var(--vec-soft); color: var(--vec); }
+.edge-pill.ep-bad { border-color: var(--bad-border); background: var(--bad-soft); color: var(--bad); }
+
 svg .arch-node .node-bg {
   fill: var(--surface);
   stroke: var(--line);
   stroke-width: 1.4;
-  transition: stroke 0.25s ease, stroke-width 0.25s ease, fill 0.25s ease, filter 0.25s ease;
+  transition: stroke 0.25s ease, stroke-width 0.25s ease, fill 0.25s ease, opacity 0.25s ease;
 }
-svg .arch-node.dim { opacity: 0.34; }
+svg .arch-node text {
+  transition: opacity 0.25s ease;
+}
+svg .arch-node.dim .node-bg { opacity: 0.58; }
+svg .arch-node.dim .t.b { opacity: 0.92; }
+svg .arch-node.dim .t.mono-sm, svg .arch-node.dim .t.xs { opacity: 0.56; }
 svg .arch-node.active-pri .node-bg { stroke: var(--pri); stroke-width: 2.6; fill: var(--pri-soft); }
 svg .arch-node.active-amb .node-bg { stroke: var(--amb); stroke-width: 2.6; fill: var(--amb-soft); }
 svg .arch-node.active-ok .node-bg { stroke: var(--ok); stroke-width: 2.6; fill: var(--ok-soft); }
@@ -539,9 +584,9 @@ svg .arch-node.active-bad .node-bg { stroke: var(--bad); stroke-width: 2.6; fill
 
 svg .flow-edge {
   fill: none;
-  stroke: var(--line);
+  stroke: var(--muted);
   stroke-width: 1.6;
-  opacity: 0.35;
+  opacity: 0.45;
   transition: stroke 0.25s, stroke-width 0.25s, opacity 0.25s;
 }
 svg .flow-edge.lit {
@@ -549,6 +594,9 @@ svg .flow-edge.lit {
   stroke-width: 2.6;
   stroke-dasharray: 8 5;
   animation: edgeFlow 0.9s linear infinite;
+}
+#flow-widget.paused svg .flow-edge.lit {
+  animation-play-state: paused;
 }
 svg .flow-edge.lit-pri { stroke: var(--pri); }
 svg .flow-edge.lit-amb { stroke: var(--amb); }
@@ -563,9 +611,9 @@ svg .flow-edge.lit-bad { stroke: var(--bad); }
 
 .hud-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(80px, 0.48fr) minmax(0, 1.52fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 .hud-cell {
   background: var(--surface-2);
@@ -584,7 +632,9 @@ svg .flow-edge.lit-bad { stroke: var(--bad); }
   font: 600 13px/1.35 var(--font-mono);
   color: var(--fg);
   margin-top: 3px;
-  overflow-wrap: anywhere;
+  min-height: 2.7em;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .play-bar {
@@ -605,7 +655,7 @@ svg .flow-edge.lit-bad { stroke: var(--bad); }
   cursor: pointer;
 }
 .btn:hover { border-color: var(--pri); }
-.btn.primary { background: var(--pri); border-color: var(--pri); color: #ffffff; }
+.btn.primary { background: var(--pri); border-color: var(--pri); color: var(--pri-ink); font-weight: 600; }
 .btn.active-toggle { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); font-weight: 600; }
 .speed-sel {
   display: inline-flex;
@@ -731,11 +781,18 @@ footer {
   main { padding: 20px 16px 32px; }
   .kpi-grid, .hud-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .two-col, .three-col { grid-template-columns: minmax(0, 1fr); }
+  .scroll-cue { display: block; }
+  .hud-v { min-height: 0; }
+}
+
+@media (max-width: 640px) {
+  .hud-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   svg .flow-edge.lit { animation: none !important; }
-  svg .arch-node, svg .arch-node .node-bg, svg .flow-edge { transition: none !important; }
+  svg .arch-node .node-bg, svg .arch-node text, svg .flow-edge { transition: none !important; }
+  .speed-sel { display: none !important; }
 }
 
 @media print {
@@ -832,6 +889,7 @@ footer {
           <marker id="ar-amb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-amb"/></marker>
           <marker id="ar-comp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-comp"/></marker>
           <marker id="ar-vec" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-vec"/></marker>
+          <marker id="ar-neu" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-neu"/></marker>
         </defs>
 
         <!-- Write Path Zone -->
@@ -919,7 +977,7 @@ footer {
         <!-- Cross-zone connectors -->
         <path d="M298,284 C324,284 322,78 345,78" class="edge-amb" marker-end="url(#ar-amb)"/>
         <path d="M652,328 C676,328 674,174 699,174" class="edge-vec" marker-end="url(#ar-vec)"/>
-        <path d="M298,350 C520,382 650,382 700,334" class="edge-neu" stroke-dasharray="4 3" marker-end="url(#ar-ok)"/>
+        <path d="M298 350 H322 V369 H678 V334 H700" class="edge-neu" stroke-dasharray="4 3" marker-end="url(#ar-neu)"/>
       </svg>
     </div>
     <figcaption>End-to-end data path across lock-free document shredding, sharded memtables, streaming segment merges, immutable SAI-named component files on <code>StorageProvider</code>, and multi-mode query execution with table-row verification.</figcaption>
@@ -942,64 +1000,67 @@ footer {
       </div>
     </div>
 
+    <div class="scroll-cue" aria-hidden="true">&harr; Scroll diagram horizontally to inspect all components</div>
     <div class="flow-svg-box">
       <svg id="flow-svg" viewBox="0 0 1040 532" role="img" aria-label="Animated on-disk architecture and data-flow diagram of the Cassandra 5.0 JSON index">
         <defs>
-          <marker id="fm-pri" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-pri"/></marker>
-          <marker id="fm-amb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-amb"/></marker>
-          <marker id="fm-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-ok"/></marker>
-          <marker id="fm-comp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-comp"/></marker>
-          <marker id="fm-vec" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-vec"/></marker>
-          <marker id="fm-bad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-bad"/></marker>
+          <marker id="fm-pri" markerUnits="userSpaceOnUse" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1.2L9 5L0 8.8z" class="mk-pri"/></marker>
+          <marker id="fm-amb" markerUnits="userSpaceOnUse" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1.2L9 5L0 8.8z" class="mk-amb"/></marker>
+          <marker id="fm-ok" markerUnits="userSpaceOnUse" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1.2L9 5L0 8.8z" class="mk-ok"/></marker>
+          <marker id="fm-comp" markerUnits="userSpaceOnUse" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1.2L9 5L0 8.8z" class="mk-comp"/></marker>
+          <marker id="fm-vec" markerUnits="userSpaceOnUse" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1.2L9 5L0 8.8z" class="mk-vec"/></marker>
+          <marker id="fm-bad" markerUnits="userSpaceOnUse" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1.2L9 5L0 8.8z" class="mk-bad"/></marker>
           <filter id="pkt-glow" x="-50%" y="-50%" width="200%" height="200%">
             <feGaussianBlur stdDeviation="2.5" result="blur"/>
             <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
           </filter>
         </defs>
 
-        <!-- Layer backdrop labels -->
+        <!-- Layer backdrop panels (short headings stay completely clear of vertical wires) -->
         <rect x="10" y="10" width="1020" height="106" rx="9" class="panel-neu"/>
         <text x="22" y="25" class="t xs">QUERY / WRITE PIPELINE &amp; MEMTABLE LAYER</text>
 
         <rect x="10" y="136" width="1020" height="98" rx="9" class="panel-neu"/>
-        <text x="22" y="151" class="t xs">CACHE, PREFETCH, PAGE-CHECK &amp; STREAMING WRITE BUS (StorageProvider)</text>
+        <text x="22" y="151" class="t xs">I/O BUS</text>
 
         <rect x="10" y="258" width="1020" height="264" rx="9" class="panel-neu"/>
-        <text x="22" y="274" class="t xs">IMMUTABLE ON-DISK SEGMENT FILES — SAI+&lt;ver&gt;+&lt;gen&gt;+&lt;index&gt;+&lt;component&gt;.db</text>
+        <text x="22" y="274" class="t xs">SEGMENT FILES</text>
 
-        <!-- Routing edges (drawn underneath nodes and packets) -->
+        <!-- Routing edges (drawn underneath nodes and packets; every path verified clear of all 13 node boxes) -->
         <g id="flow-edges">
-          <path id="e-client-planner" class="flow-edge" data-lx="239" data-ly="116" d="M224,68 L254,68"/>
-          <path id="e-planner-scorer" class="flow-edge" data-lx="499" data-ly="116" d="M484,68 L514,68"/>
-          <path id="e-scorer-vector" class="flow-edge" data-lx="769" data-ly="116" d="M754,68 L784,68"/>
-          <path id="e-client-prefetch" class="flow-edge" data-lx="120" data-ly="126" d="M120,104 L120,158"/>
-          <path id="e-planner-prefetch" class="flow-edge" data-lx="270" data-ly="126" d="M310,104 L310,126 L230,126 L230,158"/>
-          <path id="e-planner-cache" class="flow-edge" data-lx="398" data-ly="126" d="M398,104 L398,158"/>
-          <path id="e-planner-merge" class="flow-edge" data-lx="640" data-ly="124" d="M450,104 L450,124 L820,124 L820,158"/>
-          <path id="e-scorer-prefetch" class="flow-edge" data-lx="430" data-ly="126" d="M585,104 L585,126 L275,126 L275,158"/>
-          <path id="e-scorer-cache" class="flow-edge" data-lx="634" data-ly="126" d="M634,104 L634,158"/>
-          <path id="e-prefetch-cache" class="flow-edge" data-lx="326" data-ly="146" d="M310,192 L342,192"/>
-          <path id="e-cache-vector" class="flow-edge" data-lx="790" data-ly="126" d="M676,158 L676,126 L880,126 L880,104"/>
-          <path id="e-prefetch-meta" class="flow-edge" data-lx="160" data-ly="246" d="M160,226 L160,286"/>
-          <path id="e-cache-meta" class="flow-edge" data-lx="335" data-ly="246" d="M410,226 L410,246 L260,246 L260,286"/>
-          <path id="e-cache-keys" class="flow-edge" data-lx="520" data-ly="246" d="M520,226 L520,286"/>
-          <path id="e-cache-rows" class="flow-edge" data-lx="720" data-ly="244" d="M615,226 L615,244 L805,244 L805,286"/>
-          <path id="e-cache-ranks" class="flow-edge" data-lx="410" data-ly="248" d="M445,226 L445,250 L358,250 L358,452 L348,452"/>
-          <path id="e-cache-rowkeys" class="flow-edge" data-lx="620" data-ly="248" d="M520,226 L520,250 L696,250 L696,452 L686,452"/>
-          <path id="e-cache-text" class="flow-edge" data-lx="676" data-ly="246" d="M645,226 L645,248 L698,248 L698,456 L708,456"/>
-          <path id="e-merge-keys" class="flow-edge" data-lx="690" data-ly="246" d="M780,226 L780,246 L605,246 L605,286"/>
-          <path id="e-merge-rows" class="flow-edge" data-lx="876" data-ly="246" d="M876,226 L876,286"/>
-          <path id="e-merge-text" class="flow-edge" data-lx="978" data-ly="246" d="M980,226 L980,248 L1022,248 L1022,458 L1014,458"/>
-          <path id="e-merge-meta" class="flow-edge" data-lx="480" data-ly="242" d="M748,226 L748,242 L205,242 L205,286"/>
-          <path id="e-meta-keys" class="flow-edge" data-lx="359" data-ly="276" d="M348,338 L370,338"/>
-          <path id="e-keys-rows" class="flow-edge" data-lx="697" data-ly="276" d="M686,338 L708,338"/>
-          <path id="e-meta-rowkeys" class="flow-edge" data-lx="359" data-ly="398" d="M348,370 L358,370 L358,434 L370,434"/>
-          <path id="e-meta-ranks" class="flow-edge" data-lx="186" data-ly="398" d="M186,386 L186,410"/>
-          <path id="e-rows-rowkeys" class="flow-edge" data-lx="697" data-ly="398" d="M708,372 L696,372 L696,434 L686,434"/>
-          <path id="e-keys-rowkeys" class="flow-edge" data-lx="528" data-ly="398" d="M528,386 L528,410"/>
-          <path id="e-text-scorer" class="flow-edge" data-lx="810" data-ly="242" d="M950,410 L950,242 L660,242 L660,104"/>
-          <path id="e-rowkeys-vector" class="flow-edge" data-lx="850" data-ly="398" d="M620,410 L620,398 L1022,398 L1022,68 L1018,68"/>
-          <path id="e-meta-cache" class="flow-edge" data-lx="380" data-ly="248" d="M292,286 L292,250 L468,250 L468,226"/>
+          <path id="e-client-planner" class="flow-edge" d="M224,68 L254,68"/>
+          <path id="e-planner-scorer" class="flow-edge" d="M484,68 L514,68"/>
+          <path id="e-scorer-vector" class="flow-edge" d="M754,68 L784,68"/>
+          <path id="e-client-prefetch" class="flow-edge" d="M120,104 L120,158"/>
+          <path id="e-planner-prefetch" class="flow-edge" d="M310,104 L310,126 L230,126 L230,158"/>
+          <path id="e-planner-cache" class="flow-edge" d="M398,104 L398,158"/>
+          <path id="e-cache-planner" class="flow-edge" d="M398,158 V104"/>
+          <path id="e-planner-merge" class="flow-edge" d="M450,104 L450,124 L820,124 L820,158"/>
+          <path id="e-scorer-prefetch" class="flow-edge" d="M585,104 L585,126 L275,126 L275,158"/>
+          <path id="e-scorer-cache" class="flow-edge" d="M634,104 L634,158"/>
+          <path id="e-prefetch-cache" class="flow-edge" d="M310,192 L342,192"/>
+          <path id="e-cache-vector" class="flow-edge" d="M676,158 L676,126 L880,126 L880,104"/>
+          <path id="e-prefetch-meta" class="flow-edge" d="M160,226 L160,286"/>
+          <path id="e-cache-meta" class="flow-edge" d="M410,226 L410,246 L260,246 L260,286"/>
+          <path id="e-cache-keys" class="flow-edge" d="M520,226 L520,286"/>
+          <path id="e-cache-rows" class="flow-edge" d="M615,226 L615,244 L805,244 L805,286"/>
+          <path id="e-cache-ranks" class="flow-edge" d="M445,226 L445,250 L358,250 L358,452 L348,452"/>
+          <path id="e-cache-rowkeys" class="flow-edge" d="M520,226 L520,250 L696,250 L696,452 L686,452"/>
+          <path id="e-cache-text" class="flow-edge" d="M645,226 L645,248 L698,248 L698,456 L708,456"/>
+          <path id="e-merge-keys" class="flow-edge" d="M780,226 L780,246 L605,246 L605,286"/>
+          <path id="e-merge-rows" class="flow-edge" d="M876,226 L876,286"/>
+          <path id="e-merge-ranks" class="flow-edge" d="M752,226 V262 H359 V452 H348"/>
+          <path id="e-merge-text" class="flow-edge" d="M980,226 V248 H1026 V458 H1014"/>
+          <path id="e-merge-meta" class="flow-edge" d="M748,226 L748,242 L205,242 L205,286"/>
+          <path id="e-meta-keys" class="flow-edge" d="M348,338 L370,338"/>
+          <path id="e-keys-rows" class="flow-edge" d="M686,338 L708,338"/>
+          <path id="e-meta-rowkeys" class="flow-edge" d="M348,370 L358,370 L358,434 L370,434"/>
+          <path id="e-meta-ranks" class="flow-edge" d="M186,386 L186,410"/>
+          <path id="e-rows-rowkeys" class="flow-edge" d="M708,372 L696,372 L696,434 L686,434"/>
+          <path id="e-keys-rowkeys" class="flow-edge" d="M528,386 L528,410"/>
+          <path id="e-text-scorer" class="flow-edge" d="M708,460 H697 V246 H714 V104"/>
+          <path id="e-rowkeys-vector" class="flow-edge" d="M620,506 V516 H1026 V68 H1018"/>
+          <path id="e-meta-cache" class="flow-edge" d="M292,286 L292,250 L468,250 L468,226"/>
         </g>
 
         <!-- Row 1 Nodes -->
@@ -1110,10 +1171,12 @@ footer {
           <text x="720" y="483" class="t mono-sm">&bull; text.nvd (SmallFloat 1-byte norms)</text>
         </g>
 
-        <!-- Animated packets layer -->
+        <!-- Animated packets layer (circles only; labels live in HTML legend below) -->
         <g id="flow-packets" aria-hidden="true"></g>
       </svg>
     </div>
+
+    <div class="edge-legend" id="flow-edge-legend" aria-label="Active data-flow paths"></div>
 
     <div class="hud-grid" aria-live="polite">
       <div class="hud-cell"><div class="hud-k">Step</div><div class="hud-v" id="hud-step">1 / 5</div></div>
@@ -1139,6 +1202,7 @@ footer {
       <h4 id="narr-title">Loading flow...</h4>
       <p id="narr-body"></p>
     </div>
+    <p class="note" style="margin:10px 0 0; max-width:none;">Layers shown: top row holds the query/write pipeline and memtable shards; middle <strong>I/O Bus</strong> routes through <code>StorageProvider</code> (<code>Prefetches</code>, <code>ChunkCache</code>, <code>CheckedChunkReader</code>, streaming writers); bottom <strong>Segment Files</strong> hold immutable <code>SAI+&lt;ver&gt;+&lt;gen&gt;+&lt;index&gt;+&lt;component&gt;.db</code> components.</p>
   </div>
 
   <h2 id="shredding">Document Shredding, Schema Options &amp; Typed Key Encoding</h2>
@@ -1833,7 +1897,7 @@ footer {
   </div>
 
   <footer>
-    Grounded in the Cassandra 5.0 JSON index architecture (<code>SegmentHead</code> v1, <code>TextFormat</code> v1, <code>WindowScorer</code>, <code>PageChecksums</code>, <code>CheckedChunkReader</code>, <code>ComponentsContext</code>). Standalone single-file guide with inline SVG and zero external runtime dependencies.
+    Grounded in the Cassandra 5.0 JSON index architecture (<code>SegmentHead</code> v1, <code>TextFormat</code> v1, <code>WindowScorer</code>, <code>PageChecksums</code>, <code>CheckedChunkReader</code>, <code>ComponentsContext</code>). Inline SVG and JavaScript. Optional Google Fonts with system-font fallbacks.
   </footer>
 </main>
 </div>
@@ -1890,7 +1954,7 @@ footer {
         {
           title: 'Step 1: Lock-Free Document Validation & Shredding',
           body: 'Before acquiring any memtable shard lock, PreparedDocument parses the JSON cell via DocumentWalk and emits typed SegmentKeys (VALUE, ELEMENT, LENGTH, EMPTY, and optional 3-gram GRAM keys), analyzes configured text_paths into words plus 1-byte SmallFloat norms, and computes the 6-byte document hash.',
-          nodes: { 'n-client': 'pri' },
+          nodes: { 'n-client': 'pri', 'n-planner': 'pri' },
           edges: [{ id: 'e-client-planner', tone: 'pri', label: 'PreparedRow' }],
           hud: ['PreparedDocument & DocumentKeys', 'CPU / Off-lock', 'DocumentLimits.WRITE (4 MB)']
         },
@@ -1911,6 +1975,7 @@ footer {
           edges: [
             { id: 'e-merge-keys', tone: 'comp', label: 'KeyBlocks' },
             { id: 'e-merge-rows', tone: 'amb', label: '256B lists' },
+            { id: 'e-merge-ranks', tone: 'amb', label: 'Dense ranks' },
             { id: 'e-keys-rowkeys', tone: 'ok', label: 'RowKeys 4K' }
           ],
           hud: ['SegmentMerge & KeyBlockWriter', 'Sequential build I/O', 'PageChecksums.Output tap']
@@ -1928,10 +1993,11 @@ footer {
         {
           title: 'Step 5: Pack JsonMeta.db, Verify & Publish ColumnComplete',
           body: 'MetaWriter packs SegmentHead ("JSIX" 24 B header), 4 KiB PageChecksums pages, and page-aligned small parts (text metadata, PagesOfRowKeys, optional WholeKeys trie, text.tip, and Blocks trie) into JsonMeta.db. SegmentFiles#finish verifies JsonMeta.db via FileChecksum#compare, syncs the directory, and writes ColumnComplete with IndexDefinitionDigest under immutable generation +1+.',
-          nodes: { 'n-merge': 'ok', 'n-meta': 'ok', 'n-planner': 'ok' },
+          nodes: { 'n-merge': 'ok', 'n-meta': 'ok', 'n-cache': 'ok', 'n-planner': 'ok' },
           edges: [
             { id: 'e-merge-meta', tone: 'ok', label: 'JsonMeta + Marker' },
-            { id: 'e-meta-cache', tone: 'ok', label: 'FileChecksum OK' }
+            { id: 'e-meta-cache', tone: 'ok', label: 'FileChecksum OK' },
+            { id: 'e-cache-planner', tone: 'ok', label: 'Snapshot published' }
           ],
           hud: ['MetaWriter & ColumnComplete', 'Dir fsync + Build ID +1+', 'Immutable snapshot ready']
         }
@@ -2032,17 +2098,18 @@ footer {
           edges: [
             { id: 'e-planner-cache', tone: 'amb', label: 'RankColumn' },
             { id: 'e-cache-ranks', tone: 'amb', label: 'PackedNumbers' },
-            { id: 'e-meta-ranks', tone: 'pri', label: 'Rank intervals' }
+            { id: 'e-cache-keys', tone: 'pri', label: 'Walk Keys.db' }
           ],
           hud: ['SortedSearch (Walk vs Column)', 'Ranks.db PackedNumbers', 'Bounded work steps']
         },
         {
           title: 'Step 5: Mid-Page Fallback on Budget Exhaustion',
           body: 'Before reading each candidate row from the base table, JsonIndexSearcher calls ConditionChoice#read(). If the estimate was optimistic and readsLeft reaches zero before the page completes, ConditionChoice switches to lookUpAll() and reopens Hits strictly after the last returned RowKey.',
-          nodes: { 'n-planner': 'bad', 'n-vector': 'ok', 'n-keys': 'pri', 'n-rowkeys': 'ok' },
+          nodes: { 'n-planner': 'bad', 'n-cache': 'bad', 'n-vector': 'ok', 'n-keys': 'pri', 'n-rowkeys': 'ok' },
           edges: [
             { id: 'e-cache-vector', tone: 'ok', label: 'Post-filter row' },
             { id: 'e-planner-cache', tone: 'bad', label: 'readsLeft==0 -> all' },
+            { id: 'e-cache-keys', tone: 'pri', label: 'All conditions' },
             { id: 'e-cache-rowkeys', tone: 'ok', label: 'Resume after key' }
           ],
           hud: ['ConditionChoice#lookUpAll()', 'Zero duplicate rows', 'Resumes from last RowKey']
@@ -2055,10 +2122,11 @@ footer {
         {
           title: 'Step 1: Warm Probe & WordsAhead Parallel Prefetches',
           body: 'JsonScoredEntries scores MemtableTexts first to seed WorstScore, then calls WordsAhead. WordsAhead tries an optimistic zero-overhead read with stopAtMissing(true). On MissingPart, it probes all query terms across all disk segments and coalesces Prefetches for text.tim blocks, text.doc skip tables, posting ranges, and text.nvd norms.',
-          nodes: { 'n-scorer': 'comp', 'n-prefetch': 'pri', 'n-meta': 'pri', 'n-text': 'comp' },
+          nodes: { 'n-scorer': 'comp', 'n-prefetch': 'pri', 'n-cache': 'comp', 'n-meta': 'pri', 'n-text': 'comp' },
           edges: [
             { id: 'e-scorer-prefetch', tone: 'pri', label: 'WordsAhead' },
             { id: 'e-prefetch-meta', tone: 'pri', label: 'text.tip FST' },
+            { id: 'e-prefetch-cache', tone: 'pri', label: 'Coalesced loads' },
             { id: 'e-cache-text', tone: 'comp', label: 'tim / doc / nvd' }
           ],
           hud: ['WordsAhead & TextProbe', 'Multi-segment Prefetches', 'text.tim + text.doc + .nvd']
@@ -2076,9 +2144,10 @@ footer {
         {
           title: 'Step 3: 4,096-Row Window & Optional Selective Filter Bitset',
           body: 'Scoring proceeds in 4,096-row windows (64 longs). When a structured filter matches <= 1/3 of rows (ROWS_FOR_ONE_OF_FILTER = 3), allow() fills the inFilter bitset before scoring so disallowed rows skip BM25 math entirely. Ultra-selective filters (<= 1/64) bypass windows and run row-driven searchRows.',
-          nodes: { 'n-planner': 'amb', 'n-scorer': 'comp', 'n-rows': 'amb' },
+          nodes: { 'n-planner': 'amb', 'n-scorer': 'comp', 'n-cache': 'amb', 'n-rows': 'amb' },
           edges: [
             { id: 'e-planner-scorer', tone: 'amb', label: 'inFilter bitset' },
+            { id: 'e-planner-cache', tone: 'amb', label: 'Filter scan' },
             { id: 'e-cache-rows', tone: 'amb', label: 'Filter RowList' }
           ],
           hud: ['WINDOW = 4,096 (64 longs)', 'Filter bitset <= 1/3', 'searchRows if <= 1/64']
@@ -2144,7 +2213,8 @@ footer {
           nodes: { 'n-cache': 'ok', 'n-meta': 'ok', 'n-keys': 'ok', 'n-planner': 'ok' },
           edges: [
             { id: 'e-meta-cache', tone: 'ok', label: 'CRC32 verified' },
-            { id: 'e-planner-cache', tone: 'ok', label: 'Clean page hit' }
+            { id: 'e-cache-keys', tone: 'ok', label: 'Verified 4K page' },
+            { id: 'e-cache-planner', tone: 'ok', label: 'Clean page hit' }
           ],
           hud: ['PageCheck.fits() == true', 'Admitted to ChunkCache', 'Recovered cleanly']
         }
@@ -2185,7 +2255,8 @@ footer {
           body: 'PageCheck#damaged creates CorruptSSTableException naming the damaged file in server logs (never exposing paths in CQL client errors) and notifies SSTableSegments. On building nodes, JsonIndexGroup schedules a background rebuild under a new immutable generation (+2+); non-building nodes fail only affected SSTable reads.',
           nodes: { 'n-cache': 'bad', 'n-planner': 'bad', 'n-merge': 'amb', 'n-keys': 'bad' },
           edges: [
-            { id: 'e-planner-cache', tone: 'bad', label: 'CorruptSSTableException' },
+            { id: 'e-cache-keys', tone: 'bad', label: 'Damaged block' },
+            { id: 'e-cache-planner', tone: 'bad', label: 'CorruptSSTableException' },
             { id: 'e-planner-merge', tone: 'amb', label: 'Rebuild gen +2+' }
           ],
           hud: ['SSTableSegments#buildAgain', 'Filename logged (server only)', 'Background rebuild queued']
@@ -2203,6 +2274,8 @@ footer {
   let lastTs = 0;
   const BASE_STEP_MS = 3800;
 
+  const flowWidget = document.getElementById('flow-widget');
+  const edgeLegend = document.getElementById('flow-edge-legend');
   const hudStep = document.getElementById('hud-step');
   const hudStruct = document.getElementById('hud-struct');
   const hudIo = document.getElementById('hud-io');
@@ -2216,6 +2289,18 @@ footer {
   const branchBtn = document.getElementById('integrity-branch-btn');
 
   let activePackets = [];
+
+  function syncPlaybackState() {
+    const isPaused = reducedMotion || !playing;
+    flowWidget.classList.toggle('paused', isPaused);
+    if (reducedMotion) {
+      playBtn.textContent = 'Step through';
+      playBtn.setAttribute('aria-label', 'Advance to next flow step');
+    } else {
+      playBtn.textContent = playing ? 'Pause' : 'Play';
+      playBtn.setAttribute('aria-label', playing ? 'Pause animation' : 'Play animation');
+    }
+  }
 
   function getSteps() {
     if (curFlow === 'integrity') {
@@ -2242,6 +2327,12 @@ footer {
     });
   }
 
+  function renderEdgeLegend(edgesSpec) {
+    edgeLegend.innerHTML = '<span class="edge-legend-lbl">Active flows:</span>' + edgesSpec.map(es =>
+      '<span class="edge-pill ep-' + es.tone + '"><i class="sw sw-' + es.tone + '"></i>' + es.label + '</span>'
+    ).join('');
+  }
+
   function buildPackets(edgesSpec) {
     packetLayer.innerHTML = '';
     activePackets = [];
@@ -2251,56 +2342,44 @@ footer {
       const total = pathEl.getTotalLength();
       const color = toneColorVar(es.tone);
 
-      /* Two staggered pulses glide along the path; badge sits cleanly in corridor */
-      const count = reducedMotion ? 1 : 2;
+      /* Keep packets strictly clear of start node border and end arrowhead (7.2-unit userSpaceOnUse marker) */
+      if (total < 30) {
+        /* Single small pulse on short 22-24 unit connectors, stopping well before the marker */
+        const minDist = 4.2;
+        const maxDist = Math.max(minDist, total - 11.5);
+        const g = document.createElementNS(svgNS, 'g');
+        const c = document.createElementNS(svgNS, 'circle');
+        c.setAttribute('r', '3.0');
+        c.setAttribute('fill', color);
+        c.setAttribute('stroke', 'var(--surface)');
+        c.setAttribute('stroke-width', '1.3');
+        g.appendChild(c);
+        packetLayer.appendChild(g);
+        activePackets.push({ g, pathEl, minDist, maxDist, phase: reducedMotion ? 0.5 : (idx * 0.23) % 1 });
+        return;
+      }
+
+      const isMedium = total < 85;
+      const count = (reducedMotion || isMedium) ? 1 : 2;
+      const minDist = 6.5;
+      const maxDist = Math.max(minDist, total - 14.0);
       for (let k = 0; k < count; k++) {
         const g = document.createElementNS(svgNS, 'g');
         const c = document.createElementNS(svgNS, 'circle');
-        c.setAttribute('r', k === 0 ? '6.2' : '4.4');
+        c.setAttribute('r', isMedium ? '4.4' : (k === 0 ? '5.4' : '3.8'));
         c.setAttribute('fill', color);
         c.setAttribute('stroke', 'var(--surface)');
-        c.setAttribute('stroke-width', '2');
+        c.setAttribute('stroke-width', '1.8');
         c.setAttribute('filter', 'url(#pkt-glow)');
         g.appendChild(c);
         packetLayer.appendChild(g);
         activePackets.push({
           g,
           pathEl,
-          total,
+          minDist,
+          maxDist,
           phase: reducedMotion ? 0.5 : (k * 0.5 + idx * 0.17) % 1
         });
-      }
-
-      if (es.label) {
-        const lx = parseFloat(pathEl.getAttribute('data-lx'));
-        const ly = parseFloat(pathEl.getAttribute('data-ly'));
-        const mid = pathEl.getPointAtLength(total * 0.5);
-        const bx = isNaN(lx) ? mid.x : lx;
-        const by = isNaN(ly) ? mid.y : ly;
-        const bg = document.createElementNS(svgNS, 'g');
-        bg.setAttribute('transform', 'translate(' + bx.toFixed(1) + ',' + by.toFixed(1) + ')');
-        const pillW = Math.max(66, es.label.length * 6.4 + 14);
-        const rect = document.createElementNS(svgNS, 'rect');
-        rect.setAttribute('x', (-pillW / 2).toFixed(1));
-        rect.setAttribute('y', '-8.5');
-        rect.setAttribute('width', pillW.toFixed(1));
-        rect.setAttribute('height', '17');
-        rect.setAttribute('rx', '8.5');
-        rect.setAttribute('fill', 'var(--surface)');
-        rect.setAttribute('stroke', color);
-        rect.setAttribute('stroke-width', '1.4');
-        const txt = document.createElementNS(svgNS, 'text');
-        txt.setAttribute('x', '0');
-        txt.setAttribute('y', '3.3');
-        txt.setAttribute('text-anchor', 'middle');
-        txt.setAttribute('fill', color);
-        txt.setAttribute('font-family', 'var(--font-mono)');
-        txt.setAttribute('font-size', '9.6');
-        txt.setAttribute('font-weight', '600');
-        txt.textContent = es.label;
-        bg.appendChild(rect);
-        bg.appendChild(txt);
-        packetLayer.appendChild(bg);
       }
     });
     positionPackets(0);
@@ -2311,7 +2390,8 @@ footer {
       if (!reducedMotion && playing) {
         p.phase = (p.phase + dt * 0.00052 * speed) % 1;
       }
-      const pt = p.pathEl.getPointAtLength(p.phase * p.total);
+      const dist = p.minDist + p.phase * (p.maxDist - p.minDist);
+      const pt = p.pathEl.getPointAtLength(dist);
       p.g.setAttribute('transform', 'translate(' + pt.x.toFixed(1) + ',' + pt.y.toFixed(1) + ')');
     }
   }
@@ -2346,6 +2426,7 @@ footer {
     });
 
     buildPackets(s.edges);
+    renderEdgeLegend(s.edges);
 
     /* Update HUD & narration */
     hudStep.textContent = (curStep + 1) + ' / ' + steps.length;
@@ -2360,7 +2441,7 @@ footer {
 
     branchWrap.style.display = curFlow === 'integrity' ? 'block' : 'none';
     renderDots();
-    playBtn.textContent = playing ? 'Pause' : 'Play';
+    syncPlaybackState();
   }
 
   function rafLoop(ts) {
@@ -2405,8 +2486,15 @@ footer {
   });
 
   playBtn.addEventListener('click', () => {
+    if (reducedMotion) {
+      const steps = getSteps();
+      curStep = (curStep + 1) % steps.length;
+      stepElapsed = 0;
+      applyStep();
+      return;
+    }
     playing = !playing;
-    playBtn.textContent = playing ? 'Pause' : 'Play';
+    syncPlaybackState();
   });
   document.getElementById('flow-prev').addEventListener('click', () => {
     const steps = getSteps();
