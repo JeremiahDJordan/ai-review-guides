@@ -44,6 +44,7 @@ Standalone `GROUP BY` and `SELECT FACET(...)` queries return ordinary `ROWS`. Co
 6. Compress repeated values with an optional 16 KiB Zstd dictionary.
 7. Check pages on load, fetch several terms together and optionally store shorter document lengths.
 8. Page deeply past 1,000 sorted rows (`ORDER BY col ASC/DESC`) using `(lastSortValue, lastPrimaryKey)` inside the standard CQL paging state with bounded memory.
+9. Combine `IN` on the full partition key with an indexed filter (`WHERE id IN (1, 2, 3) AND dept = 'sport'`) by dispatching targeted single-partition reads only to the owning replicas, avoiding ring scans and needing no index on `id`.
 
 ### Tier 2 — New search options and operators
 
@@ -53,7 +54,7 @@ Standalone `GROUP BY` and `SELECT FACET(...)` queries return ordinary `ROWS`. Co
 4. Search several columns together and give selected columns more weight.
 5. Filter absent values (`IS NULL`, `IS NOT NULL`) across all indexed column types using a compact per-segment present-row bitset, and control null placement with `ORDER BY ... NULLS FIRST | NULLS LAST`.
 6. Run prefix and wildcard patterns over analyzed text tokens, and run normalized range, pattern and sort queries on non-splitting normalizers without altering raw-byte CQL comparisons.
-7. Match individual collection elements (`CONTAINS LIKE`, `CONTAINS BETWEEN`) with a live single-element check, and allow partition-key equality inside `OR`.
+7. Match individual collection elements (`CONTAINS LIKE`, `CONTAINS BETWEEN`) with a live single-element check, allow creating an SAI index on a single-column partition key for cross-partition ranges, `LIKE` and `ORDER BY` (while plain `id = 5` keeps routing directly to the partition key), and allow partition-key equality inside `OR`.
 
 ### Tier 3 — New queries and result columns
 
@@ -69,4 +70,4 @@ First, agree on the `JA` storage layout (including present-row bitsets), how nod
 
 Seven tracks can then proceed as their dependencies are ready. They cover storage, pattern matching, ranking, phrase search, multi-column indexes, result columns and counts, and combining results across replicas.
 
-The interactive roadmap shows the dependencies and 24 delivery items across four phases.
+The interactive roadmap shows the dependencies and 25 delivery items across four phases.

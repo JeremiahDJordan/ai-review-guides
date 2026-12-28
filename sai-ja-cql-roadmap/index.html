@@ -757,6 +757,7 @@ footer {
     <li><a class="s" href="#t1-zstd">2.6 Shared compression</a></li>
     <li><a class="s" href="#t1-norms">2.7 Storage &amp; read waits</a></li>
     <li><a class="s" href="#t1-paging">2.8 Deep sorted paging</a></li>
+    <li><a class="s" href="#t1-pk-in">2.9 Partition-key IN + filter</a></li>
   </ol>
   <div class="toc-group">Tier 2 &middot; New Options</div>
   <ol>
@@ -766,7 +767,7 @@ footer {
     <li><a class="s" href="#t2-composite">3.4 Multi-column ranking</a></li>
     <li><a class="s" href="#t2-nulls">3.5 Null filters &amp; sort order</a></li>
     <li><a class="s" href="#t2-token-patterns">3.6 Token &amp; normalized queries</a></li>
-    <li><a class="s" href="#t2-collections-or">3.7 Collections &amp; PK in OR</a></li>
+    <li><a class="s" href="#t2-collections-or">3.7 Collections, PK index &amp; OR</a></li>
   </ol>
   <div class="toc-group">Tier 3 &middot; New Queries</div>
   <ol>
@@ -786,7 +787,7 @@ footer {
   <div class="topbar">
     <div class="topbar-badges">
       <span class="badge badge-ja"><i class="sw sw-ja"></i>SAI Format JA</span>
-      <span class="badge badge-t1"><i class="sw sw-t1"></i>8 Existing-CQL Changes</span>
+      <span class="badge badge-t1"><i class="sw sw-t1"></i>9 Existing-CQL Changes</span>
       <span class="badge badge-t2"><i class="sw sw-t2"></i>7 Delivery Tracks</span>
       <span class="badge">Updated 27 December 2026</span>
     </div>
@@ -805,7 +806,7 @@ footer {
       </div>
       <div class="kpi k-t1">
         <div class="kpi-label">Tier 1 (Existing CQL)</div>
-        <div class="kpi-val">8 Features</div>
+        <div class="kpi-val">9 Features</div>
         <div class="kpi-sub">Use existing CQL syntax with no change to the client protocol</div>
       </div>
       <div class="kpi k-t2">
@@ -815,7 +816,7 @@ footer {
       </div>
       <div class="kpi k-t3">
         <div class="kpi-label">Phased Roadmap</div>
-        <div class="kpi-val">24 Deliverables</div>
+        <div class="kpi-val">25 Deliverables</div>
         <div class="kpi-sub">Four phases with mixed-version cluster checks</div>
       </div>
     </div>
@@ -847,7 +848,7 @@ footer {
   <!-- SECTION 1B: FILTERABLE CAPABILITY MATRIX -->
   <section id="matrix">
     <h2>Capability matrix</h2>
-    <p>Compare the 20 proposed capabilities by rollout tier, CQL syntax, client protocol and index storage. Most return ordinary Cassandra rows. Queries that return both search results and grouped counts need special handling, described in <a href="#t3-facets">Faceted counts</a>.</p>
+    <p>Compare the 21 proposed capabilities by rollout tier, CQL syntax, client protocol and index storage. Most return ordinary Cassandra rows. Queries that return both search results and grouped counts need special handling, described in <a href="#t3-facets">Faceted counts</a>.</p>
 
     <div class="filter-panel" role="region" aria-label="Capability matrix filters">
       <div class="filter-group">
@@ -885,7 +886,7 @@ footer {
         </div>
       </div>
       <div class="filter-meta">
-        <span id="cap-count">Showing 20 of 20 capabilities</span>
+        <span id="cap-count">Showing 21 of 21 capabilities</span>
         <button type="button" class="btn-sm" id="cap-reset">Reset</button>
       </div>
     </div>
@@ -967,6 +968,14 @@ footer {
             <td>None</td>
             <td>None</td>
           </tr>
+          <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
+            <td><a href="#t1-pk-in">Combine partition-key <code>IN</code> with indexed filters</a></td>
+            <td><span class="pill pill-t1">Tier 1</span></td>
+            <td>Dispatch targeted single-partition reads only to replicas owning the <code>IN</code> keys, applying the indexed filter without scanning the ring.</td>
+            <td>No change to <code>JA</code></td>
+            <td>None (lifted limit)</td>
+            <td>None</td>
+          </tr>
           <tr data-tier="2" data-grammar="option" data-proto="none" data-disk="none">
             <td><a href="#t2-or">Match any or several terms</a></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
@@ -1016,11 +1025,11 @@ footer {
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="none">
-            <td><a href="#t2-collections-or">Collection element filters and partition keys in <code>OR</code></a></td>
+            <td><a href="#t2-collections-or">Collection element filters, single-column partition-key SAI and partition keys in <code>OR</code></a></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
-            <td>Match one collection element against <code>LIKE</code> or range bounds, and allow partition-key equality as an <code>OR</code> branch.</td>
+            <td>Match one collection element against <code>LIKE</code> or range bounds, allow SAI on a single-column partition key, and combine partition-key equality with <code>OR</code>.</td>
             <td>No change to <code>JA</code></td>
-            <td><code>CONTAINS LIKE</code> / <code>BETWEEN</code>, planner lift</td>
+            <td><code>CONTAINS LIKE</code> / <code>BETWEEN</code>, lifted limits</td>
             <td>None</td>
           </tr>
           <tr data-tier="3" data-grammar="grammar" data-proto="none" data-disk="none">
@@ -1209,7 +1218,7 @@ footer {
         <p>Seven tracks can proceed in parallel once their prerequisites are ready:</p>
         <ul>
           <li><strong>Track A (Storage):</strong> Batched term reads, 16 KiB Zstd dictionaries and optional one-byte document lengths.</li>
-          <li><strong>Track B (Patterns):</strong> Faster <code>LIKE</code>, <code>REGEX</code>, <code>FUZZY</code>, <code>BETWEEN</code>, token/normalized queries, collection element filters and partition keys in <code>OR</code>.</li>
+          <li><strong>Track B (Patterns):</strong> Faster <code>LIKE</code>, partition-key <code>IN</code> with filters, <code>REGEX</code>, <code>FUZZY</code>, <code>BETWEEN</code>, token/normalized queries, collection element filters, single-column partition-key SAI and partition keys in <code>OR</code>.</li>
           <li><strong>Track C (Ranking):</strong> Filtering while ranking, <code>OR</code> / minimum matches and optional shared term statistics.</li>
           <li><strong>Track D (Phrases):</strong> Optional stored word positions and phrase or proximity queries.</li>
           <li><strong>Track E (Multi-column):</strong> Indexing several columns together and weighting matches by column.</li>
@@ -1355,7 +1364,7 @@ SELECT id, name FROM catalog WHERE category = 'books' ORDER BY name DESC LIMIT 5
       <p>Range queries (<code>&lt;, &lt;=, &gt;, &gt;=</code>) already work on unanalyzed, non-collection <code>text</code>, <code>ascii</code> and <code>boolean</code> columns. Sorting by an indexed regular column (<code>ORDER BY name ASC/DESC</code>) is also enabled by default. CQL does not yet define a <code>BETWEEN</code> keyword, which is proposed in <a href="#t2-fuzzy">&sect;3.3</a>.</p>
       <h4>What would change</h4>
       <ul>
-        <li>Allow indexed <code>ORDER BY</code> on static and primary-key columns, not only regular columns.</li>
+        <li>Allow indexed <code>ORDER BY</code> on static and primary-key columns, not only regular columns (pairing with <a href="#t2-collections-or">&sect;3.7</a> for tables with a single-column partition key).</li>
         <li>Verify that combined <code>WHERE</code> range filters always narrow the ordered scan instead of filtering afterwards.</li>
         <li>Add IP address (<code>inet</code>) decoding so queries can sort on indexed <code>inet</code> columns.</li>
       </ul>
@@ -1483,6 +1492,30 @@ ORDER BY name ASC;</code></pre>
         <p>Extends <code>PagingState</code> and <code>ReadCommand</code> continuation bounds with <code>(lastSortValue, lastPrimaryKey)</code> for <code>ORDER_BY_ASC</code> and <code>ORDER_BY_DESC</code> reads, lifting the <code>MAX_TOP_K</code> (1,000) ceiling. Replicas seek <code>V10DictionaryReader.orderedPostings</code> directly to <code>lastSortValue</code> and skip rows <code>&lt;= lastPrimaryKey</code> (for <code>ASC</code>) or <code>&gt;= lastPrimaryKey</code> (for <code>DESC</code>) within the equal-value bucket before merging in <code>TopKProcessor</code> with O(page size) memory. Guarded by a peer feature-version check in mixed-version clusters, falling back to the 1,000-row cap until all participating nodes support sorted keyset paging.</p>
       </details>
       <div class="files-line"><strong>Files:</strong> <code>PagingState.java</code>, <code>ReadCommand.java</code>, <code>SelectStatement.java</code>, <code>QueryController.java</code>, <code>TopKProcessor.java</code>, <code>V10DictionaryReader.java</code>, <code>V10LiteralIndexSearcher.java</code>, <code>V10NumericIndexSearcher.java</code></div>
+    </article>
+
+    <article class="feat-card tier1" id="t1-pk-in">
+      <div class="feat-head">
+        <h3>2.9 Combine partition-key <code>IN</code> with indexed filters</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t1">Tier 1</span>
+          <span class="pill pill-ja">Track B</span>
+          <span class="pill">Phase 1&ndash;2 &middot; S</span>
+        </div>
+      </div>
+      <p>Filters a known list of partitions by an indexed column without scanning the rest of the cluster or indexing the partition key.</p>
+      <pre><code>SELECT id, name, dept FROM items
+WHERE id IN (1, 2, 3) AND dept = 'sport';</code></pre>
+      <h4>Available today and proposed change</h4>
+      <p>Today Cassandra rejects this query with <code>"Select on indexed columns and with IN clause for the PRIMARY KEY are not supported"</code>.</p>
+      <p>Lifting that planner restriction lets the coordinator dispatch targeted single-partition reads only to the replicas owning those specific <code>IN</code> partitions, applying the SAI filter or row check locally on each replica. Queries avoid cluster-wide range scans and need no secondary index on <code>id</code>.</p>
+      <h4>Limitations</h4>
+      <p>Applies when the <code>IN</code> predicate restricts the full partition key, remaining subject to Cassandra&rsquo;s existing <code>IN</code> list size guardrails.</p>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Lifts the primary-key <code>IN</code> plus secondary-index rejection in <code>StatementRestrictions</code> so <code>SelectStatement</code> plans targeted single-partition <code>ReadCommand</code>s carrying the <code>RowFilter</code> for <code>dept</code> (evaluated on the owning replicas via SAI or row filtering). Changes coordinator planning only; existing replicas already execute single-partition reads with row filters, so this requires no format change, no new CQL syntax and no peer version bump.</p>
+      </details>
+      <div class="files-line"><strong>Files:</strong> <code>StatementRestrictions.java</code>, <code>SelectStatement.java</code>, <code>StorageAttachedIndexQueryPlan.java</code>, <code>QueryController.java</code></div>
     </article>
   </section>
 
@@ -1824,34 +1857,41 @@ ORDER BY NORMALIZED(name) ASC LIMIT 50;</code></pre>
       <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>Operator.java</code>, <code>SingleColumnRestriction.java</code>, <code>IndexContext.java</code>, <code>Expression.java</code>, <code>LikePatterns.java</code>, <code>V10DictionaryReader.java</code>, <code>V10LiteralIndexSearcher.java</code></div>
     </article>
 
-    <!-- 3.7 Collection element filters and partition-key equality in OR -->
+    <!-- 3.7 Collection element filters, single-column partition-key SAI and partition-key equality in OR -->
     <article class="feat-card tier2" id="t2-collections-or">
       <div class="feat-head">
-        <h3>3.7 Filter collection elements and combine partition keys with <code>OR</code></h3>
+        <h3>3.7 Filter collection elements, index single-column partition keys and combine partition keys with <code>OR</code></h3>
         <div class="feat-tags">
           <span class="pill pill-t2">Tier 2</span>
           <span class="pill pill-ja">Track B</span>
           <span class="pill">Phase 2&ndash;3 &middot; M</span>
         </div>
       </div>
-      <p>Matches individual elements of non-frozen collections using <code>LIKE</code> or range bounds, and lets <code>WHERE</code> combine a partition-key equality check with an indexed filter inside <code>OR</code>.</p>
+      <p>Matches individual elements of non-frozen collections using <code>LIKE</code> or range bounds, allows creating an SAI index on a single-column partition key for cross-partition ranges, patterns and sorting, and lets <code>WHERE</code> combine a partition-key equality check with an indexed filter inside <code>OR</code>.</p>
       <pre><code>-- Element-scoped pattern and range predicates on non-frozen set, list or map VALUES/KEYS
 SELECT id, tags FROM articles WHERE tags CONTAINS LIKE 're%';
 SELECT id, prices FROM products WHERE prices CONTAINS BETWEEN 10 AND 20;
+
+-- SAI index on a single-column partition key PRIMARY KEY (id)
+CREATE INDEX idx_items_id ON items (id) USING 'sai';
+SELECT id, name FROM items WHERE id &gt;= 100 AND id &lt;= 200;
+SELECT id, name FROM items WHERE id LIKE 'acct_%' ORDER BY id ASC LIMIT 50;
 
 -- Partition-key equality as a branch of OR
 SELECT id, name FROM items WHERE id = 5 OR dept = 'sport';</code></pre>
       <h4>Collection element predicates</h4>
       <p>Non-frozen <code>set</code>, <code>list</code> and map <code>VALUES</code>/<code>KEYS</code> indexes store each element in <code>JA</code>&rsquo;s sorted dictionary. Element-scoped <code>LIKE</code> and range predicates run directly on that index, then verify live rows with a single-element check so that one element satisfies both bounds (for example, a row containing <code>[5, 25]</code> does not match <code>prices CONTAINS BETWEEN 10 AND 20</code>).</p>
+      <h4>SAI index on a single-column partition key</h4>
+      <p>Today Cassandra allows creating an SAI index on one column of a composite partition key, yet refuses <code>"Cannot create secondary index on the only partition key column"</code> when a table has a single partition key column such as <code>PRIMARY KEY (id)</code>. Lifting that guard for SAI lets plain <code>WHERE id = 5</code> lookups keep routing directly to the partition key without touching the index, while enabling cross-partition range filters (<code>id &gt;= a AND id &lt;= b</code>), pattern matching (<code>id LIKE 'acct_%'</code>), mixed <code>OR</code> queries (<code>id = 5 OR dept = 'sport'</code>) and sorted reads (<code>ORDER BY id ASC/DESC</code>) via the SAI index.</p>
       <h4>Partition-key equality inside <code>OR</code></h4>
-      <p>Today Cassandra&rsquo;s restriction planner rejects <code>OR</code> queries that mix a partition-key filter with a secondary-index branch. Lifting that limit lets Cassandra answer <code>id = 5 OR dept = 'sport'</code> by combining an SAI partition-key index lookup (or a direct single-partition read) with the SAI branch on <code>dept</code> and deduplicating matching rows.</p>
+      <p>Today Cassandra&rsquo;s restriction planner rejects <code>OR</code> queries that mix a partition-key filter with a secondary-index branch. Lifting that limit lets Cassandra answer <code>id = 5 OR dept = 'sport'</code> by combining a direct single-partition lookup (or an SAI partition-key index lookup, which for single-column partition keys builds on lifting the index-creation guard above) with the SAI branch on <code>dept</code> and deduplicating matching rows.</p>
       <h4>Limitations</h4>
-      <p>Element predicates require a non-frozen collection indexed on <code>VALUES</code> or <code>KEYS</code> (not frozen whole-collection indexes). Partition-key <code>OR</code> branches require equality (<code>=</code>) on the partition key (or an indexed partition-key column) so Cassandra avoids scanning the whole ring.</p>
+      <p>Element predicates require a non-frozen collection indexed on <code>VALUES</code> or <code>KEYS</code> (not frozen whole-collection indexes). Partition-key <code>OR</code> branches require equality (<code>=</code>) on the partition key (or an indexed partition-key column) so Cassandra avoids scanning the whole ring. Creating an SAI index on a single-column partition key requires all nodes in the cluster to support the relaxed schema check.</p>
       <details class="impl-details">
         <summary>Implementation details</summary>
-        <p>Extends <code>Parser.g</code>, <code>Operator.java</code> and <code>SingleColumnRestriction</code> for element-scoped <code>CONTAINS_LIKE</code> and <code>CONTAINS_RANGE</code> predicates executed on <code>V10DictionaryReader</code> (prefix, automaton or range scan over <code>VALUES</code>/<code>KEYS</code> indexes), followed by a single-element check in <code>FilterTree</code> against the live collection cell. Lifts the partition-key <code>OR</code> restriction in <code>StatementRestrictions</code> and <code>StorageAttachedIndexQueryPlan</code> by unioning a partition-key SAI cursor or single-partition read with the secondary-index branch. New operators are guarded by <code>RowFilter.validateForPeers</code>.</p>
+        <p>Extends <code>Parser.g</code>, <code>Operator.java</code> and <code>SingleColumnRestriction</code> for element-scoped <code>CONTAINS_LIKE</code> and <code>CONTAINS_RANGE</code> predicates executed on <code>V10DictionaryReader</code> (prefix, automaton or range scan over <code>VALUES</code>/<code>KEYS</code> indexes), followed by a single-element check in <code>FilterTree</code> against the live collection cell. Relaxes the single-column partition-key refusal in <code>CreateIndexStatement</code> specifically for SAI (guarded by <code>StorageAttachedIndex.validateSupportedByAllNodes</code>) while keeping direct primary-key routing for plain equality in <code>StatementRestrictions</code>. Lifts the partition-key <code>OR</code> restriction in <code>StatementRestrictions</code> and <code>StorageAttachedIndexQueryPlan</code> by unioning a direct single-partition read or partition-key SAI cursor with the secondary-index branch. New operators are guarded by <code>RowFilter.validateForPeers</code>.</p>
       </details>
-      <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>Operator.java</code>, <code>SingleColumnRestriction.java</code>, <code>StatementRestrictions.java</code>, <code>FilterTree.java</code>, <code>StorageAttachedIndexQueryPlan.java</code>, <code>QueryController.java</code>, <code>V10DictionaryReader.java</code></div>
+      <div class="files-line"><strong>Files:</strong> <code>CreateIndexStatement.java</code>, <code>StorageAttachedIndex.java</code>, <code>Parser.g</code>, <code>Operator.java</code>, <code>SingleColumnRestriction.java</code>, <code>StatementRestrictions.java</code>, <code>FilterTree.java</code>, <code>StorageAttachedIndexQueryPlan.java</code>, <code>QueryController.java</code>, <code>V10DictionaryReader.java</code></div>
     </article>
   </section>
 
@@ -2012,8 +2052,8 @@ ORDER BY department ASC, price DESC;</code></pre>
 
   <!-- SECTION 6: PHASED DELIVERY TABLE -->
   <section id="delivery">
-    <h2>Phased delivery plan (24 deliverables)</h2>
-    <p>Filter the 24 delivery items across four phases by phase or track. The graph above groups related work into 23 nodes while this table lists 24 deliverables, because this table combines node support checks and shared BM25 options into one Phase 0 row while breaking out Track B&rsquo;s pattern, token-pattern and collection/OR deliverables separately.</p>
+    <h2>Phased delivery plan (25 deliverables)</h2>
+    <p>Filter the 25 delivery items across four phases by phase or track. The graph above shows 23 nodes that share prerequisites while this table lists 25 deliverables, because this table combines node support checks and shared BM25 options into one Phase 0 row, breaks out Track B&rsquo;s pattern, token-pattern and collection/partition-key work separately, and includes standalone partition-key <code>IN</code> with indexed filters (which has no <code>JA</code> format prerequisite).</p>
 
     <div class="filter-panel" role="region" aria-label="Delivery table filters">
       <div class="filter-group">
@@ -2041,7 +2081,7 @@ ORDER BY department ASC, price DESC;</code></pre>
         </div>
       </div>
       <div class="filter-meta">
-        <span id="del-count">Showing 24 of 24 deliverables</span>
+        <span id="del-count">Showing 25 of 25 deliverables</span>
         <button type="button" class="btn-sm" id="del-reset">Reset</button>
       </div>
     </div>
@@ -2068,6 +2108,7 @@ ORDER BY department ASC, price DESC;</code></pre>
           <tr data-phase="1" data-track="C"><td><span class="pill pill-t1">P1</span></td><td>Filter while ranking</td><td>C</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Off by default behind a planner setting; falls back on non-<code>JA</code> segments and older nodes.</td></tr>
           <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Extend <code>ORDER BY</code></td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Uses existing <code>ORDER BY</code> node checks in mixed-version clusters.</td></tr>
           <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Deep sorted paging past 1,000 rows (Phase 1&ndash;2)</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Falls back to the 1,000-row cap until all participating nodes support sorted keyset paging.</td></tr>
+          <tr data-phase="1" data-track="B"><td><span class="pill pill-t1">P1</span></td><td>Partition-key <code>IN</code> with indexed filters (Phase 1&ndash;2)</td><td>B</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None (lifted limit)</td><td>None</td><td>Coordinator-only planner lift dispatching targeted single-partition reads; existing replicas already support row filters on single-partition reads.</td></tr>
           <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Return scores (<code>BM25_SCORE</code>, <code>SIMILARITY_SCORE</code>)</td><td>F</td><td><span class="pill pill-t3">T3*</span></td><td><span class="pill pill-sz">S</span></td><td>New selectors</td><td>None</td><td>Works with older replicas that already send ranked row scores.</td></tr>
           <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>Compress repeated keys (16 KiB Zstd dictionary)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>Index option</td><td>None</td><td>Dictionaries are written only after compatibility and peer checks confirm all nodes can read them.</td></tr>
           <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>Shorter document lengths (one byte)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Defaults to exact four-byte lengths; each segment records its own length encoding.</td></tr>
@@ -2075,7 +2116,7 @@ ORDER BY department ASC, price DESC;</code></pre>
           <tr data-phase="2" data-track="C"><td><span class="pill pill-t2">P2</span></td><td>Match some terms (<code>OR</code> / minimum)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>WITH</code> option</td><td>None</td><td>Coordinators reject these options if any participating node is too old; matching all terms stays the default.</td></tr>
           <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Patterns and typos (<code>REGEX</code>, <code>FUZZY</code>, <code>BETWEEN</code>)</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Coordinators reject <code>REGEX</code> and <code>FUZZY</code> when older nodes participate; <code>BETWEEN</code> translates to <code>&gt;=</code> and <code>&lt;=</code> on the coordinator.</td></tr>
           <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Token wildcards &amp; normalized ranges or sorting</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Coordinators reject token-pattern and normalized query forms if any participating node is too old; raw <code>LIKE</code>/<code>&lt;</code>/<code>ORDER BY</code> stay unchanged.</td></tr>
-          <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Collection element filters &amp; partition keys in <code>OR</code> (Phase 2&ndash;3)</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Coordinators reject element-scoped collection operators or mixed partition-key <code>OR</code> plans if participating nodes are too old.</td></tr>
+          <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Collection filters, single-column partition-key SAI &amp; PK in <code>OR</code> (Phase 2&ndash;3)</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax / lifted limits</td><td>None</td><td>Creating a single-column partition-key SAI index and running new collection or mixed <code>OR</code> plans wait until all participating nodes support them.</td></tr>
           <tr data-phase="2" data-track="D"><td><span class="pill pill-t2">P2</span></td><td>Search for phrases (stored word positions)</td><td>D</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>PHRASE</code> / <code>WITH</code></td><td>None</td><td>Creating a positional index is rejected until all nodes support the option and compatibility checks pass.</td></tr>
           <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Null predicates &amp; sort placement (<code>IS [NOT] NULL</code>, <code>NULLS FIRST | LAST</code>)</td><td>F</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Present-row bitsets wait for compatibility checks; coordinators reject null predicates or null sort modifiers if participating nodes are too old.</td></tr>
           <tr data-phase="3" data-track="C"><td><span class="pill pill-t3">P3</span></td><td>Share term statistics (optional extra request)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td><code>WITH</code> option</td><td>None</td><td>Rejected when older nodes lack the statistics request; local per-replica statistics stay the default.</td></tr>
@@ -2296,10 +2337,10 @@ ORDER BY department ASC, price DESC;</code></pre>
       upgrade: "Defaults to four-byte lengths behind a config flag; each segment records its own encoding.",
       files: "V10OnDiskFormat.java, V10LiteralIndexWriter.java, V10SegmentMeta.java, DocLengthsReader.java, BM25Utils.java" },
     { id: "T2_FUZZ", col: 2, row: 2, kind: "t2", phase: "Phase 2", track: "B", tier: "Tier 2", size: "M", grammar: "New syntax", proto: "None",
-      title: "Patterns, typos & tokens", sub: "FUZZY, tokens, collections",
-      desc: "Add bounded regex and spelling searches (transpositions = 1 edit), analyzed token wildcards, normalized ranges/sort, collection element filters and partition keys in OR.",
-      upgrade: "Older nodes reject new pattern, token and collection operators before running; BETWEEN translates to >= and <= on the coordinator.",
-      files: "Parser.g, Operator.java, LikePatterns.java, SingleColumnRestriction.java, StatementRestrictions.java, V10DictionaryReader.java" },
+      title: "Patterns, typos & tokens", sub: "FUZZY, tokens, PK/collections",
+      desc: "Add bounded regex and spelling searches (transpositions = 1 edit), analyzed token wildcards, normalized ranges/sort, collection element filters, single-column partition-key SAI and partition keys in OR.",
+      upgrade: "Older nodes reject new pattern, token, collection and single-column partition-key index features before running; BETWEEN translates to >= and <= on the coordinator.",
+      files: "CreateIndexStatement.java, Parser.g, Operator.java, LikePatterns.java, SingleColumnRestriction.java, StatementRestrictions.java, V10DictionaryReader.java" },
     { id: "T2_OR", col: 2, row: 3, kind: "t2", phase: "Phase 2", track: "C", tier: "Tier 2", size: "L", grammar: "WITH option", proto: "None",
       title: "Match some terms", sub: "OR or a minimum",
       desc: "Accept rows matching any term or a requested minimum. Matching every term remains the default.",
