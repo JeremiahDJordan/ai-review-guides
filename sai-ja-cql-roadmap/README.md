@@ -1,6 +1,6 @@
 # CQL search and full-text roadmap for SAI `JA`
 
-This proposal explores how Cassandra could rank search results, find phrases and misspellings, and combine keyword and vector search on ordinary tables.
+This proposal explores how Cassandra could rank search results, find phrases and misspellings, page deeply through sorted rows, filter missing values and collections, and combine keyword and vector search on ordinary tables.
 
 [Explore the queries and interactive roadmap](https://jeremiahdjordan.github.io/ai-review-guides/sai-ja-cql-roadmap/)
 
@@ -40,28 +40,33 @@ Standalone `GROUP BY` and `SELECT FACET(...)` queries return ordinary `ROWS`. Co
 2. Apply safe `WHERE` filters while ranking.
 3. Speed up `LIKE` by skipping impossible matches.
 4. Extend indexed sorting to more column types.
-5. Count directly from the index when the result is provably exact.
+5. Count directly from the index when provably exact, extending built single-predicate exact `COUNT(*)` to arbitrary `AND`/`OR` filters via segment row-ID bitsets.
 6. Compress repeated values with an optional 16 KiB Zstd dictionary.
 7. Check pages on load, fetch several terms together and optionally store shorter document lengths.
+8. Page deeply past 1,000 sorted rows (`ORDER BY col ASC/DESC`) using `(lastSortValue, lastPrimaryKey)` inside the standard CQL paging state with bounded memory.
 
 ### Tier 2 — New search options and operators
 
 1. Match any term or a minimum number using `WITH bm25_options`.
 2. Find phrases and nearby words using an index that stores word positions.
-3. Match spelling variants with `FUZZY`, patterns with `REGEX` or `RLIKE`, and inclusive ranges with `BETWEEN`.
+3. Match spelling variants with `FUZZY` (counting adjacent character transpositions as 1 edit), patterns with `REGEX` or `RLIKE`, and inclusive ranges with `BETWEEN`.
 4. Search several columns together and give selected columns more weight.
+5. Filter absent values (`IS NULL`, `IS NOT NULL`) across all indexed column types using a compact per-segment present-row bitset, and control null placement with `ORDER BY ... NULLS FIRST | NULLS LAST`.
+6. Run prefix and wildcard patterns over analyzed text tokens, and run normalized range, pattern and sort queries on non-splitting normalizers without altering raw-byte CQL comparisons.
+7. Match individual collection elements (`CONTAINS LIKE`, `CONTAINS BETWEEN`) with a live single-element check, and allow partition-key equality inside `OR`.
 
 ### Tier 3 — New queries and result columns
 
 1. Return relevance scores and highlighted passages. Scores can arrive in Phase 1, with snippets following in Phase 3.
 2. Suggest completions with approximate counts.
-3. Group results by category or numeric range, separately or alongside matching rows.
+3. Group results by category or numeric range, separately or alongside matching rows, supporting multiple facets in one read, an absent-value bucket, count-then-term ordering and more than 1,000 distinct values.
 4. Combine keyword and vector search using reciprocal rank fusion or weighted scores.
+5. Sort by multiple scalar columns (`ORDER BY col1 ASC, col2 DESC`) via filter-then-sort on selective filters or streaming the first column and sorting each tie group with keyset paging.
 
 ## Delivery plan
 
-First, agree on the `JA` storage layout, how nodes check feature support and how replicas receive BM25 options.
+First, agree on the `JA` storage layout (including present-row bitsets), how nodes check feature support and how replicas receive BM25 options.
 
 Seven tracks can then proceed as their dependencies are ready. They cover storage, pattern matching, ranking, phrase search, multi-column indexes, result columns and counts, and combining results across replicas.
 
-The interactive roadmap shows the dependencies and 19 delivery items across four phases.
+The interactive roadmap shows the dependencies and 24 delivery items across four phases.

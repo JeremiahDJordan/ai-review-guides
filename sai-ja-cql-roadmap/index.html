@@ -756,6 +756,7 @@ footer {
     <li><a class="s" href="#t1-count">2.5 Faster COUNT(*)</a></li>
     <li><a class="s" href="#t1-zstd">2.6 Shared compression</a></li>
     <li><a class="s" href="#t1-norms">2.7 Storage &amp; read waits</a></li>
+    <li><a class="s" href="#t1-paging">2.8 Deep sorted paging</a></li>
   </ol>
   <div class="toc-group">Tier 2 &middot; New Options</div>
   <ol>
@@ -763,6 +764,9 @@ footer {
     <li><a class="s" href="#t2-phrase">3.2 Phrases &amp; proximity</a></li>
     <li><a class="s" href="#t2-fuzzy">3.3 Fuzzy, REGEX &amp; BETWEEN</a></li>
     <li><a class="s" href="#t2-composite">3.4 Multi-column ranking</a></li>
+    <li><a class="s" href="#t2-nulls">3.5 Null filters &amp; sort order</a></li>
+    <li><a class="s" href="#t2-token-patterns">3.6 Token &amp; normalized queries</a></li>
+    <li><a class="s" href="#t2-collections-or">3.7 Collections &amp; PK in OR</a></li>
   </ol>
   <div class="toc-group">Tier 3 &middot; New Queries</div>
   <ol>
@@ -770,6 +774,7 @@ footer {
     <li><a class="s" href="#t3-suggest">4.2 Suggest completions</a></li>
     <li><a class="s" href="#t3-facets">4.3 Facets &amp; GROUP BY</a></li>
     <li><a class="s" href="#t3-hybrid">4.4 Hybrid vector + BM25</a></li>
+    <li><a class="s" href="#t3-multi-sort">4.5 Multi-column ORDER BY</a></li>
   </ol>
   <div class="toc-group">Delivery Plan</div>
   <ol>
@@ -781,7 +786,7 @@ footer {
   <div class="topbar">
     <div class="topbar-badges">
       <span class="badge badge-ja"><i class="sw sw-ja"></i>SAI Format JA</span>
-      <span class="badge badge-t1"><i class="sw sw-t1"></i>7 Existing-CQL Changes</span>
+      <span class="badge badge-t1"><i class="sw sw-t1"></i>8 Existing-CQL Changes</span>
       <span class="badge badge-t2"><i class="sw sw-t2"></i>7 Delivery Tracks</span>
       <span class="badge">Updated 27 December 2026</span>
     </div>
@@ -800,7 +805,7 @@ footer {
       </div>
       <div class="kpi k-t1">
         <div class="kpi-label">Tier 1 (Existing CQL)</div>
-        <div class="kpi-val">7 Features</div>
+        <div class="kpi-val">8 Features</div>
         <div class="kpi-sub">Use existing CQL syntax with no change to the client protocol</div>
       </div>
       <div class="kpi k-t2">
@@ -810,7 +815,7 @@ footer {
       </div>
       <div class="kpi k-t3">
         <div class="kpi-label">Phased Roadmap</div>
-        <div class="kpi-val">19 Deliverables</div>
+        <div class="kpi-val">24 Deliverables</div>
         <div class="kpi-sub">Four phases with mixed-version cluster checks</div>
       </div>
     </div>
@@ -842,7 +847,7 @@ footer {
   <!-- SECTION 1B: FILTERABLE CAPABILITY MATRIX -->
   <section id="matrix">
     <h2>Capability matrix</h2>
-    <p>Compare the 15 proposed capabilities by rollout tier, CQL syntax, client protocol and index storage. Most return ordinary Cassandra rows. Queries that return both search results and grouped counts need special handling, described in <a href="#t3-facets">Faceted counts</a>.</p>
+    <p>Compare the 20 proposed capabilities by rollout tier, CQL syntax, client protocol and index storage. Most return ordinary Cassandra rows. Queries that return both search results and grouped counts need special handling, described in <a href="#t3-facets">Faceted counts</a>.</p>
 
     <div class="filter-panel" role="region" aria-label="Capability matrix filters">
       <div class="filter-group">
@@ -880,7 +885,7 @@ footer {
         </div>
       </div>
       <div class="filter-meta">
-        <span id="cap-count">Showing 15 of 15 capabilities</span>
+        <span id="cap-count">Showing 20 of 20 capabilities</span>
         <button type="button" class="btn-sm" id="cap-reset">Reset</button>
       </div>
     </div>
@@ -933,7 +938,7 @@ footer {
           <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
             <td><a href="#t1-count">Count matching rows</a></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
-            <td>Use stored counts when exact, otherwise verify the necessary rows.</td>
+            <td>Use stored counts and segment row-ID bitsets for exact <code>AND</code>/<code>OR</code> counts when safe, otherwise verify the necessary rows.</td>
             <td>No change to <code>JA</code></td>
             <td>None (optional approx.)</td>
             <td>None</td>
@@ -951,6 +956,14 @@ footer {
             <td><span class="pill pill-t1">Tier 1</span></td>
             <td>Check pages as they load, fetch terms together and optionally store shorter document lengths.</td>
             <td>Optional document-length encoding</td>
+            <td>None</td>
+            <td>None</td>
+          </tr>
+          <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
+            <td><a href="#t1-paging">Page past 1,000 sorted rows</a></td>
+            <td><span class="pill pill-t1">Tier 1</span></td>
+            <td>Resume sorted reads from the last value and primary key in the standard paging state with bounded memory.</td>
+            <td>No change to <code>JA</code></td>
             <td>None</td>
             <td>None</td>
           </tr>
@@ -973,7 +986,7 @@ footer {
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="none">
             <td><a href="#t2-fuzzy">Match patterns, typos and ranges</a></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
-            <td>Match spelling variants or regular expressions. <code>BETWEEN</code> uses inclusive range comparisons.</td>
+            <td>Match spelling variants (transpositions count as 1 edit) or regular expressions. <code>BETWEEN</code> uses inclusive range comparisons.</td>
             <td>No change to <code>JA</code></td>
             <td><code>REGEX</code>, <code>FUZZY(...)</code>, <code>BETWEEN</code></td>
             <td>None</td>
@@ -984,6 +997,30 @@ footer {
             <td>Search one index and give selected columns more weight.</td>
             <td>Terms and lengths stored by column</td>
             <td>Tuple <code>ORDER BY</code> + <code>bm25_options</code></td>
+            <td>None</td>
+          </tr>
+          <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="additive">
+            <td><a href="#t2-nulls">Filter missing values and control null order</a></td>
+            <td><span class="pill pill-t2">Tier 2</span></td>
+            <td>Track present rows per segment so <code>IS NULL</code>, <code>IS NOT NULL</code> and <code>NULLS FIRST | LAST</code> work across indexed types.</td>
+            <td>Per-segment present-row bitset (1 bit/row max)</td>
+            <td><code>IS [NOT] NULL</code>, <code>NULLS FIRST | LAST</code></td>
+            <td>None</td>
+          </tr>
+          <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="none">
+            <td><a href="#t2-token-patterns">Token wildcards and normalized ranges or sort</a></td>
+            <td><span class="pill pill-t2">Tier 2</span></td>
+            <td>Run prefix or wildcard scans on analyzed tokens, and range, pattern or sort queries on non-splitting normalizers.</td>
+            <td>No change to <code>JA</code></td>
+            <td>Token-pattern &amp; normalized forms</td>
+            <td>None</td>
+          </tr>
+          <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="none">
+            <td><a href="#t2-collections-or">Collection element filters and partition keys in <code>OR</code></a></td>
+            <td><span class="pill pill-t2">Tier 2</span></td>
+            <td>Match one collection element against <code>LIKE</code> or range bounds, and allow partition-key equality as an <code>OR</code> branch.</td>
+            <td>No change to <code>JA</code></td>
+            <td><code>CONTAINS LIKE</code> / <code>BETWEEN</code>, planner lift</td>
             <td>None</td>
           </tr>
           <tr data-tier="3" data-grammar="grammar" data-proto="none" data-disk="none">
@@ -1005,7 +1042,7 @@ footer {
           <tr data-tier="3" data-grammar="grammar" data-proto="optional-ext" data-disk="none">
             <td><a href="#t3-facets">Count results by category or range</a></td>
             <td><span class="pill pill-t3">Tier 3</span></td>
-            <td>Group matches by value or numeric interval.</td>
+            <td>Group matches across one or more fields or numeric intervals in one read, including absent values and over 1,000 values.</td>
             <td>No change to <code>JA</code></td>
             <td><code>GROUP BY</code> / <code>FACET BY</code></td>
             <td>Standalone queries return <code>ROWS</code>. Combined results use <code>custom_payload</code> on v4/v5 or the proposed multi-result <code>RESULT</code> on v6+.</td>
@@ -1016,6 +1053,14 @@ footer {
             <td>Merge two ranked lists by position or by weighted scores.</td>
             <td>No change to <code>JA</code></td>
             <td><code>ORDER BY RRF</code> / <code>HYBRID</code></td>
+            <td>None (ordinary <code>ROWS</code>)</td>
+          </tr>
+          <tr data-tier="3" data-grammar="grammar" data-proto="none" data-disk="none">
+            <td><a href="#t3-multi-sort">Sort by multiple scalar columns</a></td>
+            <td><span class="pill pill-t3">Tier 3</span></td>
+            <td>Filter-then-sort selective queries or stream the first column and sort each tie group with keyset paging.</td>
+            <td>No change to <code>JA</code></td>
+            <td>Multi-column <code>ORDER BY</code></td>
             <td>None (ordinary <code>ROWS</code>)</td>
           </tr>
         </tbody>
@@ -1033,7 +1078,7 @@ footer {
       <div class="filter-group">
         <span class="filter-label">Track</span>
         <div class="seg-bar" id="dag-track-bar">
-          <button type="button" class="seg-btn active" data-dag-track="all">All (20)</button>
+          <button type="button" class="seg-btn active" data-dag-track="all">All (23)</button>
           <button type="button" class="seg-btn" data-dag-track="Core">Core (P0)</button>
           <button type="button" class="seg-btn" data-dag-track="A">A: Storage</button>
           <button type="button" class="seg-btn" data-dag-track="B">B: Patterns</button>
@@ -1051,7 +1096,7 @@ footer {
 
     <figure class="dag-fig">
       <div class="svg-scroll">
-        <svg id="dag-svg" viewBox="0 0 1180 776" role="img" aria-label="Interactive dependency graph from Phase 0 prerequisites to Phases 1 through 3 across seven delivery tracks">
+        <svg id="dag-svg" viewBox="0 0 1180 866" role="img" aria-label="Interactive dependency graph from Phase 0 prerequisites to Phases 1 through 3 across seven delivery tracks">
           <defs>
             <marker id="mk-bus" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
               <path d="M1,1.5 L9,5 L1,8.5 Z" fill="var(--neu)"></path>
@@ -1078,23 +1123,23 @@ footer {
 
             <rect class="dag-col-hdr" x="330" y="12" width="210" height="40" rx="7"></rect>
             <text class="dag-col-title" x="435" y="29" text-anchor="middle">Phase 1: Existing CQL &amp; scores</text>
-            <text class="dag-col-sub" x="435" y="44" text-anchor="middle">Tier 1 &amp; score columns</text>
+            <text class="dag-col-sub" x="435" y="44" text-anchor="middle">Tier 1, paging &amp; scores</text>
 
             <rect class="dag-col-hdr" x="636" y="12" width="210" height="40" rx="7"></rect>
             <text class="dag-col-title" x="741" y="29" text-anchor="middle">Phase 2: Storage &amp; options</text>
-            <text class="dag-col-sub" x="741" y="44" text-anchor="middle">Compression, OR, phrases</text>
+            <text class="dag-col-sub" x="741" y="44" text-anchor="middle">Compression, OR, phrases, nulls</text>
 
             <rect class="dag-col-hdr" x="942" y="12" width="210" height="40" rx="7"></rect>
             <text class="dag-col-title" x="1047" y="29" text-anchor="middle">Phase 3: Multi-column &amp; new</text>
-            <text class="dag-col-sub" x="1047" y="44" text-anchor="middle">Fields, suggest, facets, RRF</text>
+            <text class="dag-col-sub" x="1047" y="44" text-anchor="middle">Fields, facets, RRF, multi-sort</text>
           </g>
 
           <!-- Populated via JS with orthogonal paths -->
           <g id="dag-edges"></g>
           <g id="dag-nodes"></g>
 
-          <!-- Legend strip at y=740..768 (strictly below bottom bus y=704) -->
-          <g id="dag-legend" transform="translate(24, 742)">
+          <!-- Legend strip at y=832..858 (strictly below bottom bus y=794) -->
+          <g id="dag-legend" transform="translate(24, 832)">
             <rect x="0" y="2" width="12" height="12" rx="3" fill="var(--ja)"></rect>
             <text class="node-sub" x="18" y="12">Prerequisite (P0)</text>
 
@@ -1154,7 +1199,7 @@ footer {
       <div class="mini-card safe-c">
         <h4>Shared prerequisites (Phase 0)</h4>
         <ul>
-          <li><strong>Finalize <code>JA</code> storage fields:</strong> Agree on how <code>JA</code> records compression dictionaries, optional one-byte document lengths, word positions and per-column lengths, along with compatibility checks. Changing the default format from <code>GA</code> to <code>JA</code> remains an open decision.</li>
+          <li><strong>Finalize <code>JA</code> storage fields:</strong> Agree on how <code>JA</code> records compression dictionaries, optional one-byte document lengths, word positions, per-column lengths and present-row bitsets, along with compatibility checks. Changing the default format from <code>GA</code> to <code>JA</code> remains an open decision.</li>
           <li><strong>Check node support in mixed-version clusters:</strong> Register each new operator, option and internal request in one place so a coordinator rejects unsupported queries before contacting older nodes.</li>
           <li><strong>Share one BM25 options format:</strong> Use one extensible format for <code>WITH bm25_options</code> so matching rules, phrase settings, spelling tolerance and field weights do not conflict on the wire.</li>
         </ul>
@@ -1164,11 +1209,11 @@ footer {
         <p>Seven tracks can proceed in parallel once their prerequisites are ready:</p>
         <ul>
           <li><strong>Track A (Storage):</strong> Batched term reads, 16 KiB Zstd dictionaries and optional one-byte document lengths.</li>
-          <li><strong>Track B (Patterns):</strong> Faster <code>LIKE</code>, plus <code>REGEX</code>, <code>FUZZY</code> and <code>BETWEEN</code>.</li>
+          <li><strong>Track B (Patterns):</strong> Faster <code>LIKE</code>, <code>REGEX</code>, <code>FUZZY</code>, <code>BETWEEN</code>, token/normalized queries, collection element filters and partition keys in <code>OR</code>.</li>
           <li><strong>Track C (Ranking):</strong> Filtering while ranking, <code>OR</code> / minimum matches and optional shared term statistics.</li>
           <li><strong>Track D (Phrases):</strong> Optional stored word positions and phrase or proximity queries.</li>
           <li><strong>Track E (Multi-column):</strong> Indexing several columns together and weighting matches by column.</li>
-          <li><strong>Track F (Results &amp; counts):</strong> Exact <code>COUNT(*)</code>, relevance scores, snippets and wider <code>ORDER BY</code> support.</li>
+          <li><strong>Track F (Results &amp; counts):</strong> Exact <code>COUNT(*)</code>, deep sorted paging, null predicates/sorting, multi-column <code>ORDER BY</code>, scores and snippets.</li>
           <li><strong>Track G (Cross-replica):</strong> Completion suggestions, category or range counts and hybrid text + vector search.</li>
         </ul>
       </div>
@@ -1336,11 +1381,11 @@ SELECT id, name FROM catalog WHERE category = 'books' ORDER BY name DESC LIMIT 5
       <pre><code>SELECT COUNT(*) FROM events WHERE status = 'OPEN';
 SELECT COUNT(*) FROM metrics WHERE latency_ms &gt;= 100 AND latency_ms &lt; 500;</code></pre>
       <h4>Why stored counts cannot always be used directly</h4>
-      <p>Today <code>SELECT COUNT(*)</code> reads every matching row from the base table. <code>JA</code> stores counts for indexed values and numeric ranges, yet adding those counts can give the wrong answer when a row has been updated, deleted or expired, appears in several files, belongs to a collection or analyzed column, or requires reconciliation across replicas at higher consistency levels.</p>
+      <p>Today <code>SELECT COUNT(*)</code> reads every matching row from the base table. Single-predicate opt-in exact <code>COUNT(*)</code> is already built, and Phase 2 extends exact index counting to arbitrary <code>AND</code> and <code>OR</code> filters using per-segment row-ID bitset intersection and union. Even so, adding stored counts blindly can give the wrong answer when a row has been updated, deleted or expired, appears in several files, belongs to a collection or analyzed column, or requires reconciliation across replicas at higher consistency levels.</p>
       <div class="three-col">
         <div class="mini-card safe-a">
           <h4>Count directly from the index</h4>
-          <p>Used only when Cassandra can prove that every matching row is live and counted once: consistency level <code>ONE</code>, <code>LOCAL_ONE</code> or <code>NODE_LOCAL</code>; a single unanalyzed, non-collection equality or range filter; an empty memtable for the token range; at most one SSTable per disjoint token range; and zero deletions or TTL expirations.</p>
+          <p>Used only when Cassandra can prove that every matching row is live and counted once: consistency level <code>ONE</code>, <code>LOCAL_ONE</code> or <code>NODE_LOCAL</code>; unanalyzed, non-collection predicates (single predicate today, or arbitrary <code>AND</code>/<code>OR</code> combinations in Phase 2 via segment row-ID bitsets); an empty memtable for the token range; at most one SSTable per disjoint token range; and zero deletions or TTL expirations.</p>
         </div>
         <div class="mini-card safe-b">
           <h4>Read only the columns needed</h4>
@@ -1353,7 +1398,7 @@ SELECT COUNT(*) FROM metrics WHERE latency_ms &gt;= 100 AND latency_ms &lt; 500;
       </div>
       <details class="impl-details">
         <summary>Implementation details</summary>
-        <p>Replaces full-row streaming through <code>AggregateFcts.countRowsFunction</code>. Exact index-only counts sum <code>V10SectionB</code> counts and <code>V10DictionaryReader.auxLevelCounts</code> in O(log N) I/O when <code>maxLocalDeletionTime == Cell.NO_DELETION_TIME</code> and no partition or range deletions exist. The verified path restricts <code>ColumnFilter</code> to columns referenced by <code>FilterTree</code> and deduplicates via <code>PrimaryKeyMap</code>.</p>
+        <p>Replaces full-row streaming through <code>AggregateFcts.countRowsFunction</code>. Single-predicate exact index counts sum <code>V10SectionB</code> counts and <code>V10DictionaryReader.auxLevelCounts</code> in O(log N) I/O when <code>maxLocalDeletionTime == Cell.NO_DELETION_TIME</code> and no partition or range deletions exist; Phase 2 extends this to arbitrary <code>AND</code>/<code>OR</code> filters via <code>V10RowIdSet</code> bitset intersection and union per segment. The verified path restricts <code>ColumnFilter</code> to columns referenced by <code>FilterTree</code> and deduplicates via <code>PrimaryKeyMap</code>.</p>
       </details>
       <div class="files-line"><strong>Files:</strong> <code>V10DictionaryReader.java</code>, <code>V10SectionB.java</code>, <code>StorageAttachedIndexSearcher.java</code>, <code>QueryController.java</code>, <code>SelectStatement.java</code></div>
     </article>
@@ -1412,6 +1457,32 @@ WITH OPTIONS = {
         <p>Page checks use <code>V10OnDiskFormat.pageCheckFor</code>, <code>V10PageChecksums</code> and <code>InlinePageCheck</code> at bytes <code>4092..4095</code>. Multi-term batching wires existing <code>V10DictionaryReader.probeTermsToLeaves</code>, <code>askLeafBlocks</code> and <code>askExternalPostings</code> into <code>V10LiteralIndexSearcher.orderByBM25</code> (plus <code>:</code> and <code>IN</code>). Optional one-byte lengths reuse <code>V10Bm25Impacts.encodeNorm</code> (<code>SmallFloat</code>) with a <code>V10SegmentMeta</code> encoding tag and uniform <code>BM25Utils</code> decoding so scores stay consistent across segments.</p>
       </details>
       <div class="files-line"><strong>Files:</strong> <code>V10LiteralIndexSearcher.java</code>, <code>V10OnDiskFormat.java</code>, <code>V10LiteralIndexWriter.java</code>, <code>V10SegmentMeta.java</code>, <code>DocLengthsReader.java</code>, <code>BM25Utils.java</code></div>
+    </article>
+
+    <article class="feat-card tier1" id="t1-paging">
+      <div class="feat-head">
+        <h3>2.8 Page past 1,000 sorted rows (<code>ORDER BY col ASC/DESC</code>)</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t1">Tier 1</span>
+          <span class="pill pill-ja">Track F</span>
+          <span class="pill">Phase 1&ndash;2 &middot; M</span>
+        </div>
+      </div>
+      <p>Pages through arbitrarily deep sorted results with bounded memory using standard CQL driver paging.</p>
+      <pre><code>-- Standard CQL paging loop using fetch size (no new syntax or client protocol change)
+SELECT id, sku, name FROM catalog
+WHERE category = 'books'
+ORDER BY name ASC;</code></pre>
+      <h4>Available today and proposed change</h4>
+      <p>Today every SAI <code>ORDER BY</code> query is capped at <code>LIMIT &lt;= 1,000</code> because the coordinator gathers all top candidates in one pass.</p>
+      <p>For deterministic value sorting (<code>ORDER BY col ASC/DESC</code>), Cassandra would encode the last returned sort value and primary key inside the standard CQL paging state. On each next-page request, replicas resume directly at that cursor inside the sorted <code>JA</code> dictionary using memory proportional only to the page size. Rows sharing an equal sort value across a page boundary are ordered by primary key, so pages neither duplicate nor skip rows.</p>
+      <h4>Limitations</h4>
+      <p>Applies to deterministic value sorting (<code>ORDER BY col ASC/DESC</code>), not relevance-ranked BM25 or vector ANN queries. Concurrent writes that change a row&rsquo;s sort value between pages can move that row across page boundaries, matching Cassandra&rsquo;s existing non-snapshot paging behavior.</p>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Extends <code>PagingState</code> and <code>ReadCommand</code> continuation bounds with <code>(lastSortValue, lastPrimaryKey)</code> for <code>ORDER_BY_ASC</code> and <code>ORDER_BY_DESC</code> reads, lifting the <code>MAX_TOP_K</code> (1,000) ceiling. Replicas seek <code>V10DictionaryReader.orderedPostings</code> directly to <code>lastSortValue</code> and skip rows <code>&lt;= lastPrimaryKey</code> (for <code>ASC</code>) or <code>&gt;= lastPrimaryKey</code> (for <code>DESC</code>) within the equal-value bucket before merging in <code>TopKProcessor</code> with O(page size) memory. Guarded by a peer feature-version check in mixed-version clusters, falling back to the 1,000-row cap until all participating nodes support sorted keyset paging.</p>
+      </details>
+      <div class="files-line"><strong>Files:</strong> <code>PagingState.java</code>, <code>ReadCommand.java</code>, <code>SelectStatement.java</code>, <code>QueryController.java</code>, <code>TopKProcessor.java</code>, <code>V10DictionaryReader.java</code>, <code>V10LiteralIndexSearcher.java</code>, <code>V10NumericIndexSearcher.java</code></div>
     </article>
   </section>
 
@@ -1540,7 +1611,7 @@ SELECT id FROM articles WHERE PHRASE(body, 'distributed database', 3);</code></p
           <span class="pill">Phase 2 &middot; M</span>
         </div>
       </div>
-      <p><code>FUZZY</code> accepts a limited number of spelling differences. <code>REGEX</code> matches a pattern. <code>BETWEEN</code> provides a shorter way to write inclusive lower and upper bounds.</p>
+      <p><code>FUZZY</code> accepts a limited number of spelling differences, counting adjacent-character transpositions (such as <code>teh</code> for <code>the</code>) as one edit at no extra traversal cost. <code>REGEX</code> matches a pattern. <code>BETWEEN</code> provides a shorter way to write inclusive lower and upper bounds.</p>
       <p><code>FUZZY</code> and <code>REGEX</code> reuse <code>JA</code>&rsquo;s pattern-skipping index traversal. <code>BETWEEN</code> is different because the coordinator translates it directly into existing <code>&gt;=</code> and <code>&lt;=</code> comparisons without adding a new replica operator.</p>
 
       <div class="syntax-box" data-syntax-group="fuz">
@@ -1581,13 +1652,13 @@ SELECT id FROM metrics WHERE latency_ms BETWEEN 100 AND 500;</code></pre>
         <p><strong>Safety limits to prevent expensive scans:</strong></p>
         <ul>
           <li><strong>Pattern complexity:</strong> Cap automaton determinization at 10,000 states, reuse the 32 MiB bounded pattern cache and disable expensive regex intersection and complement operators.</li>
-          <li><strong>Permitted spelling edits:</strong> Cap <code>max_edits &lt;= 2</code>, requiring at least 3 code points for 1 edit and at least 5 code points (or <code>prefix_length &gt;= 1</code>) for 2 edits.</li>
+          <li><strong>Permitted spelling edits:</strong> Cap <code>max_edits &lt;= 2</code> with Damerau-Levenshtein transpositions counted as 1 edit, requiring at least 3 code points for 1 edit and at least 5 code points (or <code>prefix_length &gt;= 1</code>) for 2 edits.</li>
           <li><strong>Expanded terms and timeouts:</strong> Cap matched variants per query term via <code>sai_max_automaton_term_expansions</code> (default 50 for fuzzy BM25) and check query timeouts periodically during traversal.</li>
         </ul>
       </div>
       <details class="impl-details">
         <summary>Implementation details</summary>
-        <p>Compiles Lucene <code>RegExp</code> (disabling <code>RegExp.INTERSECTION</code> and <code>RegExp.COMPLEMENT</code>) and <code>LevenshteinAutomata</code> with <code>Operations.DEFAULT_DETERMINIZE_WORK_LIMIT</code> (10,000 states) in <code>LikePatterns</code>&rsquo;s 32 MiB <code>Caffeine</code> cache, executing via <code>Expression.Op.AUTOMATON</code>, <code>V10UpperTrie.collectAutomatonBlocks</code>, <code>DfaLiveTable</code> and <code>scanAutomatonTerms</code> with periodic <code>QueryContext.checkpointPeriodically</code> calls. <code>BETWEEN</code> desugars in <code>Parser.g</code> to <code>GTE</code> + <code>LTE</code>.</p>
+        <p>Compiles Lucene <code>RegExp</code> (disabling <code>RegExp.INTERSECTION</code> and <code>RegExp.COMPLEMENT</code>) and <code>LevenshteinAutomata</code> (with <code>withTranspositions = true</code>, zero extra cost on the automaton walk) using <code>Operations.DEFAULT_DETERMINIZE_WORK_LIMIT</code> (10,000 states) in <code>LikePatterns</code>&rsquo;s 32 MiB <code>Caffeine</code> cache, executing via <code>Expression.Op.AUTOMATON</code>, <code>V10UpperTrie.collectAutomatonBlocks</code>, <code>DfaLiveTable</code> and <code>scanAutomatonTerms</code> with periodic <code>QueryContext.checkpointPeriodically</code> calls. <code>BETWEEN</code> desugars in <code>Parser.g</code> to <code>GTE</code> + <code>LTE</code>.</p>
       </details>
       <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>Lexer.g</code>, <code>Operator.java</code>, <code>LikePatterns.java</code>, <code>SingleColumnRestriction.java</code>, <code>Expression.java</code>, <code>IndexContext.java</code>, <code>StorageAttachedIndexQueryPlan.java</code>, <code>RowFilter.java</code>, <code>V10DictionaryReader.java</code>, <code>V10Bm25Scorer.java</code></div>
     </article>
@@ -1648,6 +1719,139 @@ ORDER BY (title^3, body^1) BM25 OF 'raft consensus' LIMIT 10;</code></pre>
         <p><code>Parser.g:893-898</code> and <code>CreateIndexStatement.java:203-214</code> already parse multi-column targets for <code>CREATE CUSTOM INDEX</code>; today <code>StorageAttachedIndex.validateOptions</code> (line 588) rejects comma-separated targets and <code>IndexContext</code> holds one <code>ColumnMetadata</code>. Prefixing terms with a 1-byte <code>fieldId</code> (<code>0..254</code>) stores all columns in one <code>TERMS_DATA</code> + <code>POSTING_LISTS</code> pair while <code>V10PostingsWriter.setEncodedNorms(byte[])</code> switches per-field length arrays mid-segment. Initial scoring evaluates <code>sum_f w_f * BM25(q, f)</code> (multiplying each field-term&rsquo;s IDF by <code>w_f</code> so block-max bounds stay exact); later BM25F applies <code>x / (k1 + x)</code> to combined weighted frequencies.</p>
       </details>
       <div class="files-line"><strong>Files:</strong> <code>StorageAttachedIndex.java</code>, <code>IndexContext.java</code>, <code>TargetParser.java</code>, <code>Parser.g</code>, <code>Ordering.java</code>, <code>RowFilter.java</code>, <code>Orderer.java</code>, <code>V10DictionaryWriter.java</code>, <code>V10DictionaryReader.java</code>, <code>V10LiteralIndexWriter.java</code>, <code>V10Bm25Scorer.java</code>, <code>TopKProcessor.java</code></div>
+    </article>
+
+    <!-- 3.5 Null predicates and sort order -->
+    <article class="feat-card tier2" id="t2-nulls">
+      <div class="feat-head">
+        <h3>3.5 Filter missing values and control null order (<code>IS NULL</code>, <code>IS NOT NULL</code>, <code>NULLS FIRST | LAST</code>)</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t2">Tier 2</span>
+          <span class="pill pill-ja">Track F</span>
+          <span class="pill">Phase 2 &middot; M</span>
+        </div>
+      </div>
+      <p>Finds rows where an indexed column is present or absent, composes absence checks with <code>AND</code> and <code>OR</code>, and places absent values at the start or end of sorted results.</p>
+
+      <div class="syntax-box" data-syntax-group="nulls">
+        <div class="syntax-header">
+          <span class="filter-label">Compare CQL syntax options</span>
+          <div class="seg-bar">
+            <button type="button" class="seg-btn active t2-tab" data-syn="null-a">A: IS [NOT] NULL &amp; NULLS FIRST | LAST (Rec.)</button>
+            <button type="button" class="seg-btn" data-syn="null-b">B: Application sentinel values</button>
+          </div>
+        </div>
+        <div class="syntax-pane active" data-pane="null-a">
+          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL syntax: Standard SQL clauses</span><span class="pill pill-t1">Client protocol: None</span><span>Preserves CQL&rsquo;s existing three-valued <code>!=</code> semantics while making absence explicit.</span></div>
+          <pre><code>-- Works across scalars, blobs, analyzed text, vectors and collections
+SELECT id, title FROM articles WHERE summary IS NOT NULL;
+
+-- Combine != with IS NULL while keeping CQL three-valued != semantics
+SELECT id, name FROM items WHERE dept != 'sport' OR dept IS NULL;
+
+-- Place absent values explicitly in sorted results
+SELECT id, price FROM products
+ORDER BY price ASC NULLS LAST LIMIT 50;</code></pre>
+        </div>
+        <div class="syntax-pane" data-pane="null-b">
+          <div class="syntax-meta"><span class="pill pill-bad">Not recommended</span><span class="pill">CQL syntax: None</span><span class="pill pill-t1">Client protocol: None</span><span>Forces schemas to invent fake placeholder values per type.</span></div>
+          <pre><code>SELECT id, price FROM products WHERE price != -1 ORDER BY price ASC LIMIT 50;</code></pre>
+          <p class="note">Sentinel values distort range queries, sorting and aggregations, and do not generalize to blobs, vectors or collections.</p>
+        </div>
+      </div>
+
+      <h4>How <code>JA</code> tracks present rows</h4>
+      <p>Each <code>JA</code> segment stores a compact present-row bitset (at most 1 bit per row, or a single 1-bit <code>all present</code> flag when no rows in the segment are null). Because presence is recorded per row independently of term encoding, <code>col IS NOT NULL</code> works across every indexed column type (scalars, <code>blob</code>, analyzed text, vectors and collections). <code>col IS NULL</code> composes with <code>AND</code> and <code>OR</code>, including <code>(dept != 'sport' OR dept IS NULL)</code>, while reconciling against live rows for newer writes or deletions.</p>
+      <h4>Sorted null placement</h4>
+      <p>For <code>ORDER BY col ASC/DESC NULLS FIRST | NULLS LAST</code>, Cassandra streams non-null values from <code>JA</code> and absent-value rows from the primary-key map minus present rows in primary-key tiebreak order. When <code>NULLS LAST</code> is requested and <code>LIMIT</code> is already satisfied by non-null rows, Cassandra never touches absent rows.</p>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Adds a per-segment present-row bitmap in <code>V10SegmentMeta</code> / <code>TERMS_DATA</code> (omitted when the 1-bit <code>all_present</code> flag is set). <code>IS NOT NULL</code> walks the bitmap directly; <code>IS NULL</code> complements it over the segment row-ID range and reconciles tombstones and newer SSTables before returning. <code>NULLS FIRST | LAST</code> chains <code>V10DictionaryReader.orderedPostings</code> with the absent-row complement walked via <code>PrimaryKeyMap</code> in primary-key order. Guarded by <code>MessagingService</code> peer checks and <code>StorageCompatibilityMode</code>.</p>
+      </details>
+      <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>Operator.java</code>, <code>SingleColumnRestriction.java</code>, <code>Ordering.java</code>, <code>V10SegmentMeta.java</code>, <code>V10LiteralIndexWriter.java</code>, <code>V10NumericIndexWriter.java</code>, <code>QueryController.java</code>, <code>PrimaryKeyMap.java</code></div>
+    </article>
+
+    <!-- 3.6 Token wildcards and normalized queries -->
+    <article class="feat-card tier2" id="t2-token-patterns">
+      <div class="feat-head">
+        <h3>3.6 Wildcard patterns on analyzed text and normalized ranges or sorting</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t2">Tier 2</span>
+          <span class="pill pill-ja">Track B</span>
+          <span class="pill">Phase 2 &middot; M</span>
+        </div>
+      </div>
+      <p>Matches word prefixes and wildcards inside analyzed full-text columns, and runs case-insensitive or normalized range, pattern and sort queries without changing standard raw-byte CQL behavior.</p>
+
+      <div class="syntax-box" data-syntax-group="tok">
+        <div class="syntax-header">
+          <span class="filter-label">Compare CQL syntax options</span>
+          <div class="seg-bar">
+            <button type="button" class="seg-btn active t2-tab" data-syn="tok-a">A: Explicit token &amp; normalized forms (Rec.)</button>
+            <button type="button" class="seg-btn" data-syn="tok-b">B: Implicitly change LIKE / &lt; / ORDER BY</button>
+          </div>
+        </div>
+        <div class="syntax-pane active" data-pane="tok-a">
+          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL syntax: Explicit operators/options</span><span class="pill pill-t1">Client protocol: None</span><span>Keeps raw-byte CQL <code>LIKE</code>, <code>&lt;</code> and <code>ORDER BY</code> predictable regardless of index options.</span></div>
+          <pre><code>-- Prefix and wildcard matching over analyzed text tokens
+SELECT id, title FROM articles WHERE TOKEN_LIKE(body, 'distrib%');
+SELECT id, title FROM articles WHERE TOKEN_LIKE(body, 'arch_tect%');
+
+-- Non-splitting normalizer (case-insensitive whole values, no tokenizer)
+CREATE INDEX idx_name_ci ON users (name) USING 'sai'
+WITH OPTIONS = {'case_sensitive': 'false', 'normalize': 'true'};
+
+-- Explicit normalized range, pattern and sort (raw &lt;, LIKE and ORDER BY stay byte-ordered)
+SELECT id, name FROM users
+WHERE NORMALIZED(name) &gt;= 'alice' AND NORMALIZED(name) &lt; 'bob'
+ORDER BY NORMALIZED(name) ASC LIMIT 50;</code></pre>
+        </div>
+        <div class="syntax-pane" data-pane="tok-b">
+          <div class="syntax-meta"><span class="pill pill-bad">Not recommended</span><span class="pill">CQL syntax: None</span><span class="pill pill-t1">Client protocol: None</span><span>Changes query results silently when an index is added, altered or dropped.</span></div>
+          <pre><code>SELECT id, name FROM users WHERE name &gt;= 'alice' ORDER BY name ASC LIMIT 50;</code></pre>
+          <p class="note">Standard CQL <code>&lt;</code>, <code>LIKE</code> and <code>ORDER BY</code> compare raw column bytes; silently switching them to case-insensitive order breaks CQL&rsquo;s index-independence contract.</p>
+        </div>
+      </div>
+
+      <h4>How Cassandra would run it</h4>
+      <p>On analyzed text columns, the token-pattern operator normalizes literal fragments without splitting on wildcard characters, then runs <code>JA</code>&rsquo;s prefix or pattern scan across the indexed token dictionary while preserving whole-value <code>LIKE</code> semantics. For non-splitting normalizers (such as <code>case_sensitive: false</code> without a tokenizer, where each value maps to one normalized string), explicit normalized forms run range, pattern and sort queries directly on <code>JA</code>&rsquo;s ordered dictionary.</p>
+      <h4>Limitations</h4>
+      <p>Normalized whole-value ranges and sorting apply only to non-splitting normalizers because tokenized columns do not preserve whole-value order. Wildcard token patterns inherit the automaton state, term-expansion and timeout limits from <a href="#t2-fuzzy">&sect;3.3</a>.</p>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Routes token wildcard queries through <code>IndexAnalyzer</code> normalization (preserving <code>%</code> and <code>_</code> without splitting) into <code>V10DictionaryReader.visitPrefix</code> and <code>collectAutomatonBlocks</code> / <code>DfaLiveTable</code>. For non-splitting normalizers (<code>!analyzer.splitsTokens()</code>), <code>IndexContext</code> permits explicit normalized <code>Expression.Op.RANGE</code>, <code>AUTOMATON</code> and <code>ORDER_BY_ASC</code>/<code>DESC</code> scans over normalized terms in <code>JA</code> while leaving raw-byte <code>LIKE</code>, range and sort verification unchanged. Guarded by <code>RowFilter.validateForPeers</code>.</p>
+      </details>
+      <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>Operator.java</code>, <code>SingleColumnRestriction.java</code>, <code>IndexContext.java</code>, <code>Expression.java</code>, <code>LikePatterns.java</code>, <code>V10DictionaryReader.java</code>, <code>V10LiteralIndexSearcher.java</code></div>
+    </article>
+
+    <!-- 3.7 Collection element filters and partition-key equality in OR -->
+    <article class="feat-card tier2" id="t2-collections-or">
+      <div class="feat-head">
+        <h3>3.7 Filter collection elements and combine partition keys with <code>OR</code></h3>
+        <div class="feat-tags">
+          <span class="pill pill-t2">Tier 2</span>
+          <span class="pill pill-ja">Track B</span>
+          <span class="pill">Phase 2&ndash;3 &middot; M</span>
+        </div>
+      </div>
+      <p>Matches individual elements of non-frozen collections using <code>LIKE</code> or range bounds, and lets <code>WHERE</code> combine a partition-key equality check with an indexed filter inside <code>OR</code>.</p>
+      <pre><code>-- Element-scoped pattern and range predicates on non-frozen set, list or map VALUES/KEYS
+SELECT id, tags FROM articles WHERE tags CONTAINS LIKE 're%';
+SELECT id, prices FROM products WHERE prices CONTAINS BETWEEN 10 AND 20;
+
+-- Partition-key equality as a branch of OR
+SELECT id, name FROM items WHERE id = 5 OR dept = 'sport';</code></pre>
+      <h4>Collection element predicates</h4>
+      <p>Non-frozen <code>set</code>, <code>list</code> and map <code>VALUES</code>/<code>KEYS</code> indexes store each element in <code>JA</code>&rsquo;s sorted dictionary. Element-scoped <code>LIKE</code> and range predicates run directly on that index, then verify live rows with a single-element check so that one element satisfies both bounds (for example, a row containing <code>[5, 25]</code> does not match <code>prices CONTAINS BETWEEN 10 AND 20</code>).</p>
+      <h4>Partition-key equality inside <code>OR</code></h4>
+      <p>Today Cassandra&rsquo;s restriction planner rejects <code>OR</code> queries that mix a partition-key filter with a secondary-index branch. Lifting that limit lets Cassandra answer <code>id = 5 OR dept = 'sport'</code> by combining an SAI partition-key index lookup (or a direct single-partition read) with the SAI branch on <code>dept</code> and deduplicating matching rows.</p>
+      <h4>Limitations</h4>
+      <p>Element predicates require a non-frozen collection indexed on <code>VALUES</code> or <code>KEYS</code> (not frozen whole-collection indexes). Partition-key <code>OR</code> branches require equality (<code>=</code>) on the partition key (or an indexed partition-key column) so Cassandra avoids scanning the whole ring.</p>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Extends <code>Parser.g</code>, <code>Operator.java</code> and <code>SingleColumnRestriction</code> for element-scoped <code>CONTAINS_LIKE</code> and <code>CONTAINS_RANGE</code> predicates executed on <code>V10DictionaryReader</code> (prefix, automaton or range scan over <code>VALUES</code>/<code>KEYS</code> indexes), followed by a single-element check in <code>FilterTree</code> against the live collection cell. Lifts the partition-key <code>OR</code> restriction in <code>StatementRestrictions</code> and <code>StorageAttachedIndexQueryPlan</code> by unioning a partition-key SAI cursor or single-partition read with the secondary-index branch. New operators are guarded by <code>RowFilter.validateForPeers</code>.</p>
+      </details>
+      <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>Operator.java</code>, <code>SingleColumnRestriction.java</code>, <code>StatementRestrictions.java</code>, <code>FilterTree.java</code>, <code>StorageAttachedIndexQueryPlan.java</code>, <code>QueryController.java</code>, <code>V10DictionaryReader.java</code></div>
     </article>
   </section>
 
@@ -1728,7 +1932,8 @@ ORDER BY description BM25 OF 'wireless headphones' LIMIT 10
 FACET BY category (LIMIT 10),
          price RANGES ([0, 50), [50, 200), [200, *));</code></pre>
       <h4>Exact versus approximate counts</h4>
-      <p>Today Cassandra restricts <code>GROUP BY</code> to primary-key prefixes and forbids combining top-K ordering with aggregation. In exact mode, Cassandra intersects filters with the grouped index and reconciles rows across files and replicas (at <code>CL &gt;= QUORUM</code> when requested) while reading only the needed columns. Opt-in <code>WITH facet_options = {'mode': 'approximate'}</code> at <code>CL = ONE</code> or <code>LOCAL_ONE</code> counts directly from the index without reading base tables. Both modes bound the number of returned groups with <code>sai_max_facet_buckets</code> (default 1,000).</p>
+      <p>Today Cassandra restricts <code>GROUP BY</code> to primary-key prefixes and forbids combining top-K ordering with aggregation. In exact mode, Cassandra can evaluate multiple facets over one filter in a single read, intersecting filters with the grouped indexes and reconciling rows across files and replicas (at <code>CL &gt;= QUORUM</code> when requested) while reading only the needed columns. Exact mode counts each matching live row once per value before <code>LIMIT</code>, includes a separate absent-value bucket for rows missing the faceted column, orders buckets by count descending then term ascending, and supports more than 1,000 distinct values (configurable above the 1,000-bucket default guardrail).</p>
+      <p>Opt-in <code>WITH facet_options = {'mode': 'approximate'}</code> at <code>CL = ONE</code> or <code>LOCAL_ONE</code> counts directly from the index without reading base tables, also bounded by <code>sai_max_facet_buckets</code> (default 1,000).</p>
       <div class="callout t3">
         <p><strong>Returning the results:</strong> Standalone <code>GROUP BY</code> and <code>SELECT FACET(...)</code> queries return ordinary <code>ROWS</code>.</p>
         <ul>
@@ -1776,12 +1981,39 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
       </details>
       <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>StatementRestrictions.java</code>, <code>TopKProcessor.java</code>, <code>SelectStatement.java</code>, <code>ReadCommand.java</code></div>
     </article>
+
+    <article class="feat-card tier3" id="t3-multi-sort">
+      <div class="feat-head">
+        <h3>4.5 Sort by multiple scalar columns (<code>ORDER BY col1 ASC, col2 DESC</code>)</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t3">Tier 3 &middot; CEP</span>
+          <span class="pill pill-ja">Track F</span>
+          <span class="pill">Phase 3 &middot; L</span>
+        </div>
+      </div>
+      <p>Sorts query results by two or more scalar columns with deterministic primary-key tiebreaking and deep keyset paging.</p>
+      <pre><code>SELECT id, department, price, name FROM products
+WHERE in_stock = true
+ORDER BY department ASC, price DESC;</code></pre>
+      <h4>How Cassandra would run it</h4>
+      <ul>
+        <li><strong>Selective <code>WHERE</code> filter (filter-then-sort):</strong> When the filter narrows candidates to a small set, Cassandra reads the matching rows and sorts them by <code>(col1, col2, primary key)</code>.</li>
+        <li><strong>Broad or unfiltered reads (stream first column, sort tie groups):</strong> Cassandra streams rows in <code>col1</code> order from <code>JA</code>&rsquo;s sorted dictionary and sorts only each equal-<code>col1</code> tie group by <code>(col2, primary key)</code>, bounding memory to the size of one tie group rather than the entire table.</li>
+      </ul>
+      <h4>Paging and limits</h4>
+      <p>Keyset paging encodes <code>(lastCol1, lastCol2, lastPrimaryKey)</code> inside the standard CQL paging state so replicas resume directly inside <code>col1</code>&rsquo;s dictionary position without duplicating or skipping tied rows, returning ordinary <code>ROWS</code> frames with no native protocol change. Very large equal-<code>col1</code> tie groups stay bounded by a memory guardrail, and null placement composes with <a href="#t2-nulls">&sect;3.5</a>.</p>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Extends <code>SelectStatement</code> and <code>Ordering</code> to accept multiple scalar <code>ORDER BY</code> terms. <code>QueryController</code> compares estimated filter selectivity against <code>col1</code> group size to choose <code>Plan.KeysSort</code> versus streaming <code>V10DictionaryReader.orderedPostings</code> on <code>col1</code> with per-group sorting on <code>(col2, PrimaryKey)</code> and <code>(col1, col2, PrimaryKey)</code> continuation bounds in <code>PagingState</code>. Guarded by a peer version check in mixed-version clusters.</p>
+      </details>
+      <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>SelectStatement.java</code>, <code>Ordering.java</code>, <code>PagingState.java</code>, <code>QueryController.java</code>, <code>Plan.java</code>, <code>TopKProcessor.java</code>, <code>V10DictionaryReader.java</code></div>
+    </article>
   </section>
 
   <!-- SECTION 6: PHASED DELIVERY TABLE -->
   <section id="delivery">
-    <h2>Phased delivery plan (19 deliverables)</h2>
-    <p>Filter the 19 delivery items across four phases by phase or track. The graph above shows 20 items because it separates node support checks and shared BM25 options; this table combines them into one Phase 0 row.</p>
+    <h2>Phased delivery plan (24 deliverables)</h2>
+    <p>Filter the 24 delivery items across four phases by phase or track. The graph above groups related work into 23 nodes while this table lists 24 deliverables, because this table combines node support checks and shared BM25 options into one Phase 0 row while breaking out Track B&rsquo;s pattern, token-pattern and collection/OR deliverables separately.</p>
 
     <div class="filter-panel" role="region" aria-label="Delivery table filters">
       <div class="filter-group">
@@ -1809,7 +2041,7 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
         </div>
       </div>
       <div class="filter-meta">
-        <span id="del-count">Showing 19 of 19 deliverables</span>
+        <span id="del-count">Showing 24 of 24 deliverables</span>
         <button type="button" class="btn-sm" id="del-reset">Reset</button>
       </div>
     </div>
@@ -1829,25 +2061,30 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
           </tr>
         </thead>
         <tbody>
-          <tr data-phase="0" data-track="Core"><td><span class="pill pill-ja">P0</span></td><td>Finalize <code>JA</code> (<code>GA</code> stays default unless changed)</td><td>Core</td><td>Prereq</td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Existing <code>GA</code> indexes stay readable and new <code>JA</code> fields wait for compatibility checks.</td></tr>
+          <tr data-phase="0" data-track="Core"><td><span class="pill pill-ja">P0</span></td><td>Finalize <code>JA</code> (incl. present-row bitset; <code>GA</code> stays default unless changed)</td><td>Core</td><td>Prereq</td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Existing <code>GA</code> indexes stay readable and new <code>JA</code> fields wait for compatibility checks.</td></tr>
           <tr data-phase="0" data-track="Core"><td><span class="pill pill-ja">P0</span></td><td>Check node support &amp; share BM25 options</td><td>Core</td><td>Prereq</td><td><span class="pill pill-sz">S</span></td><td><code>WITH</code> option</td><td>None</td><td>Coordinators reject unsupported options or operators before contacting older nodes.</td></tr>
           <tr data-phase="1" data-track="A"><td><span class="pill pill-t1">P1</span></td><td>Fetch terms together</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Changes local reads only; older nodes are unaffected.</td></tr>
           <tr data-phase="1" data-track="B"><td><span class="pill pill-t1">P1</span></td><td>Faster <code>LIKE</code></td><td>B</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Changes local reads on <code>JA</code> segments only; older nodes keep existing scans.</td></tr>
           <tr data-phase="1" data-track="C"><td><span class="pill pill-t1">P1</span></td><td>Filter while ranking</td><td>C</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Off by default behind a planner setting; falls back on non-<code>JA</code> segments and older nodes.</td></tr>
           <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Extend <code>ORDER BY</code></td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Uses existing <code>ORDER BY</code> node checks in mixed-version clusters.</td></tr>
+          <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Deep sorted paging past 1,000 rows (Phase 1&ndash;2)</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Falls back to the 1,000-row cap until all participating nodes support sorted keyset paging.</td></tr>
           <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Return scores (<code>BM25_SCORE</code>, <code>SIMILARITY_SCORE</code>)</td><td>F</td><td><span class="pill pill-t3">T3*</span></td><td><span class="pill pill-sz">S</span></td><td>New selectors</td><td>None</td><td>Works with older replicas that already send ranked row scores.</td></tr>
           <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>Compress repeated keys (16 KiB Zstd dictionary)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>Index option</td><td>None</td><td>Dictionaries are written only after compatibility and peer checks confirm all nodes can read them.</td></tr>
           <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>Shorter document lengths (one byte)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Defaults to exact four-byte lengths; each segment records its own length encoding.</td></tr>
-          <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Faster <code>COUNT(*)</code></td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Changes local reads only; falls back to verifying rows whenever index counts are not provably exact.</td></tr>
+          <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Faster <code>COUNT(*)</code> (arbitrary <code>AND</code>/<code>OR</code> bitsets)</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Changes local reads only; falls back to verifying rows whenever index counts are not provably exact.</td></tr>
           <tr data-phase="2" data-track="C"><td><span class="pill pill-t2">P2</span></td><td>Match some terms (<code>OR</code> / minimum)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>WITH</code> option</td><td>None</td><td>Coordinators reject these options if any participating node is too old; matching all terms stays the default.</td></tr>
           <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Patterns and typos (<code>REGEX</code>, <code>FUZZY</code>, <code>BETWEEN</code>)</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Coordinators reject <code>REGEX</code> and <code>FUZZY</code> when older nodes participate; <code>BETWEEN</code> translates to <code>&gt;=</code> and <code>&lt;=</code> on the coordinator.</td></tr>
+          <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Token wildcards &amp; normalized ranges or sorting</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Coordinators reject token-pattern and normalized query forms if any participating node is too old; raw <code>LIKE</code>/<code>&lt;</code>/<code>ORDER BY</code> stay unchanged.</td></tr>
+          <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Collection element filters &amp; partition keys in <code>OR</code> (Phase 2&ndash;3)</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Coordinators reject element-scoped collection operators or mixed partition-key <code>OR</code> plans if participating nodes are too old.</td></tr>
           <tr data-phase="2" data-track="D"><td><span class="pill pill-t2">P2</span></td><td>Search for phrases (stored word positions)</td><td>D</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>PHRASE</code> / <code>WITH</code></td><td>None</td><td>Creating a positional index is rejected until all nodes support the option and compatibility checks pass.</td></tr>
+          <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Null predicates &amp; sort placement (<code>IS [NOT] NULL</code>, <code>NULLS FIRST | LAST</code>)</td><td>F</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Present-row bitsets wait for compatibility checks; coordinators reject null predicates or null sort modifiers if participating nodes are too old.</td></tr>
           <tr data-phase="3" data-track="C"><td><span class="pill pill-t3">P3</span></td><td>Share term statistics (optional extra request)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td><code>WITH</code> option</td><td>None</td><td>Rejected when older nodes lack the statistics request; local per-replica statistics stay the default.</td></tr>
           <tr data-phase="3" data-track="E"><td><span class="pill pill-t3">P3</span></td><td>Search several fields (weighted columns)</td><td>E</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td>Tuple <code>ORDER BY</code></td><td>None</td><td>Creating a multi-column index is rejected until all nodes support it; single-column indexes are unchanged.</td></tr>
           <tr data-phase="3" data-track="F"><td><span class="pill pill-t3">P3</span></td><td>Highlight matches (<code>SNIPPET</code>)</td><td>F</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>New selector</td><td>None</td><td>Runs on the coordinator over the final rows, so older replicas need no changes.</td></tr>
           <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Suggest completions (<code>SUGGEST</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>New selector</td><td>None</td><td>Coordinators reject <code>SUGGEST</code> if any participating node does not support the suggestion request.</td></tr>
-          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Count by category (<code>GROUP BY</code> / <code>FACET BY</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>v4/v5 <code>custom_payload</code>; v6+ generic multi-result</td><td>Coordinators reject new grouped or faceted queries if participating nodes are too old.</td></tr>
+          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Count by category (multi-facet <code>GROUP BY</code> / <code>FACET BY</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>v4/v5 <code>custom_payload</code>; v6+ generic multi-result</td><td>Coordinators reject new grouped or faceted queries if participating nodes are too old.</td></tr>
           <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Combine two rankings (<code>RRF</code> / <code>HYBRID</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>None</td><td>Initial parallel coordinator reads work with older replicas; single-request replica fusion waits for all nodes to support it.</td></tr>
+          <tr data-phase="3" data-track="F"><td><span class="pill pill-t3">P3</span></td><td>Multi-column scalar <code>ORDER BY</code></td><td>F</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>None</td><td>Coordinators reject multi-column scalar sorting if any participating node is too old.</td></tr>
         </tbody>
       </table>
     </div>
@@ -1993,7 +2230,7 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
 
   /* ---------------- Interactive SVG Dependency DAG ---------------- */
   var COL_X = [24, 330, 636, 942];
-  var ROW_Y = [114, 204, 294, 384, 474, 564];
+  var ROW_Y = [114, 204, 294, 384, 474, 564, 654];
   var NODE_W = 210;
   var NODE_H = 68;
 
@@ -2001,7 +2238,7 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
     /* Phase 0 (Col 0) */
     { id: "F0", col: 0, row: 0, kind: "core", phase: "Phase 0", track: "Core", tier: "Prereq", size: "M", grammar: "None", proto: "None",
       title: "Finalize JA", sub: "GA stays default",
-      desc: "Agree on how JA records compression, document lengths and word positions. Existing GA indexes remain readable.",
+      desc: "Agree on how JA records compression, document lengths, word positions and present-row bitsets. Existing GA indexes remain readable.",
       upgrade: "GA stays the default unless changed, and existing GA segments remain readable alongside JA.",
       files: "Version.java, V10OnDiskFormat.java, V10SegmentMeta.java, V10BlockCodec.java" },
     { id: "F1", col: 0, row: 2, kind: "core", phase: "Phase 0", track: "Core", tier: "Prereq", size: "S", grammar: "None", proto: "None",
@@ -2041,6 +2278,11 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
       desc: "Expose the relevance or similarity score that replicas already send with each ranked row.",
       upgrade: "Works with older replicas that already send ranked row scores.",
       files: "Parser.g, Selectable.java, Selection.java, SelectStatement.java" },
+    { id: "T1_PAGE", col: 1, row: 5, kind: "t1", phase: "Phase 1-2", track: "F", tier: "Tier 1", size: "M", grammar: "None", proto: "None",
+      title: "Deep sorted paging", sub: "Keyset past 1,000 rows",
+      desc: "Encode the last sort value and primary key in the standard paging state so sorted reads resume in bounded memory without duplicates or gaps.",
+      upgrade: "Falls back to the 1,000-row cap until all participating nodes support sorted keyset paging.",
+      files: "PagingState.java, ReadCommand.java, SelectStatement.java, QueryController.java, TopKProcessor.java, V10DictionaryReader.java" },
 
     /* Phase 2 (Col 2) */
     { id: "T1_ZSTD", col: 2, row: 0, kind: "t1", phase: "Phase 2", track: "A", tier: "Tier 1", size: "M", grammar: "Index option", proto: "None",
@@ -2054,10 +2296,10 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
       upgrade: "Defaults to four-byte lengths behind a config flag; each segment records its own encoding.",
       files: "V10OnDiskFormat.java, V10LiteralIndexWriter.java, V10SegmentMeta.java, DocLengthsReader.java, BM25Utils.java" },
     { id: "T2_FUZZ", col: 2, row: 2, kind: "t2", phase: "Phase 2", track: "B", tier: "Tier 2", size: "M", grammar: "New syntax", proto: "None",
-      title: "Patterns and typos", sub: "REGEX, FUZZY, BETWEEN",
-      desc: "Add bounded pattern and spelling searches. Translate inclusive ranges into existing comparisons.",
-      upgrade: "Older nodes reject REGEX and FUZZY before running; BETWEEN translates to >= and <= on the coordinator.",
-      files: "Parser.g, Operator.java, LikePatterns.java, SingleColumnRestriction.java, Expression.java, V10DictionaryReader.java" },
+      title: "Patterns, typos & tokens", sub: "FUZZY, tokens, collections",
+      desc: "Add bounded regex and spelling searches (transpositions = 1 edit), analyzed token wildcards, normalized ranges/sort, collection element filters and partition keys in OR.",
+      upgrade: "Older nodes reject new pattern, token and collection operators before running; BETWEEN translates to >= and <= on the coordinator.",
+      files: "Parser.g, Operator.java, LikePatterns.java, SingleColumnRestriction.java, StatementRestrictions.java, V10DictionaryReader.java" },
     { id: "T2_OR", col: 2, row: 3, kind: "t2", phase: "Phase 2", track: "C", tier: "Tier 2", size: "L", grammar: "WITH option", proto: "None",
       title: "Match some terms", sub: "OR or a minimum",
       desc: "Accept rows matching any term or a requested minimum. Matching every term remains the default.",
@@ -2069,10 +2311,15 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
       upgrade: "Creating a positional index is rejected until all nodes support the option and compatibility checks pass.",
       files: "V10PostingsWriter.java, V10PostingList.java, V10BlockCodec.java, LuceneAnalyzer.java, TrieMemtableIndex.java, Parser.g" },
     { id: "T1_CNT", col: 2, row: 5, kind: "t1", phase: "Phase 2", track: "F", tier: "Tier 1", size: "M", grammar: "None", proto: "None",
-      title: "Faster COUNT(*)", sub: "Exact counts",
-      desc: "Use index counts only when they are provably exact. Otherwise read the columns needed to verify the count.",
+      title: "Faster COUNT(*)", sub: "Exact & AND/OR bitsets",
+      desc: "Extend built single-predicate exact index counting to arbitrary AND/OR filters via segment row-ID bitsets, falling back whenever counts are not provably exact.",
       upgrade: "This changes local reads only and falls back whenever counts are not provably exact.",
       files: "V10DictionaryReader.java, V10SectionB.java, StorageAttachedIndexSearcher.java, SelectStatement.java" },
+    { id: "T2_NULL", col: 2, row: 6, kind: "t2", phase: "Phase 2", track: "F", tier: "Tier 2", size: "M", grammar: "New syntax", proto: "None",
+      title: "Null predicates & sort", sub: "IS NULL / NULLS FIRST",
+      desc: "Store a compact present-row bitset per segment so IS NULL, IS NOT NULL and NULLS FIRST | LAST work across all indexed column types.",
+      upgrade: "Present-row bitsets wait for compatibility checks; older nodes reject null predicates and sort modifiers before running.",
+      files: "Parser.g, Operator.java, Ordering.java, V10SegmentMeta.java, V10LiteralIndexWriter.java, QueryController.java, PrimaryKeyMap.java" },
 
     /* Phase 3 (Col 3) */
     { id: "T2_COMP", col: 3, row: 0, kind: "t2", phase: "Phase 3", track: "E", tier: "Tier 2", size: "L", grammar: "Tuple ORDER BY", proto: "None",
@@ -2101,10 +2348,15 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
       upgrade: "Initial coordinator fusion works with older replicas; single-request replica fusion waits for all nodes to support it.",
       files: "Parser.g, StatementRestrictions.java, TopKProcessor.java, SelectStatement.java, ReadCommand.java" },
     { id: "T3_FACET", col: 3, row: 5, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "L", grammar: "New syntax", proto: "v4/v5 payload / v6+ multi-result",
-      title: "Count by category", sub: "Values and ranges",
-      desc: "Group matches by value or range. Verify exact counts against current data, or estimate them when requested.",
+      title: "Count by category", sub: "Multi-facet & ranges",
+      desc: "Evaluate multiple facets in one read, count each live row once per value with a separate absent-value bucket, order by count then term and support over 1,000 values.",
       upgrade: "Coordinators reject new grouped or faceted queries if participating nodes are too old.",
-      files: "SelectStatement.java, AggregationSpecification.java, V10SectionB.java, V10DictionaryReader.java" }
+      files: "SelectStatement.java, AggregationSpecification.java, V10SectionB.java, V10DictionaryReader.java" },
+    { id: "T3_MSORT", col: 3, row: 6, kind: "t3", phase: "Phase 3", track: "F", tier: "Tier 3", size: "L", grammar: "New syntax", proto: "None",
+      title: "Multi-column ORDER BY", sub: "col1 ASC, col2 DESC",
+      desc: "Filter-then-sort selective queries or stream the first column and sort each equal-value tie group by the second column and primary key with keyset paging.",
+      upgrade: "Coordinators reject multi-column scalar sorting if any participating node is too old.",
+      files: "Parser.g, SelectStatement.java, Ordering.java, PagingState.java, QueryController.java, TopKProcessor.java" }
   ];
 
   var nodeMap = {};
@@ -2119,10 +2371,10 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
   /*
    * Every edge polyline is strictly orthogonal and routed ONLY through:
    * - Open vertical gutters: G01=[234..330], G12=[540..636], G23=[846..942]
-   * - Open top bus corridor: y in [60..106] (lanes y=72, y=92)
-   * - Open bottom bus corridor: y in [646..714] (lanes y=660, y=682, y=704)
-   * - Open inter-row gap 4-5: y=553 (between Row 4 bottom 542 and Row 5 top 564)
-   * - Empty Col 0 Row 3 (for F1->F2) and Empty Col 0 Row 5 (for F2->bottom bus)
+   * - Open top corridor: y in [60..106] (lanes y=72, y=92)
+   * - Open bottom corridor: y in [736..804] (lanes y=750, y=772, y=794)
+   * - Open inter-row gaps: y=553 (gap 4-5), y=643 (gap 5-6)
+   * - Empty Col 0 Row 3 (F1->F2) and Empty Col 0 Row 5-6 (F2->bottom corridor)
    * ZERO interior segments ever enter any node rectangle!
    */
   var EDGES = [
@@ -2135,37 +2387,43 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
     { from: "F0", to: "T1_FILT", cls: "bus-edge", pts: [[234, 148], [262, 148], [262, 328], [330, 328]] },
     { from: "F0", to: "T1_LIT", cls: "bus-edge", pts: [[234, 148], [262, 148], [262, 418], [330, 418]] },
     { from: "F0", to: "T3_SCORE", cls: "bus-edge", pts: [[234, 148], [262, 148], [262, 508], [330, 508]] },
+    { from: "F0", to: "T1_PAGE", cls: "bus-edge", pts: [[234, 148], [262, 148], [262, 586], [330, 586]] },
 
-    /* F0 -> Col 2 via Top Bus y=72 & Gutter 1->2 x=568 */
+    /* F0 -> Col 2 via Top Corridor y=72 & Gutter 1->2 x=568 */
     { from: "F0", to: "T1_ZSTD", cls: "bus-edge", pts: [[129, 114], [129, 72], [568, 72], [568, 136], [636, 136]] },
     { from: "F0", to: "T1_NORM", cls: "bus-edge", pts: [[129, 114], [129, 72], [568, 72], [568, 238], [636, 238]] },
     { from: "F0", to: "T2_OR", cls: "bus-edge", pts: [[129, 114], [129, 72], [568, 72], [568, 406], [636, 406]] },
     { from: "F0", to: "T2_PHR", cls: "bus-edge", pts: [[129, 114], [129, 72], [568, 72], [568, 492], [636, 492]] },
     { from: "F0", to: "T1_CNT", cls: "bus-edge", pts: [[129, 114], [129, 72], [568, 72], [568, 598], [636, 598]] },
+    { from: "F0", to: "T2_NULL", cls: "bus-edge", pts: [[129, 114], [129, 72], [568, 72], [568, 674], [636, 674]] },
 
-    /* F0 -> Col 3 via Top Bus y=72 & Gutter 2->3 x=876 */
+    /* F0 -> Col 3 via Top Corridor y=72 & Gutter 2->3 x=876 */
     { from: "F0", to: "T2_COMP", cls: "bus-edge", pts: [[129, 114], [129, 72], [876, 72], [876, 124], [942, 124]] },
     { from: "F0", to: "T3_SNIP", cls: "bus-edge", pts: [[129, 114], [129, 72], [876, 72], [876, 408], [942, 408]] },
     { from: "F0", to: "T3_HYB", cls: "bus-edge", pts: [[129, 114], [129, 72], [876, 72], [876, 492], [942, 492]] },
 
-    /* F1 -> Col 2 & Col 3 via Gutter 0->1 x=296 & Bottom Bus y=660 */
-    { from: "F1", to: "T1_ZSTD", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 660], [586, 660], [586, 160], [636, 160]] },
-    { from: "F1", to: "T2_FUZZ", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 660], [586, 660], [586, 342], [636, 342]] },
-    { from: "F1", to: "T2_PHR", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 660], [586, 660], [586, 508], [636, 508]] },
-    { from: "F1", to: "T2_COMP", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 660], [892, 660], [892, 136], [942, 136]] },
-    { from: "F1", to: "T3_AUTO", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 660], [892, 660], [892, 250], [942, 250]] },
-    { from: "F1", to: "T3_HYB", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 660], [892, 660], [892, 508], [942, 508]] },
-    { from: "F1", to: "T3_FACET", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 660], [892, 660], [892, 582], [942, 582]] },
+    /* F1 -> Col 2 & Col 3 via Gutter 0->1 x=296 & Bottom Corridor y=750 */
+    { from: "F1", to: "T1_ZSTD", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [586, 750], [586, 160], [636, 160]] },
+    { from: "F1", to: "T2_FUZZ", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [586, 750], [586, 342], [636, 342]] },
+    { from: "F1", to: "T2_PHR", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [586, 750], [586, 508], [636, 508]] },
+    { from: "F1", to: "T2_NULL", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [586, 750], [586, 696], [636, 696]] },
+    { from: "F1", to: "T2_COMP", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [892, 750], [892, 136], [942, 136]] },
+    { from: "F1", to: "T3_AUTO", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [892, 750], [892, 250], [942, 250]] },
+    { from: "F1", to: "T3_HYB", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [892, 750], [892, 508], [942, 508]] },
+    { from: "F1", to: "T3_FACET", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [892, 750], [892, 582], [942, 582]] },
+    { from: "F1", to: "T3_MSORT", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [892, 750], [892, 672], [942, 672]] },
 
-    /* F2 -> Col 2 & Col 3 via Empty Col 0 Row 5 x=129 & Bottom Bus y=682 */
-    { from: "F2", to: "T2_OR", cls: "bus-edge", pts: [[129, 542], [129, 682], [604, 682], [604, 430], [636, 430]] },
-    { from: "F2", to: "T2_PHR", cls: "bus-edge", pts: [[129, 542], [129, 682], [604, 682], [604, 524], [636, 524]] },
-    { from: "F2", to: "T2_COMP", cls: "bus-edge", pts: [[129, 542], [129, 682], [908, 682], [908, 148], [942, 148]] },
+    /* F2 -> Col 2 & Col 3 via Empty Col 0 Row 5-6 x=129 & Bottom Corridor y=772 */
+    { from: "F2", to: "T2_OR", cls: "bus-edge", pts: [[129, 542], [129, 772], [604, 772], [604, 430], [636, 430]] },
+    { from: "F2", to: "T2_PHR", cls: "bus-edge", pts: [[129, 542], [129, 772], [604, 772], [604, 524], [636, 524]] },
+    { from: "F2", to: "T2_COMP", cls: "bus-edge", pts: [[129, 542], [129, 772], [908, 772], [908, 148], [942, 148]] },
 
     /* Direct Feature-to-Feature Edges */
+    { from: "T1_LIT", to: "T1_PAGE", cls: "direct-edge", pts: [[330, 434], [314, 434], [314, 610], [330, 610]] },
     { from: "T1_DFA", to: "T2_FUZZ", cls: "direct-edge", pts: [[540, 244], [554, 244], [554, 316], [636, 316]] },
     { from: "T1_DFA", to: "T3_AUTO", cls: "direct-edge", pts: [[540, 230], [554, 230], [554, 92], [860, 92], [860, 226], [942, 226]] },
-    { from: "T1_FILT", to: "T3_FACET", cls: "direct-edge", pts: [[540, 328], [620, 328], [620, 704], [924, 704], [924, 616], [942, 616]] },
+    { from: "T1_FILT", to: "T3_FACET", cls: "direct-edge", pts: [[540, 328], [620, 328], [620, 794], [924, 794], [924, 612], [942, 612]] },
+    { from: "T1_PAGE", to: "T3_MSORT", cls: "direct-edge", pts: [[540, 598], [554, 598], [554, 643], [860, 643], [860, 688], [942, 688]] },
     { from: "T1_NORM", to: "T2_COMP", cls: "direct-edge", pts: [[846, 238], [860, 238], [860, 160], [942, 160]] },
     { from: "T2_OR", to: "T2_GIDF", cls: "direct-edge", pts: [[846, 410], [860, 410], [860, 328], [942, 328]] },
     { from: "T2_OR", to: "T2_COMP", cls: "direct-edge", pts: [[846, 426], [924, 426], [924, 172], [942, 172]] },
@@ -2173,7 +2431,9 @@ WITH fusion_options = {'weights': [0.7, 0.3], 'normalization': 'min_max', 'candi
 
     /* Optional Enhancement Edges (dashed) */
     { from: "T2_PHR", to: "T3_SNIP", cls: "opt-edge", opt: true, pts: [[846, 508], [860, 508], [860, 430], [942, 430]] },
-    { from: "T3_SCORE", to: "T3_HYB", cls: "opt-edge", opt: true, pts: [[540, 508], [554, 508], [554, 553], [924, 553], [924, 524], [942, 524]] }
+    { from: "T3_SCORE", to: "T3_HYB", cls: "opt-edge", opt: true, pts: [[540, 508], [554, 508], [554, 553], [924, 553], [924, 524], [942, 524]] },
+    { from: "T2_NULL", to: "T3_FACET", cls: "opt-edge", opt: true, pts: [[846, 676], [876, 676], [876, 624], [942, 624]] },
+    { from: "T2_NULL", to: "T3_MSORT", cls: "opt-edge", opt: true, pts: [[846, 704], [942, 704]] }
   ];
 
   var SVG_NS = "http://www.w3.org/2000/svg";
