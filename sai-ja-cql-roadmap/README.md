@@ -52,9 +52,9 @@ Standalone `GROUP BY` and `SELECT FACET(...)` queries return ordinary `ROWS`. Co
 2. Find phrases and nearby words using an index that stores word positions.
 3. Match spelling variants with `FUZZY` (counting adjacent character transpositions as 1 edit), patterns with `REGEX` or `RLIKE`, and inclusive ranges with `BETWEEN`.
 4. Search several columns together and give selected columns more weight.
-5. Filter absent values (`IS NULL`, `IS NOT NULL`) across all indexed column types using a compact per-segment present-row bitset, and control null placement with `ORDER BY ... NULLS FIRST | NULLS LAST`.
+5. Filter absent values (`IS NULL`, `IS NOT NULL`) across all indexed column types using a compact per-segment present-row bitset, exclude rows matching analyzed tokens (`NOT (col : 'term')`, including null rows) by subtracting posting lists, and control null placement with `ORDER BY ... NULLS FIRST | NULLS LAST`.
 6. Run prefix and wildcard patterns over analyzed text tokens, and run normalized range, pattern and sort queries on non-splitting normalizers without altering raw-byte CQL comparisons.
-7. Match individual collection elements (`CONTAINS LIKE`, `CONTAINS BETWEEN`) with a live single-element check, allow creating an SAI index on a single-column partition key for cross-partition ranges, `LIKE` and `ORDER BY` (while plain `id = 5` keeps routing directly to the partition key), and allow partition-key equality inside `OR`.
+7. Match individual collection elements (`CONTAINS LIKE`, `CONTAINS BETWEEN`) with a live single-element check, analyze map entries (`ENTRIES(attr)` + `attr['color'] : 'red'`) using composite `(key, token)` terms with no on-disk format change, allow creating an SAI index on a single-column partition key for cross-partition ranges, `LIKE` and `ORDER BY` (while plain `id = 5` keeps routing directly to the partition key), and allow partition-key equality inside `OR`.
 
 ### Tier 3 — New queries and result columns
 

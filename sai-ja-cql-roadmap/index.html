@@ -1009,11 +1009,11 @@ footer {
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="additive">
-            <td><a href="#t2-nulls">Filter missing values and control null order</a></td>
+            <td><a href="#t2-nulls">Null filters, negated text match and null sort order</a></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
-            <td>Track present rows per segment so <code>IS NULL</code>, <code>IS NOT NULL</code> and <code>NULLS FIRST | LAST</code> work across indexed types.</td>
+            <td>Track present rows per segment for <code>IS [NOT] NULL</code> and <code>NULLS FIRST | LAST</code>, and subtract posting lists for <code>NOT (col : 'term')</code>.</td>
             <td>Per-segment present-row bitset (1 bit/row max)</td>
-            <td><code>IS [NOT] NULL</code>, <code>NULLS FIRST | LAST</code></td>
+            <td><code>IS [NOT] NULL</code>, <code>NOT (col : 'term')</code>, <code>NULLS FIRST | LAST</code></td>
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="none">
@@ -1025,11 +1025,11 @@ footer {
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="none">
-            <td><a href="#t2-collections-or">Collection element filters, single-column partition-key SAI and partition keys in <code>OR</code></a></td>
+            <td><a href="#t2-collections-or">Collection element filters, analyzed map entries, single-column partition-key SAI and partition keys in <code>OR</code></a></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
-            <td>Match one collection element against <code>LIKE</code> or range bounds, allow SAI on a single-column partition key, and combine partition-key equality with <code>OR</code>.</td>
+            <td>Match collection elements with <code>LIKE</code> or ranges, tokenize map entries per key (<code>attr['k'] : 'term'</code>), allow SAI on a single-column partition key, and combine partition-key equality with <code>OR</code>.</td>
             <td>No change to <code>JA</code></td>
-            <td><code>CONTAINS LIKE</code> / <code>BETWEEN</code>, lifted limits</td>
+            <td><code>CONTAINS LIKE</code> / <code>BETWEEN</code>, analyzed <code>ENTRIES</code>, lifted limits</td>
             <td>None</td>
           </tr>
           <tr data-tier="3" data-grammar="grammar" data-proto="none" data-disk="none">
@@ -1754,33 +1754,37 @@ ORDER BY (title^3, body^1) BM25 OF 'raft consensus' LIMIT 10;</code></pre>
       <div class="files-line"><strong>Files:</strong> <code>StorageAttachedIndex.java</code>, <code>IndexContext.java</code>, <code>TargetParser.java</code>, <code>Parser.g</code>, <code>Ordering.java</code>, <code>RowFilter.java</code>, <code>Orderer.java</code>, <code>V10DictionaryWriter.java</code>, <code>V10DictionaryReader.java</code>, <code>V10LiteralIndexWriter.java</code>, <code>V10Bm25Scorer.java</code>, <code>TopKProcessor.java</code></div>
     </article>
 
-    <!-- 3.5 Null predicates and sort order -->
+    <!-- 3.5 Null predicates, negated analyzed match and sort order -->
     <article class="feat-card tier2" id="t2-nulls">
       <div class="feat-head">
-        <h3>3.5 Filter missing values and control null order (<code>IS NULL</code>, <code>IS NOT NULL</code>, <code>NULLS FIRST | LAST</code>)</h3>
+        <h3>3.5 Filter missing values, negate analyzed matches and control null order (<code>IS NULL</code>, <code>NOT (col : 'term')</code>, <code>NULLS FIRST | LAST</code>)</h3>
         <div class="feat-tags">
           <span class="pill pill-t2">Tier 2</span>
           <span class="pill pill-ja">Track F</span>
           <span class="pill">Phase 2 &middot; M</span>
         </div>
       </div>
-      <p>Finds rows where an indexed column is present or absent, composes absence checks with <code>AND</code> and <code>OR</code>, and places absent values at the start or end of sorted results.</p>
+      <p>Finds rows where an indexed column is present or absent, excludes rows containing analyzed tokens (including null rows), composes both checks with <code>AND</code>, <code>OR</code> and <code>COUNT(*)</code>, and places absent values at the start or end of sorted results.</p>
 
       <div class="syntax-box" data-syntax-group="nulls">
         <div class="syntax-header">
           <span class="filter-label">Compare CQL syntax options</span>
           <div class="seg-bar">
-            <button type="button" class="seg-btn active t2-tab" data-syn="null-a">A: IS [NOT] NULL &amp; NULLS FIRST | LAST (Rec.)</button>
+            <button type="button" class="seg-btn active t2-tab" data-syn="null-a">A: IS [NOT] NULL, NOT (...) &amp; NULLS FIRST | LAST (Rec.)</button>
             <button type="button" class="seg-btn" data-syn="null-b">B: Application sentinel values</button>
           </div>
         </div>
         <div class="syntax-pane active" data-pane="null-a">
-          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL syntax: Standard SQL clauses</span><span class="pill pill-t1">Client protocol: None</span><span>Preserves CQL&rsquo;s existing three-valued <code>!=</code> semantics while making absence explicit.</span></div>
+          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL syntax: Standard SQL clauses</span><span class="pill pill-t1">Client protocol: None</span><span>Preserves CQL&rsquo;s existing three-valued <code>!=</code> semantics while making absence and negated token matches explicit.</span></div>
           <pre><code>-- Works across scalars, blobs, analyzed text, vectors and collections
 SELECT id, title FROM articles WHERE summary IS NOT NULL;
 
 -- Combine != with IS NULL while keeping CQL three-valued != semantics
 SELECT id, name FROM items WHERE dept != 'sport' OR dept IS NULL;
+
+-- Negated analyzed match (includes rows where body is null or absent)
+SELECT id, title FROM articles
+WHERE category = 'guides' AND NOT (body : 'deprecated');
 
 -- Place absent values explicitly in sorted results
 SELECT id, price FROM products
@@ -1795,13 +1799,15 @@ ORDER BY price ASC NULLS LAST LIMIT 50;</code></pre>
 
       <h4>How <code>JA</code> tracks present rows</h4>
       <p>Each <code>JA</code> segment stores a compact present-row bitset (at most 1 bit per row, or a single 1-bit <code>all present</code> flag when no rows in the segment are null). Because presence is recorded per row independently of term encoding, <code>col IS NOT NULL</code> works across every indexed column type (scalars, <code>blob</code>, analyzed text, vectors and collections). <code>col IS NULL</code> composes with <code>AND</code> and <code>OR</code>, including <code>(dept != 'sport' OR dept IS NULL)</code>, while reconciling against live rows for newer writes or deletions.</p>
+      <h4>Negated analyzed matches</h4>
+      <p><code>NOT (col : 'term')</code> matches rows whose analyzed text column does not contain the queried token or tokens, including rows where the column is null or absent, and composes with <code>AND</code>, <code>OR</code> and <code>COUNT(*)</code>. When combined with another filter, Cassandra subtracts the token&rsquo;s <code>JA</code> posting list from the sibling candidates; when run standalone, Cassandra streams the primary-key map minus the posting list and verifies live rows. Raw <code>!=</code> keeps its existing three-valued CQL semantics unchanged.</p>
       <h4>Sorted null placement</h4>
       <p>For <code>ORDER BY col ASC/DESC NULLS FIRST | NULLS LAST</code>, Cassandra streams non-null values from <code>JA</code> and absent-value rows from the primary-key map minus present rows in primary-key tiebreak order. When <code>NULLS LAST</code> is requested and <code>LIMIT</code> is already satisfied by non-null rows, Cassandra never touches absent rows.</p>
       <details class="impl-details">
         <summary>Implementation details</summary>
-        <p>Adds a per-segment present-row bitmap in <code>V10SegmentMeta</code> / <code>TERMS_DATA</code> (omitted when the 1-bit <code>all_present</code> flag is set). <code>IS NOT NULL</code> walks the bitmap directly; <code>IS NULL</code> complements it over the segment row-ID range and reconciles tombstones and newer SSTables before returning. <code>NULLS FIRST | LAST</code> chains <code>V10DictionaryReader.orderedPostings</code> with the absent-row complement walked via <code>PrimaryKeyMap</code> in primary-key order. Guarded by <code>MessagingService</code> peer checks and <code>StorageCompatibilityMode</code>.</p>
+        <p>Adds a per-segment present-row bitmap in <code>V10SegmentMeta</code> / <code>TERMS_DATA</code> (omitted when the 1-bit <code>all_present</code> flag is set). <code>IS NOT NULL</code> walks the bitmap directly; <code>IS NULL</code> complements it over the segment row-ID range and reconciles tombstones and newer SSTables before returning. <code>NOT (col : 'term')</code> subtracts the <code>JA</code> posting list from sibling <code>WHERE</code> candidates (or streams <code>PrimaryKeyMap</code> minus the posting list when standalone) with live-row verification in <code>FilterTree</code>. <code>NULLS FIRST | LAST</code> chains <code>V10DictionaryReader.orderedPostings</code> with the absent-row complement walked via <code>PrimaryKeyMap</code> in primary-key order. Guarded by <code>MessagingService</code> peer checks and <code>StorageCompatibilityMode</code>.</p>
       </details>
-      <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>Operator.java</code>, <code>SingleColumnRestriction.java</code>, <code>Ordering.java</code>, <code>V10SegmentMeta.java</code>, <code>V10LiteralIndexWriter.java</code>, <code>V10NumericIndexWriter.java</code>, <code>QueryController.java</code>, <code>PrimaryKeyMap.java</code></div>
+      <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>Operator.java</code>, <code>SingleColumnRestriction.java</code>, <code>Ordering.java</code>, <code>FilterTree.java</code>, <code>V10SegmentMeta.java</code>, <code>V10LiteralIndexWriter.java</code>, <code>V10NumericIndexWriter.java</code>, <code>QueryController.java</code>, <code>PrimaryKeyMap.java</code></div>
     </article>
 
     <!-- 3.6 Token wildcards and normalized queries -->
@@ -1857,20 +1863,25 @@ ORDER BY NORMALIZED(name) ASC LIMIT 50;</code></pre>
       <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>Operator.java</code>, <code>SingleColumnRestriction.java</code>, <code>IndexContext.java</code>, <code>Expression.java</code>, <code>LikePatterns.java</code>, <code>V10DictionaryReader.java</code>, <code>V10LiteralIndexSearcher.java</code></div>
     </article>
 
-    <!-- 3.7 Collection element filters, single-column partition-key SAI and partition-key equality in OR -->
+    <!-- 3.7 Collection element filters, analyzed map entries, single-column partition-key SAI and partition-key equality in OR -->
     <article class="feat-card tier2" id="t2-collections-or">
       <div class="feat-head">
-        <h3>3.7 Filter collection elements, index single-column partition keys and combine partition keys with <code>OR</code></h3>
+        <h3>3.7 Filter collections, analyze map entries, index single-column partition keys and combine partition keys with <code>OR</code></h3>
         <div class="feat-tags">
           <span class="pill pill-t2">Tier 2</span>
           <span class="pill pill-ja">Track B</span>
           <span class="pill">Phase 2&ndash;3 &middot; M</span>
         </div>
       </div>
-      <p>Matches individual elements of non-frozen collections using <code>LIKE</code> or range bounds, allows creating an SAI index on a single-column partition key for cross-partition ranges, patterns and sorting, and lets <code>WHERE</code> combine a partition-key equality check with an indexed filter inside <code>OR</code>.</p>
+      <p>Matches individual elements of non-frozen collections using <code>LIKE</code> or range bounds, searches analyzed text inside map entries by key, allows creating an SAI index on a single-column partition key for cross-partition ranges, patterns and sorting, and lets <code>WHERE</code> combine a partition-key equality check with an indexed filter inside <code>OR</code>.</p>
       <pre><code>-- Element-scoped pattern and range predicates on non-frozen set, list or map VALUES/KEYS
 SELECT id, tags FROM articles WHERE tags CONTAINS LIKE 're%';
 SELECT id, prices FROM products WHERE prices CONTAINS BETWEEN 10 AND 20;
+
+-- Analyzed map entries: tokenize each map value per key (no on-disk format change)
+CREATE INDEX idx_attr_entries ON items (ENTRIES(attr)) USING 'sai'
+WITH OPTIONS = {'index_analyzer': 'standard'};
+SELECT id, name FROM items WHERE attr['color'] : 'red';
 
 -- SAI index on a single-column partition key PRIMARY KEY (id)
 CREATE INDEX idx_items_id ON items (id) USING 'sai';
@@ -1881,15 +1892,17 @@ SELECT id, name FROM items WHERE id LIKE 'acct_%' ORDER BY id ASC LIMIT 50;
 SELECT id, name FROM items WHERE id = 5 OR dept = 'sport';</code></pre>
       <h4>Collection element predicates</h4>
       <p>Non-frozen <code>set</code>, <code>list</code> and map <code>VALUES</code>/<code>KEYS</code> indexes store each element in <code>JA</code>&rsquo;s sorted dictionary. Element-scoped <code>LIKE</code> and range predicates run directly on that index, then verify live rows with a single-element check so that one element satisfies both bounds (for example, a row containing <code>[5, 25]</code> does not match <code>prices CONTAINS BETWEEN 10 AND 20</code>).</p>
+      <h4>Analyzed map entries</h4>
+      <p>Attaching an analyzer to an <code>ENTRIES(attr)</code> index tokenizes each map entry&rsquo;s text value and stores composite <code>(key, token)</code> terms in <code>JA</code>&rsquo;s existing dictionary with no on-disk format change. Queries match exact tokens per map key (<code>attr['color'] : 'red'</code>) or run per-key token prefix and wildcard scans, verified against the live map entry. This covers boolean matching first because per-key BM25 ranking would require storing separate document lengths per map key.</p>
       <h4>SAI index on a single-column partition key</h4>
       <p>Today Cassandra allows creating an SAI index on one column of a composite partition key, yet refuses <code>"Cannot create secondary index on the only partition key column"</code> when a table has a single partition key column such as <code>PRIMARY KEY (id)</code>. Lifting that guard for SAI lets plain <code>WHERE id = 5</code> lookups keep routing directly to the partition key without touching the index, while enabling cross-partition range filters (<code>id &gt;= a AND id &lt;= b</code>), pattern matching (<code>id LIKE 'acct_%'</code>), mixed <code>OR</code> queries (<code>id = 5 OR dept = 'sport'</code>) and sorted reads (<code>ORDER BY id ASC/DESC</code>) via the SAI index.</p>
       <h4>Partition-key equality inside <code>OR</code></h4>
       <p>Today Cassandra&rsquo;s restriction planner rejects <code>OR</code> queries that mix a partition-key filter with a secondary-index branch. Lifting that limit lets Cassandra answer <code>id = 5 OR dept = 'sport'</code> by combining a direct single-partition lookup (or an SAI partition-key index lookup, which for single-column partition keys builds on lifting the index-creation guard above) with the SAI branch on <code>dept</code> and deduplicating matching rows.</p>
       <h4>Limitations</h4>
-      <p>Element predicates require a non-frozen collection indexed on <code>VALUES</code> or <code>KEYS</code> (not frozen whole-collection indexes). Partition-key <code>OR</code> branches require equality (<code>=</code>) on the partition key (or an indexed partition-key column) so Cassandra avoids scanning the whole ring. Creating an SAI index on a single-column partition key requires all nodes in the cluster to support the relaxed schema check.</p>
+      <p>Element predicates require a non-frozen collection indexed on <code>VALUES</code> or <code>KEYS</code> (not frozen whole-collection indexes). Analyzed map entries support boolean token match and token prefix/wildcard per map key (per-key BM25 ranking is out of scope without per-key document lengths). Partition-key <code>OR</code> branches require equality (<code>=</code>) on the partition key (or an indexed partition-key column) so Cassandra avoids scanning the whole ring. Creating an SAI index on a single-column partition key or an analyzed <code>ENTRIES</code> index requires all nodes in the cluster to support the schema check.</p>
       <details class="impl-details">
         <summary>Implementation details</summary>
-        <p>Extends <code>Parser.g</code>, <code>Operator.java</code> and <code>SingleColumnRestriction</code> for element-scoped <code>CONTAINS_LIKE</code> and <code>CONTAINS_RANGE</code> predicates executed on <code>V10DictionaryReader</code> (prefix, automaton or range scan over <code>VALUES</code>/<code>KEYS</code> indexes), followed by a single-element check in <code>FilterTree</code> against the live collection cell. Relaxes the single-column partition-key refusal in <code>CreateIndexStatement</code> specifically for SAI (guarded by <code>StorageAttachedIndex.validateSupportedByAllNodes</code>) while keeping direct primary-key routing for plain equality in <code>StatementRestrictions</code>. Lifts the partition-key <code>OR</code> restriction in <code>StatementRestrictions</code> and <code>StorageAttachedIndexQueryPlan</code> by unioning a direct single-partition read or partition-key SAI cursor with the secondary-index branch. New operators are guarded by <code>RowFilter.validateForPeers</code>.</p>
+        <p>Extends <code>Parser.g</code>, <code>Operator.java</code> and <code>SingleColumnRestriction</code> for element-scoped <code>CONTAINS_LIKE</code> and <code>CONTAINS_RANGE</code> predicates executed on <code>V10DictionaryReader</code> (prefix, automaton or range scan over <code>VALUES</code>/<code>KEYS</code> indexes), followed by a single-element check in <code>FilterTree</code> against the live collection cell. For analyzed <code>ENTRIES(map_col)</code> indexes, <code>StorageAttachedIndex</code> permits analyzer options on map entries and emits composite <code>(keyBytes, tokenBytes)</code> terms into <code>JA</code>&rsquo;s existing dictionary (zero on-disk change) for exact token match and per-key prefix/automaton scans with live-row verification. Relaxes the single-column partition-key refusal in <code>CreateIndexStatement</code> specifically for SAI (guarded by <code>StorageAttachedIndex.validateSupportedByAllNodes</code>) while keeping direct primary-key routing for plain equality in <code>StatementRestrictions</code>. Lifts the partition-key <code>OR</code> restriction in <code>StatementRestrictions</code> and <code>StorageAttachedIndexQueryPlan</code> by unioning a direct single-partition read or partition-key SAI cursor with the secondary-index branch. New operators are guarded by <code>RowFilter.validateForPeers</code>.</p>
       </details>
       <div class="files-line"><strong>Files:</strong> <code>CreateIndexStatement.java</code>, <code>StorageAttachedIndex.java</code>, <code>Parser.g</code>, <code>Operator.java</code>, <code>SingleColumnRestriction.java</code>, <code>StatementRestrictions.java</code>, <code>FilterTree.java</code>, <code>StorageAttachedIndexQueryPlan.java</code>, <code>QueryController.java</code>, <code>V10DictionaryReader.java</code></div>
     </article>
@@ -2116,9 +2129,9 @@ ORDER BY department ASC, price DESC;</code></pre>
           <tr data-phase="2" data-track="C"><td><span class="pill pill-t2">P2</span></td><td>Match some terms (<code>OR</code> / minimum)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>WITH</code> option</td><td>None</td><td>Coordinators reject these options if any participating node is too old; matching all terms stays the default.</td></tr>
           <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Patterns and typos (<code>REGEX</code>, <code>FUZZY</code>, <code>BETWEEN</code>)</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Coordinators reject <code>REGEX</code> and <code>FUZZY</code> when older nodes participate; <code>BETWEEN</code> translates to <code>&gt;=</code> and <code>&lt;=</code> on the coordinator.</td></tr>
           <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Token wildcards &amp; normalized ranges or sorting</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Coordinators reject token-pattern and normalized query forms if any participating node is too old; raw <code>LIKE</code>/<code>&lt;</code>/<code>ORDER BY</code> stay unchanged.</td></tr>
-          <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Collection filters, single-column partition-key SAI &amp; PK in <code>OR</code> (Phase 2&ndash;3)</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax / lifted limits</td><td>None</td><td>Creating a single-column partition-key SAI index and running new collection or mixed <code>OR</code> plans wait until all participating nodes support them.</td></tr>
+          <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Collection filters, analyzed map entries, single-column partition-key SAI &amp; PK in <code>OR</code> (Phase 2&ndash;3)</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax / lifted limits</td><td>None</td><td>Creating single-column partition-key or analyzed <code>ENTRIES</code> indexes and running new collection or mixed <code>OR</code> plans wait until all participating nodes support them.</td></tr>
           <tr data-phase="2" data-track="D"><td><span class="pill pill-t2">P2</span></td><td>Search for phrases (stored word positions)</td><td>D</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>PHRASE</code> / <code>WITH</code></td><td>None</td><td>Creating a positional index is rejected until all nodes support the option and compatibility checks pass.</td></tr>
-          <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Null predicates &amp; sort placement (<code>IS [NOT] NULL</code>, <code>NULLS FIRST | LAST</code>)</td><td>F</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Present-row bitsets wait for compatibility checks; coordinators reject null predicates or null sort modifiers if participating nodes are too old.</td></tr>
+          <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Null predicates, negated analyzed match &amp; null sort (<code>IS [NOT] NULL</code>, <code>NOT (col : 'term')</code>, <code>NULLS FIRST | LAST</code>)</td><td>F</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Present-row bitsets wait for compatibility checks; coordinators reject null predicates, negated token matches or null sort modifiers if participating nodes are too old.</td></tr>
           <tr data-phase="3" data-track="C"><td><span class="pill pill-t3">P3</span></td><td>Share term statistics (optional extra request)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td><code>WITH</code> option</td><td>None</td><td>Rejected when older nodes lack the statistics request; local per-replica statistics stay the default.</td></tr>
           <tr data-phase="3" data-track="E"><td><span class="pill pill-t3">P3</span></td><td>Search several fields (weighted columns)</td><td>E</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td>Tuple <code>ORDER BY</code></td><td>None</td><td>Creating a multi-column index is rejected until all nodes support it; single-column indexes are unchanged.</td></tr>
           <tr data-phase="3" data-track="F"><td><span class="pill pill-t3">P3</span></td><td>Highlight matches (<code>SNIPPET</code>)</td><td>F</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>New selector</td><td>None</td><td>Runs on the coordinator over the final rows, so older replicas need no changes.</td></tr>
@@ -2338,8 +2351,8 @@ ORDER BY department ASC, price DESC;</code></pre>
       files: "V10OnDiskFormat.java, V10LiteralIndexWriter.java, V10SegmentMeta.java, DocLengthsReader.java, BM25Utils.java" },
     { id: "T2_FUZZ", col: 2, row: 2, kind: "t2", phase: "Phase 2", track: "B", tier: "Tier 2", size: "M", grammar: "New syntax", proto: "None",
       title: "Patterns, typos & tokens", sub: "FUZZY, tokens, PK/collections",
-      desc: "Add bounded regex and spelling searches (transpositions = 1 edit), analyzed token wildcards, normalized ranges/sort, collection element filters, single-column partition-key SAI and partition keys in OR.",
-      upgrade: "Older nodes reject new pattern, token, collection and single-column partition-key index features before running; BETWEEN translates to >= and <= on the coordinator.",
+      desc: "Add bounded regex and spelling searches (transpositions = 1 edit), analyzed token wildcards, normalized ranges/sort, collection element filters, analyzed map entries, single-column partition-key SAI and partition keys in OR.",
+      upgrade: "Older nodes reject new pattern, token, collection, analyzed map-entry and single-column partition-key index features before running; BETWEEN translates to >= and <= on the coordinator.",
       files: "CreateIndexStatement.java, Parser.g, Operator.java, LikePatterns.java, SingleColumnRestriction.java, StatementRestrictions.java, V10DictionaryReader.java" },
     { id: "T2_OR", col: 2, row: 3, kind: "t2", phase: "Phase 2", track: "C", tier: "Tier 2", size: "L", grammar: "WITH option", proto: "None",
       title: "Match some terms", sub: "OR or a minimum",
@@ -2357,10 +2370,10 @@ ORDER BY department ASC, price DESC;</code></pre>
       upgrade: "This changes local reads only and falls back whenever counts are not provably exact.",
       files: "V10DictionaryReader.java, V10SectionB.java, StorageAttachedIndexSearcher.java, SelectStatement.java" },
     { id: "T2_NULL", col: 2, row: 6, kind: "t2", phase: "Phase 2", track: "F", tier: "Tier 2", size: "M", grammar: "New syntax", proto: "None",
-      title: "Null predicates & sort", sub: "IS NULL / NULLS FIRST",
-      desc: "Store a compact present-row bitset per segment so IS NULL, IS NOT NULL and NULLS FIRST | LAST work across all indexed column types.",
-      upgrade: "Present-row bitsets wait for compatibility checks; older nodes reject null predicates and sort modifiers before running.",
-      files: "Parser.g, Operator.java, Ordering.java, V10SegmentMeta.java, V10LiteralIndexWriter.java, QueryController.java, PrimaryKeyMap.java" },
+      title: "Nulls, NOT & sort order", sub: "IS NULL, NOT (:), NULLS",
+      desc: "Store a compact present-row bitset per segment for IS NULL, IS NOT NULL and NULLS FIRST | LAST across all indexed types, and support negated analyzed matches (NOT (col : 'term')) by subtracting posting lists.",
+      upgrade: "Present-row bitsets wait for compatibility checks; older nodes reject null predicates, negated token matches and sort modifiers before running.",
+      files: "Parser.g, Operator.java, Ordering.java, FilterTree.java, V10SegmentMeta.java, V10LiteralIndexWriter.java, QueryController.java, PrimaryKeyMap.java" },
 
     /* Phase 3 (Col 3) */
     { id: "T2_COMP", col: 3, row: 0, kind: "t2", phase: "Phase 3", track: "E", tier: "Tier 2", size: "L", grammar: "Tuple ORDER BY", proto: "None",
