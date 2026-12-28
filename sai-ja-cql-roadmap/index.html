@@ -777,6 +777,7 @@ footer {
     <li><a class="s" href="#t3-facets">4.3 Facets &amp; GROUP BY</a></li>
     <li><a class="s" href="#t3-hybrid">4.4 Hybrid vector + BM25</a></li>
     <li><a class="s" href="#t3-multi-sort">4.5 Multi-column ORDER BY</a></li>
+    <li><a class="s" href="#t3-geo">4.6 Geospatial indexing</a></li>
   </ol>
   <div class="toc-group">Delivery Plan</div>
   <ol>
@@ -823,7 +824,7 @@ footer {
       </div>
       <div class="kpi k-t3">
         <div class="kpi-label">Phased Roadmap</div>
-        <div class="kpi-val">25 Deliverables</div>
+        <div class="kpi-val">26 Deliverables</div>
         <div class="kpi-sub">Four phases with mixed-version cluster checks</div>
       </div>
     </div>
@@ -855,7 +856,7 @@ footer {
   <!-- SECTION 1B: FILTERABLE CAPABILITY MATRIX -->
   <section id="matrix">
     <h2>Capability matrix</h2>
-    <p>Compare the 21 proposed capabilities by rollout tier, CQL syntax, client protocol and index storage. Most return ordinary Cassandra rows. Queries that return both search results and grouped counts need special handling, described in <a href="#t3-facets">Faceted counts</a>.</p>
+    <p>Compare the 22 proposed capabilities by rollout tier, CQL syntax, client protocol and index storage. Most return ordinary Cassandra rows. Queries that return both search results and grouped counts need special handling, described in <a href="#t3-facets">Faceted counts</a>.</p>
 
     <div class="filter-panel" role="region" aria-label="Capability matrix filters">
       <div class="filter-group">
@@ -893,7 +894,7 @@ footer {
         </div>
       </div>
       <div class="filter-meta">
-        <span id="cap-count">Showing 21 of 21 capabilities</span>
+        <span id="cap-count">Showing 22 of 22 capabilities</span>
         <button type="button" class="btn-sm" id="cap-reset">Reset</button>
       </div>
     </div>
@@ -1079,6 +1080,14 @@ footer {
             <td>Multi-column <code>ORDER BY</code></td>
             <td>None (ordinary <code>ROWS</code>)</td>
           </tr>
+          <tr data-tier="3" data-grammar="grammar" data-proto="none" data-disk="additive">
+            <td><a href="#t3-geo">Search locations and shapes</a><div style="margin-top:4px;"><span class="pill pill-ja">Design proposal in progress</span></div></td>
+            <td><span class="pill pill-t3">Tier 3</span></td>
+            <td>Exact circle, bounding-box, polygon and shape filters, nearest-first sorting with paging and distance projection, plus later map-cell counts.</td>
+            <td>Spatial blocks or 2-D BKD tree (under evaluation)</td>
+            <td>Spatial predicates, nearest-first <code>ORDER BY</code> &amp; distance</td>
+            <td>None (ordinary <code>ROWS</code>)</td>
+          </tr>
         </tbody>
       </table>
     </div>
@@ -1094,7 +1103,7 @@ footer {
       <div class="filter-group">
         <span class="filter-label">Track</span>
         <div class="seg-bar" id="dag-track-bar">
-          <button type="button" class="seg-btn active" data-dag-track="all">All (23)</button>
+          <button type="button" class="seg-btn active" data-dag-track="all">All (24)</button>
           <button type="button" class="seg-btn" data-dag-track="Core">Core (P0)</button>
           <button type="button" class="seg-btn" data-dag-track="A">A: Storage</button>
           <button type="button" class="seg-btn" data-dag-track="B">B: Patterns</button>
@@ -1112,7 +1121,7 @@ footer {
 
     <figure class="dag-fig">
       <div class="svg-scroll">
-        <svg id="dag-svg" viewBox="0 0 1180 866" role="img" aria-label="Interactive dependency graph from Phase 0 prerequisites to Phases 1 through 3 across seven delivery tracks">
+        <svg id="dag-svg" viewBox="0 0 1180 956" role="img" aria-label="Interactive dependency graph from Phase 0 prerequisites to Phases 1 through 3 across seven delivery tracks">
           <defs>
             <marker id="mk-bus" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
               <path d="M1,1.5 L9,5 L1,8.5 Z" fill="var(--neu)"></path>
@@ -1147,15 +1156,15 @@ footer {
 
             <rect class="dag-col-hdr" x="942" y="12" width="210" height="40" rx="7"></rect>
             <text class="dag-col-title" x="1047" y="29" text-anchor="middle">Phase 3: Multi-column &amp; new</text>
-            <text class="dag-col-sub" x="1047" y="44" text-anchor="middle">Fields, facets, RRF, multi-sort</text>
+            <text class="dag-col-sub" x="1047" y="44" text-anchor="middle">Fields, facets, multi-sort, geo</text>
           </g>
 
           <!-- Populated via JS with orthogonal paths -->
           <g id="dag-edges"></g>
           <g id="dag-nodes"></g>
 
-          <!-- Legend strip at y=832..858 (strictly below bottom bus y=794) -->
-          <g id="dag-legend" transform="translate(24, 832)">
+          <!-- Legend strip at y=922..948 (strictly below bottom bus y=884) -->
+          <g id="dag-legend" transform="translate(24, 922)">
             <rect x="0" y="2" width="12" height="12" rx="3" fill="var(--ja)"></rect>
             <text class="node-sub" x="18" y="12">Prerequisite (P0)</text>
 
@@ -1224,7 +1233,7 @@ footer {
         <h4>Seven delivery tracks (Tracks A&ndash;G)</h4>
         <p>Seven tracks can proceed in parallel once their prerequisites are ready:</p>
         <ul>
-          <li><strong>Track A (Storage):</strong> Batched term reads, 16 KiB Zstd dictionaries and optional one-byte document lengths.</li>
+          <li><strong>Track A (Storage):</strong> Batched term reads, 16 KiB Zstd dictionaries, optional one-byte document lengths and exact geospatial index storage.</li>
           <li><strong>Track B (Patterns):</strong> Faster <code>LIKE</code>, partition-key <code>IN</code> with filters, <code>REGEX</code>, <code>FUZZY</code>, <code>BETWEEN</code>, token/normalized queries, collection element filters, single-column partition-key SAI and partition keys in <code>OR</code>.</li>
           <li><strong>Track C (Ranking):</strong> Filtering while ranking, <code>OR</code> / minimum matches and optional shared term statistics.</li>
           <li><strong>Track D (Phrases):</strong> Optional stored word positions and phrase or proximity queries.</li>
@@ -2072,15 +2081,56 @@ ORDER BY department ASC, price DESC;</code></pre>
       </details>
       <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>SelectStatement.java</code>, <code>Ordering.java</code>, <code>PagingState.java</code>, <code>QueryController.java</code>, <code>Plan.java</code>, <code>TopKProcessor.java</code>, <code>V10DictionaryReader.java</code></div>
     </article>
+
+    <article class="feat-card tier3" id="t3-geo">
+      <div class="feat-head">
+        <h3>4.6 Geospatial indexing (points, shapes and nearest-first)</h3>
+        <div class="feat-tags">
+          <span class="pill pill-t3">Tier 3 &middot; CEP</span>
+          <span class="pill pill-ja">Track A</span>
+          <span class="pill pill-ja">Design proposal in progress</span>
+          <span class="pill">Phase 3 &middot; L</span>
+        </div>
+      </div>
+      <p>Indexes stored points, lines and polygons directly in <code>JA</code> with double-precision coordinates, moving beyond approximate float-precision two-dimensional vector distance thresholds.</p>
+      <pre><code>-- Rows inside a circle combined with another SAI filter,
+-- ordered strictly nearest-first with distance projection
+SELECT id, name, GEO_DISTANCE(location, 'POINT (-122.4194 37.7749)') AS meters
+FROM stores
+WHERE category = 'grocery'
+  AND GEO_WITHIN(location, 'CIRCLE (-122.4194 37.7749 5000)')
+ORDER BY location GEO_NEAR 'POINT (-122.4194 37.7749)'
+LIMIT 20;
+
+-- Bounding box, polygon (including holes), or shape predicates
+SELECT id, name FROM service_areas
+WHERE GEO_INTERSECTS(
+  boundary,
+  'POLYGON ((-122.5 37.7, -122.3 37.7, -122.3 37.8, -122.5 37.8, -122.5 37.7))'
+);</code></pre>
+      <h4>What queries it supports</h4>
+      <ul>
+        <li><strong>Area and shape filters:</strong> Find rows inside a circle, a bounding box or a polygon (including polygons with holes), and evaluate <code>intersects</code> and <code>within</code> over stored points, lines and polygons.</li>
+        <li><strong>Exact nearest-first sorting and distance projection:</strong> Sort matches strictly by distance with <code>ORDER BY</code>, <code>LIMIT</code> and keyset paging across pages (building on <a href="#t1-paging">&sect;2.8</a>), and project the computed distance in the <code>SELECT</code> list.</li>
+        <li><strong>Combined filters and later heatmap counts:</strong> Compose spatial predicates with any other SAI <code>WHERE</code> filter on the same table, and later support map-cell heatmap counts building on <a href="#t3-facets">&sect;4.3</a>.</li>
+      </ul>
+      <h4>Storage format evaluation underway</h4>
+      <p>A format evaluation is currently underway to choose the best exact geospatial index layout on <code>JA</code> with zero row-proportional heap across both network storage (served through the chunk cache) and local SSD. The evaluation compares space-filling-curve-sorted <code>JA</code> blocks annotated with per-block bounding boxes and upper bounding-box levels against a 2-D BKD tree.</p>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Targets stored spatial column types (<code>PointType</code>, <code>LineStringType</code>, <code>PolygonType</code>) with double-precision coordinates, moving beyond approximate float-precision <code>vector&lt;float, 2&gt;</code> <code>GEO_DISTANCE</code> threshold queries. Compares space-filling-curve-sorted <code>JA</code> blocks (with per-block bounding boxes and upper bounding-box levels) against a 2-D BKD tree over <code>StorageProvider</code> and <code>ChunkCache</code> (plus local SSD) with zero row-proportional heap. Exact nearest-first paging builds on keyset continuation in <code>PagingState</code>, and later map-cell heatmaps build on facet aggregation (&sect;4.3).</p>
+      </details>
+      <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>SelectStatement.java</code>, <code>QueryController.java</code>, <code>V10OnDiskFormat.java</code>, <code>V10SegmentMeta.java</code>, <code>PagingState.java</code></div>
+    </article>
   </section>
 
   <!-- SECTION 6: PHASED DELIVERY TABLE -->
   <section id="delivery">
-    <h2>Phased delivery plan (25 deliverables)</h2>
+    <h2>Phased delivery plan (26 deliverables)</h2>
     <div class="callout ok">
-      <p><strong>Current progress on <code>poc/sai-ja-format</code> (<code>b26bd2b2997</code>):</strong> Always-on Pareto Block-Max WAND with skip-only runtime impact bypass (&sect;2.1), filtered BM25 with in-WAND segment candidate bitsets (&sect;2.2), full <code>LIKE</code> patterns with DFA-guided upper-trie scans and cancellation checkpoints (&sect;2.3), literal string range queries (&sect;2.4), and opt-in exact single-predicate <code>COUNT(*)</code> pushdown (<code>-Dcassandra.sai.enable_count_pushdown=true</code>, default <code>false</code>, &sect;2.5) are implemented and verified. <strong>Phrase &amp; Proximity Search (&sect;3.2)</strong> and <strong>Exact Multi-Facet Counts (&sect;4.3)</strong> are currently in active development on top of <code>b26bd2b2997</code>.</p>
+      <p><strong>Current progress on <code>poc/sai-ja-format</code> (<code>b26bd2b2997</code>):</strong> Always-on Pareto Block-Max WAND with skip-only runtime impact bypass (&sect;2.1), filtered BM25 with in-WAND segment candidate bitsets (&sect;2.2), full <code>LIKE</code> patterns with DFA-guided upper-trie scans and cancellation checkpoints (&sect;2.3), literal string range queries (&sect;2.4), and opt-in exact single-predicate <code>COUNT(*)</code> pushdown (<code>-Dcassandra.sai.enable_count_pushdown=true</code>, default <code>false</code>, &sect;2.5) are implemented and verified. <strong>Phrase &amp; Proximity Search (&sect;3.2)</strong> and <strong>Exact Multi-Facet Counts (&sect;4.3)</strong> are currently in active development on top of <code>b26bd2b2997</code>, and <strong>Geospatial Indexing (&sect;4.6)</strong> has a design proposal in progress.</p>
     </div>
-    <p>Filter the 25 delivery items across four phases by phase or track. The graph above shows 23 nodes that share prerequisites while this table lists 25 deliverables, because this table combines node support checks and shared BM25 options into one Phase 0 row, breaks out Track B&rsquo;s pattern, token-pattern and collection/partition-key work separately, and includes standalone partition-key <code>IN</code> with indexed filters (which has no <code>JA</code> format prerequisite).</p>
+    <p>Filter the 26 delivery items across four phases by phase or track. The graph above shows 24 nodes that share prerequisites while this table lists 26 deliverables, because this table combines node support checks and shared BM25 options into one Phase 0 row, breaks out Track B&rsquo;s pattern, token-pattern and collection/partition-key work separately, and includes standalone partition-key <code>IN</code> with indexed filters (which has no <code>JA</code> format prerequisite).</p>
 
     <div class="filter-panel" role="region" aria-label="Delivery table filters">
       <div class="filter-group">
@@ -2108,7 +2158,7 @@ ORDER BY department ASC, price DESC;</code></pre>
         </div>
       </div>
       <div class="filter-meta">
-        <span id="del-count">Showing 25 of 25 deliverables</span>
+        <span id="del-count">Showing 26 of 26 deliverables</span>
         <button type="button" class="btn-sm" id="del-reset">Reset</button>
       </div>
     </div>
@@ -2153,6 +2203,7 @@ ORDER BY department ASC, price DESC;</code></pre>
           <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Count by category (multi-facet <code>GROUP BY</code> / <code>FACET BY</code>) <span class="pill pill-t2">In active development</span></td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>v4/v5 <code>custom_payload</code>; v6+ generic multi-result</td><td>Coordinators reject new grouped or faceted queries if participating nodes are too old.</td></tr>
           <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Combine two rankings (<code>RRF</code> / <code>HYBRID</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>None</td><td>Initial parallel coordinator reads work with older replicas; single-request replica fusion waits for all nodes to support it.</td></tr>
           <tr data-phase="3" data-track="F"><td><span class="pill pill-t3">P3</span></td><td>Multi-column scalar <code>ORDER BY</code></td><td>F</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>None</td><td>Coordinators reject multi-column scalar sorting if any participating node is too old.</td></tr>
+          <tr data-phase="3" data-track="A"><td><span class="pill pill-t3">P3</span></td><td>Geospatial indexing (points, shapes &amp; nearest-first) <span class="pill pill-ja">Design proposal in progress</span></td><td>A</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>None</td><td>Spatial index creation and geospatial queries wait until all participating nodes support the chosen <code>JA</code> spatial layout.</td></tr>
         </tbody>
       </table>
     </div>
@@ -2162,7 +2213,7 @@ ORDER BY department ASC, price DESC;</code></pre>
   <section id="future">
     <h2>Future investigations (after roadmap)</h2>
     <div class="callout">
-      <p><strong>Post-roadmap research scope:</strong> The items below are open research directions to investigate after the Phase 1&ndash;3 roadmap. They are not part of the 25 Phase 0&ndash;3 delivery commitments above.</p>
+      <p><strong>Post-roadmap research scope:</strong> The items below are open research directions to investigate after the Phase 1&ndash;3 roadmap. They are not part of the 26 Phase 0&ndash;3 delivery commitments above.</p>
     </div>
 
     <article class="feat-card future" id="future-bm25-paging">
@@ -2359,7 +2410,7 @@ ORDER BY department ASC, price DESC;</code></pre>
 
   /* ---------------- Interactive SVG Dependency DAG ---------------- */
   var COL_X = [24, 330, 636, 942];
-  var ROW_Y = [114, 204, 294, 384, 474, 564, 654];
+  var ROW_Y = [114, 204, 294, 384, 474, 564, 654, 744];
   var NODE_W = 210;
   var NODE_H = 68;
 
@@ -2485,7 +2536,12 @@ ORDER BY department ASC, price DESC;</code></pre>
       title: "Multi-column ORDER BY", sub: "col1 ASC, col2 DESC",
       desc: "Filter-then-sort selective queries or stream the first column and sort each equal-value tie group by the second column and primary key with keyset paging.",
       upgrade: "Coordinators reject multi-column scalar sorting if any participating node is too old.",
-      files: "Parser.g, SelectStatement.java, Ordering.java, PagingState.java, QueryController.java, TopKProcessor.java" }
+      files: "Parser.g, SelectStatement.java, Ordering.java, PagingState.java, QueryController.java, TopKProcessor.java" },
+    { id: "T3_GEO", col: 3, row: 7, kind: "t3", phase: "Phase 3", track: "A", tier: "Tier 3", size: "L", grammar: "New syntax", proto: "None",
+      title: "Geospatial points & shapes", sub: "Design proposal in progress",
+      desc: "Design proposal in progress for exact geospatial indexing on JA over stored points, lines and polygons with circle, bounding-box, polygon and shape filters, exact nearest-first sorting with paging, distance projection and later map-cell counts. Format evaluation compares space-filling-curve-sorted JA blocks with bounding boxes against a 2-D BKD tree.",
+      upgrade: "Spatial index creation and geospatial queries wait until all participating nodes support the chosen JA spatial layout.",
+      files: "Parser.g, SelectStatement.java, QueryController.java, V10OnDiskFormat.java, V10SegmentMeta.java, PagingState.java" }
   ];
 
   var nodeMap = {};
@@ -2499,11 +2555,11 @@ ORDER BY department ASC, price DESC;</code></pre>
 
   /*
    * Every edge polyline is strictly orthogonal and routed ONLY through:
-   * - Open vertical gutters: G01=[234..330], G12=[540..636], G23=[846..942]
+   * - Open vertical gutters: G01=[234..330], G12=[540..636], G23=[846..942], right margin [1152..1180]
    * - Open top corridor: y in [60..106] (lanes y=72, y=92)
-   * - Open bottom corridor: y in [736..804] (lanes y=750, y=772, y=794)
+   * - Open bottom corridor: y in [826..896] (lanes y=840, y=862, y=884)
    * - Open inter-row gaps: y=553 (gap 4-5), y=643 (gap 5-6)
-   * - Empty Col 0 Row 3 (F1->F2) and Empty Col 0 Row 5-6 (F2->bottom corridor)
+   * - Empty Col 0 Row 3 (F1->F2) and Empty Col 0 Row 5-7 (F2->bottom corridor)
    * ZERO interior segments ever enter any node rectangle!
    */
   var EDGES = [
@@ -2530,28 +2586,30 @@ ORDER BY department ASC, price DESC;</code></pre>
     { from: "F0", to: "T2_COMP", cls: "bus-edge", pts: [[129, 114], [129, 72], [876, 72], [876, 124], [942, 124]] },
     { from: "F0", to: "T3_SNIP", cls: "bus-edge", pts: [[129, 114], [129, 72], [876, 72], [876, 408], [942, 408]] },
     { from: "F0", to: "T3_HYB", cls: "bus-edge", pts: [[129, 114], [129, 72], [876, 72], [876, 492], [942, 492]] },
+    { from: "F0", to: "T3_GEO", cls: "bus-edge", pts: [[129, 114], [129, 72], [876, 72], [876, 758], [942, 758]] },
 
-    /* F1 -> Col 2 & Col 3 via Gutter 0->1 x=296 & Bottom Corridor y=750 */
-    { from: "F1", to: "T1_ZSTD", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [586, 750], [586, 160], [636, 160]] },
-    { from: "F1", to: "T2_FUZZ", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [586, 750], [586, 342], [636, 342]] },
-    { from: "F1", to: "T2_PHR", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [586, 750], [586, 508], [636, 508]] },
-    { from: "F1", to: "T2_NULL", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [586, 750], [586, 696], [636, 696]] },
-    { from: "F1", to: "T2_COMP", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [892, 750], [892, 136], [942, 136]] },
-    { from: "F1", to: "T3_AUTO", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [892, 750], [892, 250], [942, 250]] },
-    { from: "F1", to: "T3_HYB", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [892, 750], [892, 508], [942, 508]] },
-    { from: "F1", to: "T3_FACET", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [892, 750], [892, 582], [942, 582]] },
-    { from: "F1", to: "T3_MSORT", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 750], [892, 750], [892, 672], [942, 672]] },
+    /* F1 -> Col 2 & Col 3 via Gutter 0->1 x=296 & Bottom Corridor y=840 */
+    { from: "F1", to: "T1_ZSTD", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 840], [586, 840], [586, 160], [636, 160]] },
+    { from: "F1", to: "T2_FUZZ", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 840], [586, 840], [586, 342], [636, 342]] },
+    { from: "F1", to: "T2_PHR", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 840], [586, 840], [586, 508], [636, 508]] },
+    { from: "F1", to: "T2_NULL", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 840], [586, 840], [586, 696], [636, 696]] },
+    { from: "F1", to: "T2_COMP", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 840], [892, 840], [892, 136], [942, 136]] },
+    { from: "F1", to: "T3_AUTO", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 840], [892, 840], [892, 250], [942, 250]] },
+    { from: "F1", to: "T3_HYB", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 840], [892, 840], [892, 508], [942, 508]] },
+    { from: "F1", to: "T3_FACET", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 840], [892, 840], [892, 582], [942, 582]] },
+    { from: "F1", to: "T3_MSORT", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 840], [892, 840], [892, 672], [942, 672]] },
+    { from: "F1", to: "T3_GEO", cls: "bus-edge", pts: [[234, 328], [296, 328], [296, 840], [892, 840], [892, 774], [942, 774]] },
 
-    /* F2 -> Col 2 & Col 3 via Empty Col 0 Row 5-6 x=129 & Bottom Corridor y=772 */
-    { from: "F2", to: "T2_OR", cls: "bus-edge", pts: [[129, 542], [129, 772], [604, 772], [604, 430], [636, 430]] },
-    { from: "F2", to: "T2_PHR", cls: "bus-edge", pts: [[129, 542], [129, 772], [604, 772], [604, 524], [636, 524]] },
-    { from: "F2", to: "T2_COMP", cls: "bus-edge", pts: [[129, 542], [129, 772], [908, 772], [908, 148], [942, 148]] },
+    /* F2 -> Col 2 & Col 3 via Empty Col 0 Row 5-7 x=129 & Bottom Corridor y=862 */
+    { from: "F2", to: "T2_OR", cls: "bus-edge", pts: [[129, 542], [129, 862], [604, 862], [604, 430], [636, 430]] },
+    { from: "F2", to: "T2_PHR", cls: "bus-edge", pts: [[129, 542], [129, 862], [604, 862], [604, 524], [636, 524]] },
+    { from: "F2", to: "T2_COMP", cls: "bus-edge", pts: [[129, 542], [129, 862], [908, 862], [908, 148], [942, 148]] },
 
     /* Direct Feature-to-Feature Edges */
     { from: "T1_LIT", to: "T1_PAGE", cls: "direct-edge", pts: [[330, 434], [314, 434], [314, 610], [330, 610]] },
     { from: "T1_DFA", to: "T2_FUZZ", cls: "direct-edge", pts: [[540, 244], [554, 244], [554, 316], [636, 316]] },
     { from: "T1_DFA", to: "T3_AUTO", cls: "direct-edge", pts: [[540, 230], [554, 230], [554, 92], [860, 92], [860, 226], [942, 226]] },
-    { from: "T1_FILT", to: "T3_FACET", cls: "direct-edge", pts: [[540, 328], [620, 328], [620, 794], [924, 794], [924, 612], [942, 612]] },
+    { from: "T1_FILT", to: "T3_FACET", cls: "direct-edge", pts: [[540, 328], [620, 328], [620, 884], [924, 884], [924, 612], [942, 612]] },
     { from: "T1_PAGE", to: "T3_MSORT", cls: "direct-edge", pts: [[540, 598], [554, 598], [554, 643], [860, 643], [860, 688], [942, 688]] },
     { from: "T1_NORM", to: "T2_COMP", cls: "direct-edge", pts: [[846, 238], [860, 238], [860, 160], [942, 160]] },
     { from: "T2_OR", to: "T2_GIDF", cls: "direct-edge", pts: [[846, 410], [860, 410], [860, 328], [942, 328]] },
@@ -2561,8 +2619,10 @@ ORDER BY department ASC, price DESC;</code></pre>
     /* Optional Enhancement Edges (dashed) */
     { from: "T2_PHR", to: "T3_SNIP", cls: "opt-edge", opt: true, pts: [[846, 508], [860, 508], [860, 430], [942, 430]] },
     { from: "T3_SCORE", to: "T3_HYB", cls: "opt-edge", opt: true, pts: [[540, 508], [554, 508], [554, 553], [924, 553], [924, 524], [942, 524]] },
-    { from: "T2_NULL", to: "T3_FACET", cls: "opt-edge", opt: true, pts: [[846, 676], [876, 676], [876, 624], [942, 624]] },
-    { from: "T2_NULL", to: "T3_MSORT", cls: "opt-edge", opt: true, pts: [[846, 704], [942, 704]] }
+    { from: "T2_NULL", to: "T3_FACET", cls: "opt-edge", opt: true, pts: [[846, 676], [868, 676], [868, 624], [942, 624]] },
+    { from: "T2_NULL", to: "T3_MSORT", cls: "opt-edge", opt: true, pts: [[846, 704], [942, 704]] },
+    { from: "T1_PAGE", to: "T3_GEO", cls: "opt-edge", opt: true, pts: [[540, 598], [554, 598], [554, 643], [860, 643], [860, 790], [942, 790]] },
+    { from: "T3_FACET", to: "T3_GEO", cls: "opt-edge", opt: true, pts: [[1152, 598], [1166, 598], [1166, 778], [1152, 778]] }
   ];
 
   var SVG_NS = "http://www.w3.org/2000/svg";

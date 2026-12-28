@@ -63,6 +63,7 @@ Standalone `GROUP BY` and `SELECT FACET(...)` queries return ordinary `ROWS`. Co
 3. **In active development:** Group results by category or numeric range (exact multi-facet counts), separately or alongside matching rows, supporting multiple facets in one read, an absent-value bucket, count-then-term ordering and more than 1,000 distinct values.
 4. Combine keyword and vector search using reciprocal rank fusion or weighted scores.
 5. Sort by multiple scalar columns (`ORDER BY col1 ASC, col2 DESC`) via filter-then-sort on selective filters or streaming the first column and sorting each tie group with keyset paging.
+6. **Design proposal in progress:** Exact geospatial indexing on `JA` for stored points, lines and polygons (`PointType`, `LineStringType`, `PolygonType`, moving beyond approximate float-precision `vector<float, 2>` `GEO_DISTANCE` thresholds), supporting circle, bounding-box and polygon (with holes) filters, `intersects`/`within` on shapes, exact nearest-first `ORDER BY` with `LIMIT` and paging, distance projection, combined SAI filters, and later map-cell heatmap counts building on facets (§4.3). Format evaluation is currently underway comparing space-filling-curve-sorted `JA` blocks with per-block bounding boxes and upper box levels against a 2-D BKD tree across `ChunkCache` / network storage and local SSD with zero row-proportional heap.
 
 ## Delivery plan
 
@@ -70,7 +71,7 @@ First, agree on the `JA` storage layout (including present-row bitsets), how nod
 
 Seven tracks can then proceed as their dependencies are ready. They cover storage, pattern matching, ranking, phrase search, multi-column indexes, result columns and counts, and combining results across replicas.
 
-The interactive roadmap shows the dependencies and 25 delivery items across four phases. Five Tier 1 capabilities (§2.1–§2.5) are implemented and verified on `poc/sai-ja-format` (`b26bd2b2997`); **Phrase & Proximity Search (§3.2)** and **Exact Multi-Facet Counts (§4.3)** are currently in active development on top of `b26bd2b2997`.
+The interactive roadmap shows the dependencies and 26 delivery items across four phases. Five Tier 1 capabilities (§2.1–§2.5) are implemented and verified on `poc/sai-ja-format` (`b26bd2b2997`); **Phrase & Proximity Search (§3.2)** and **Exact Multi-Facet Counts (§4.3)** are currently in active development on top of `b26bd2b2997`, and **Geospatial Indexing (§4.6)** has a design proposal in progress.
 
 ## Future investigations (after roadmap)
 
