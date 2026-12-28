@@ -3,58 +3,26 @@
 [Explore the interactive guide with animated protocol flows and byte-layout explorers](https://jeremiahdjordan.github.io/ai-review-guides/cep57-review-guide/)
 
 > [!IMPORTANT]
-> **Branch Answer First:** **`datastax/cep57-arch-v2-5.0stack` (`29845a9a8aa`) is NOT the full CEP-57 implementation with all performance improvements.** It is an earlier architectural milestone (101 commits on the 5.0 review stack base `a8235e94691`).
->
-> The **most complete pre-JA CEP-57 performance snapshot — excluding the async non-blocking coordinator series — is pinned at [`e9928a42bfd`](https://github.com/JeremiahDJordan/cassandra/tree/e9928a42bfd11b4c4fed42f17f3b18e31016450e)** (pushed on `JeremiahDJordan/cassandra` as `datastax/cep57-next-5.0stack`), which fast-forwards `29845a9a8aa` by **108 commits** (`209` commits above `a8235e94691`; `148` commits / `483` files / `+81,271 / -2,271` above the trie memtable foundation `c7e8b4243ec`).
->
-> Note that the async branch (`053d8d9a1f5`, `datastax/cep57-next-5.0stack-async`) is a **sibling** of `e9928a42bfd`, not a child: both branch from `cfd3c8ba59f` (`e9928a42bfd` adds the single write-epoch optimization; `053d8d9a1f5` adds 7 async-series commits including a `ResultSet` paging/metadata decoder bug fix `aa6519c9d8d` that `e9928a42bfd` does not yet have). Always cite immutable commit SHAs when reviewing.
+> **Review Target:** This guide documents [`e9928a42bfd`](https://github.com/JeremiahDJordan/cassandra/tree/e9928a42bfd11b4c4fed42f17f3b18e31016450e) (`datastax/cep57-next-5.0stack` on `JeremiahDJordan/cassandra`), containing the complete CEP-57 implementation and performance stack (`209` commits above the 5.0 base `a8235e94691`; `148` commits / `483` files / `+81,271 / -2,271` above the trie memtable foundation `c7e8b4243ec`). Always cite immutable commit SHAs when reviewing.
 
 ---
 
-## 1. Branch Lineage & Scope (Immutable SHAs)
+## 1. Branch Scope (Immutable SHA)
 
-All source `file:line` references in this document refer to [`e9928a42bfd`](https://github.com/JeremiahDJordan/cassandra/tree/e9928a42bfd11b4c4fed42f17f3b18e31016450e/src/java/org/apache/cassandra) unless noted otherwise.
+All source `file:line` references in this document refer to [`e9928a42bfd`](https://github.com/JeremiahDJordan/cassandra/tree/e9928a42bfd11b4c4fed42f17f3b18e31016450e/src/java/org/apache/cassandra) (`datastax/cep57-next-5.0stack`) unless noted otherwise.
 
-| Snapshot SHA | Fork Ref | Ancestry | Commits above `a8235e94691` | What Is Included / Excluded |
-|---|---|---|---:|---|
-| `c7e8b4243ec` | *(foundation)* | Base trie memtable stack | 61 | Deletion-aware trie memtables (`TrieMemtable`), basic/range cursors, trie partition updates |
-| `29845a9a8aa` | `datastax/cep57-arch-v2-5.0stack` | Foundation + 40 | 101 | Initial `trie` SSTable format `aa` (footer v1), direct flush & compaction, `VERSION_DS_23` trie read path, `TRIE_ROWS` native protocol, direct CQL trie write encoding, SAI on trie SSTables, partition index, whole-SSTable & legacy subrange streaming. **Missing 108 perf/cleanup commits.** |
-| `803b9cb9d02` | *(SAI PoC fork point)* | `29845a9a8aa` + 92 | 193 | Pre-cleanup CEP-57 (footer v1) + compact nodes, `PackedCells`, adaptive chunk length, 4 KiB uncompressed checksums, large-collection compaction branch copy, pre-freeze upgrade/tombstone tests |
-| `cfd3c8ba59f` | *(cleanup tip)* | `803b9cb9d02` + 15 | 208 | 15-commit Dec 26–27 cleanup (`803b9cb9d02..cfd3c8ba59f`): footer v2 -> v3 -> v4, `ResponseUse`, single-read SAI, one-pass flush, copy-more compaction, raw partition-frame streaming |
-| **`e9928a42bfd`** *(review target)* | **`datastax/cep57-next-5.0stack`** | `cfd3c8ba59f` + 1 | **209** | **Full pre-JA CEP-57 + all performance improvements** (adds `e9928a42bfd` pure-live memtable write-epoch skip). Excludes SAI `ja` work and the 7 async-series commits. |
-| `053d8d9a1f5` | `datastax/cep57-next-5.0stack-async` | `cfd3c8ba59f` + 7 *(sibling of `e9928a42bfd`)* | 215 | Cleanup + 7 async-series commits (non-blocking native reads/writes, callback-driven replica completion, request-sensor optimization `797ceceae98`, `ResultSet` decoder fix `aa6519c9d8d`). Lacks `e9928a42bfd`. |
-| `1c9d796200e` / `b26bd2b2997` | `poc/sai-ja-format` / `poc/sai-ja-format-next` | `803b9cb9d02` + 5 / + 7 | 198 / 200 | Separate SAI `ja` format work (`b26bd2b2997` adds Block-Max WAND, `LIKE`, filtered BM25, optional exact count pushdown). Not part of base CEP-57. |
-
-```mermaid
-flowchart LR
-    BASE["a8235e94691<br/>5.0 Review Stack Base"]
-    FND["c7e8b4243ec<br/>Trie Foundation (61)"]
-    ARCH["29845a9a8aa<br/>cep57-arch-v2-5.0stack (101)"]
-    FORK["803b9cb9d02<br/>Pre-Cleanup / SAI Fork (193)"]
-    CLN["cfd3c8ba59f<br/>Cleanup Tip · Footer v4 (208)"]
-    PERF["e9928a42bfd<br/>Review Target · 209 commits<br/>(cep57-next-5.0stack)"]
-    ASYNC["053d8d9a1f5<br/>cep57-next-5.0stack-async (215)<br/>Missing epoch-skip; has aa6519c9d8d"]
-    JA1["1c9d796200e<br/>poc/sai-ja-format (198)"]
-    JA2["b26bd2b2997<br/>poc/sai-ja-format-next (200)"]
-
-    BASE -->|"+61 trie foundation"| FND
-    FND -->|"+40 architecture"| ARCH
-    ARCH -->|"+92 perf & correctness"| FORK
-    FORK -->|"+15 cleanup"| CLN
-    CLN -->|"+1 write-epoch skip"| PERF
-    CLN -->|"+7 async series"| ASYNC
-    FORK -->|"+5 SAI JA PoC"| JA1
-    FORK -->|"+7 SAI JA next"| JA2
-```
+- **Base:** `a8235e94691` (5.0 review stack base)
+- **Trie memtable foundation (`+61` commits, `c7e8b4243ec`):** deletion-aware trie memtables (`TrieMemtable`), basic/range cursors, and trie partition updates.
+- **CEP-57 storage, read path, native protocol & performance stack (`+148` commits, `483` files, `+81,271 / -2,271` lines -> `e9928a42bfd`):** `trie` SSTable format `aa` (footer version `4`), `PackedCells`, 4 KiB uncompressed `CRC.db`, adaptive chunk length, one-pass direct flush, subtree-copy compaction, raw partition-frame streaming, internode trie read path (`VERSION_DS_23`..`DS_29`, verbs `501`–`506`) with `ResponseUse` and Step 2 deletion check, native protocol `TRIE_ROWS` result sets (`TRIE_FORMAT=1`), direct CQL write encoding, and pure-live memtable write-epoch skip.
 
 > [!WARNING]
-> **Format `aa` Footer Version & Freeze Status:** The public SSTable version string remains `aa`, while the internal `TrieTableFooter` version evolved from **1** (`29845a9a8aa` and `803b9cb9d02`) -> **2** (`14f01c13c8f`) -> **3** (`14521b7b4f3`, dropped per-partition checksums) -> **4** (`93041907612`, one-pass flush layout). Normal loading refuses footer versions other than `4` (`TrieTableFooter.java:59–62`). Format `aa` is not yet frozen.
+> **Format `aa` Freeze Status:** The public SSTable version string is `aa` with internal `TrieTableFooter` version **4** (one-pass flush layout). Normal loading refuses footer versions other than `4` (`TrieTableFooter.java:59–62`). Format `aa` is not yet frozen.
 
 ---
 
 ## 2. High-Level Architecture & Scope of Changes
 
-CEP-57 keeps Cassandra's partition data in **deletion-aware byte-comparable trie form end to end** — from CQL mutation encoding through `TrieMemtable`, commit log, `trie` SSTables (`Data.db` + `Partitions.db`), compaction, streaming, replica-to-coordinator trie read responses, and optionally all the way to the native protocol (`TRIE_ROWS`, `TRIE_FORMAT=1`) — avoiding repeated `BTreeRow` / `UnfilteredRowIterator` materialization, re-sorting, and re-encoding across layers.
+CEP-57 keeps Cassandra's partition data in **deletion-aware byte-comparable trie form end to end** — from CQL mutation encoding through `TrieMemtable`, commit log, `trie` SSTables (`Data.db` + `Partitions.db`), compaction, streaming, replica-to-coordinator trie read responses, and optionally all the way to native protocol `TRIE_ROWS` result sets (`TRIE_FORMAT=1`) — avoiding repeated `BTreeRow` / `UnfilteredRowIterator` materialization, re-sorting, and re-encoding across layers.
 
 ```mermaid
 flowchart LR
@@ -366,15 +334,14 @@ Review the **final tree at `e9928a42bfd`** subsystem by subsystem across these 8
 ### Wave 8 — Native Protocol (`TRIE_FORMAT=1` / `TRIE_ROWS`)
 - **Key files:** `StartupMessage.java:59–63,161–171`, `ExecuteMessage.java:243–261`, `ResultMessage.java:72,430–645,762–771`, `TrieLayoutDescriptor.java`, `TrieRowsEncoder.java`, `ResultSet.java:422–433,470–482`.
 - **Review questions:**
-  - **Known bug in `e9928a42bfd` (fix already exists on async branch):** In `e9928a42bfd`, `ResultSet.java:422–433` decodes the metadata ID *before* the paging state when both `HAS_MORE_PAGES` and `METADATA_CHANGED` are set, whereas `ResultSet.java:470–480` encodes paging state first. **Commit `aa6519c9d8d` on `053d8d9a1f5` fixes this** and should be cherry-picked into `datastax/cep57-next-5.0stack`.
+  - **Known bug in `e9928a42bfd`:** `ResultSet.java:422–433` decodes the metadata ID *before* the paging state when both `HAS_MORE_PAGES` and `METADATA_CHANGED` are set, whereas `ResultSet.java:470–480` encodes paging state first. Fix this decode order before freeze.
   - **Column-remap validation:** `ResultMessage.java:552–568` validates `rowOrder` as a permutation, while `ResultMessage.java:602–623` only checks truncation on column-remap pairs without the same semantic validation of projection slots — verify whether stricter slot validation is needed.
   - Test mapped keyspaces, duplicate projections, and dropped/re-added columns under `SKIP_METADATA`.
 
 ---
 
 ## 6. Before Freezing `trie` Format `aa` / GA Checklist
-1. **Cherry-pick `aa6519c9d8d`** (paging state before metadata ID in `ResultSet` decoder) from `053d8d9a1f5` onto `datastax/cep57-next-5.0stack` (`e9928a42bfd`), and update stale `conf/cassandra.yaml:733–736` and `OnDiskDeletionAwareTrie.java:34` Javadoc comments.
-2. **Re-run full-query x86 benchmarks on `e9928a42bfd`** (measuring the post-cleanup code + `e9928a42bfd` write-epoch skip across single-node and multi-node workloads, and evaluating the remaining `1.42x–1.73x` large-collection single-node read gap).
+1. **Fix `ResultSet` decode order** (decode paging state before metadata ID when both `HAS_MORE_PAGES` and `METADATA_CHANGED` are set, matching `ResultSet.java:470–480`), and update stale `conf/cassandra.yaml:733–736` and `OnDiskDeletionAwareTrie.java:34` Javadoc comments.
+2. **Re-run full-query x86 benchmarks on `e9928a42bfd`** (measuring the current code + `e9928a42bfd` write-epoch skip across single-node and multi-node workloads, and evaluating the remaining `1.42x–1.73x` large-collection single-node read gap).
 3. **Re-run the full pre-freeze upgrade and mixed-version test matrix** on footer version `4` (`e9928a42bfd`).
 4. **Stabilize `TrieSaiReadTest#testVectorTopKOmitsUnprojectedVectorOnTrieTable`** (`TrieSaiReadTest.java:209–222`) so it does not assert against a shared global buffer pool.
-5. **Decide whether to merge the remaining 6 async-series commits** (`053d8d9a1f5`, rebased onto `e9928a42bfd`) together or as a follow-up PR.

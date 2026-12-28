@@ -479,7 +479,7 @@
   /* Hero branch summary cards */
   .hero-compare {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
     margin: 14px 0;
   }
@@ -762,7 +762,7 @@
   </div>
   <nav class="subnav" aria-label="Document sections">
     <div class="subnav-inner">
-      <a class="nav-link active" href="#sec-hero">1. Branch DAG</a>
+      <a class="nav-link active" href="#sec-hero">1. Overview &amp; Scope</a>
       <a class="nav-link" href="#sec-read">2. Read Path &amp; Step 2</a>
       <a class="nav-link" href="#sec-ondisk">3. On-Disk aa (v4)</a>
       <a class="nav-link" href="#sec-write">4. Write &amp; Epoch</a>
@@ -777,7 +777,7 @@
 <main class="page">
 
 <!-- ====================================================================== -->
-<!-- SECTION 1: HERO & INTERACTIVE BRANCH ANCESTRY DAG                      -->
+<!-- SECTION 1: HERO & OVERVIEW                                             -->
 <!-- ====================================================================== -->
 <section id="sec-hero" class="doc-section">
   <div class="section-head">
@@ -787,7 +787,7 @@
       <p class="section-sub">
         Keeps Cassandra partition data in deletion-aware byte-comparable trie form from CQL writes through
         <code>TrieMemtable</code>, commit log, <code>trie</code> SSTables (<code>aa</code>, footer v4), compaction,
-        streaming, internode read responses, and optional native <code>TRIE_ROWS</code>.
+        streaming, internode read responses, and optional native protocol <code>TRIE_ROWS</code> result sets.
       </p>
     </div>
     <div>
@@ -797,84 +797,29 @@
     </div>
   </div>
 
-  <!-- Immediate Branch Answer Banner -->
+  <!-- Review Target Summary -->
   <div class="callout callout-info">
     <div class="callout-title">
-      <span class="tag tag-accent">Branch Answer First</span>
-      <span><code>datastax/cep57-arch-v2-5.0stack</code> (<code>29845a9a8aa</code>) is NOT the full CEP-57 performance snapshot</span>
+      <span class="tag tag-accent">Review Target</span>
+      <span><code>datastax/cep57-next-5.0stack</code> · <code>e9928a42bfd</code></span>
     </div>
     <p style="margin:0 0 8px;">
-      <code>29845a9a8aa</code> (101 commits) is an earlier architectural milestone (footer v1) missing <strong>108 performance and cleanup commits</strong>.
-      The complete pre-JA CEP-57 snapshot (excluding the async coordinator series) is pinned at
+      Pinned at
       <a href="https://github.com/JeremiahDJordan/cassandra/tree/e9928a42bfd11b4c4fed42f17f3b18e31016450e" target="_blank" rel="noopener"><code>e9928a42bfd</code></a>
-      (<code>datastax/cep57-next-5.0stack</code>, <strong>209 commits</strong> above <code>a8235e94691</code>; 148 commits / 483 files / +81,271 / -2,271 lines above the trie memtable foundation <code>c7e8b4243ec</code>).
+      (<strong>209 commits</strong> above the 5.0 base <code>a8235e94691</code>; 148 commits / 483 files / +81,271 / -2,271 lines above the trie memtable foundation <code>c7e8b4243ec</code>):
+      <code>trie</code> SSTable format <code>aa</code> (footer v4), <code>ResponseUse</code>, <code>PackedCells</code>, 4 KiB uncompressed <code>CRC.db</code>, one-pass direct flush, copy-more compaction, raw frame streaming, internode trie read path with Step 2 deletion check, native protocol <code>TRIE_ROWS</code> result sets, and pure-live write-epoch skip.
     </p>
-  </div>
-
-  <div class="hero-compare">
-    <div class="branch-card">
-      <div><span class="tag tag-meta">Earlier Milestone · 101 commits</span></div>
-      <div class="branch-sha">29845a9a8aa</div>
-      <div class="mono" style="font-size:12px;color:var(--text-muted);">datastax/cep57-arch-v2-5.0stack</div>
-      <p style="margin:4px 0 0;font-size:13px;color:var(--text-muted);">
-        Initial <code>trie</code> format <code>aa</code> (footer v1), direct flush/compaction, DS 23 trie read path, <code>TRIE_ROWS</code>, direct write encoder. Missing 108 perf/cleanup commits.
-      </p>
-    </div>
-    <div class="branch-card target">
-      <div><span class="tag tag-accent">Review Target · 209 commits</span></div>
-      <div class="branch-sha">
-        <a href="https://github.com/JeremiahDJordan/cassandra/tree/e9928a42bfd11b4c4fed42f17f3b18e31016450e" target="_blank" rel="noopener">e9928a42bfd</a>
-      </div>
-      <div class="mono" style="font-size:12px;color:var(--text-muted);">datastax/cep57-next-5.0stack</div>
-      <p style="margin:4px 0 0;font-size:13px;">
-        <strong>Full pre-JA CEP-57 + all perf improvements:</strong> footer v4, <code>ResponseUse</code>, <code>PackedCells</code>, 4 KiB <code>CRC.db</code>, one-pass flush, copy-more compaction, raw frame streaming, plus <code>e9928a42bfd</code> pure-live write-epoch skip.
-      </p>
-    </div>
-    <div class="branch-card sibling">
-      <div><span class="tag tag-ctrl">Sibling · 215 commits</span> <span class="tag tag-del">Missing epoch-skip commit</span></div>
-      <div class="branch-sha">053d8d9a1f5</div>
-      <div class="mono" style="font-size:12px;color:var(--text-muted);">datastax/cep57-next-5.0stack-async</div>
-      <p style="margin:4px 0 0;font-size:13px;color:var(--text-muted);">
-        Sibling off <code>cfd3c8ba59f</code> (+7 async commits). Lacks <code>e9928a42bfd</code> epoch skip, but holds the <code>ResultSet</code> paging/metadata decoder fix <code>aa6519c9d8d</code> (cherry-pick candidate).
-      </p>
-    </div>
   </div>
 
   <div class="callout callout-warn">
     <div class="callout-title">
       <span class="tag tag-ctrl">Format aa Freeze Status</span>
-      <span>Internal <code>TrieTableFooter</code> version evolved 1 → 2 → 3 → 4 (not yet frozen)</span>
+      <span>Internal <code>TrieTableFooter</code> version is <code>4</code> (not yet frozen)</span>
     </div>
     <p style="margin:0;font-size:13.5px;">
-      The public SSTable version string remains <code>aa</code>, while <code>TrieTableFooter</code> moved from v1 (<code>29845a9a8aa</code>, <code>803b9cb9d02</code>) → v2 (<code>14f01c13c8f</code>) → v3 (<code>14521b7b4f3</code>, dropped per-partition checksums) → <strong>v4</strong> (<code>93041907612</code>, one-pass flush layout). Normal loading refuses footer versions other than <code>4</code> (<a href="https://github.com/JeremiahDJordan/cassandra/blob/e9928a42bfd11b4c4fed42f17f3b18e31016450e/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableFooter.java#L59-L62" target="_blank" rel="noopener">TrieTableFooter.java:59–62</a>).
+      The public SSTable version string is <code>aa</code>, with internal <code>TrieTableFooter</code> format version <strong>4</strong> (one-pass flush layout). Normal loading refuses footer versions other than <code>4</code> (<a href="https://github.com/JeremiahDJordan/cassandra/blob/e9928a42bfd11b4c4fed42f17f3b18e31016450e/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableFooter.java#L59-L62" target="_blank" rel="noopener">TrieTableFooter.java:59–62</a>).
     </p>
   </div>
-
-  <h3>Interactive Branch Ancestry DAG</h3>
-  <p style="margin:0 0 10px;font-size:13.5px;color:var(--text-muted);">
-    Click any commit snapshot in the graph (or pills below) to highlight its lineage from <code>a8235e94691</code> and inspect exact diff scope.
-  </p>
-
-  <div class="toolbar">
-    <div class="pill-group" id="dagPills" role="group" aria-label="Select branch snapshot"></div>
-  </div>
-
-  <div class="svg-stage svg-wide">
-    <svg id="dagSvg" viewBox="0 0 1040 315" width="1040" height="315" role="img" aria-label="CEP-57 Branch Ancestry DAG">
-      <defs>
-        <marker id="arr-dag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--border-strong)"/>
-        </marker>
-        <marker id="arr-dag-hi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--accent)"/>
-        </marker>
-      </defs>
-      <g id="dagEdges"></g>
-      <g id="dagNodes"></g>
-    </svg>
-  </div>
-
-  <div id="dagInspector" class="card" style="margin-top:12px;" aria-live="polite"></div>
 
   <!-- Consistent Worked Example Partition -->
   <div class="partition-strip">
@@ -1642,7 +1587,7 @@
           In <code>e9928a42bfd</code>, <a href="https://github.com/JeremiahDJordan/cassandra/blob/e9928a42bfd11b4c4fed42f17f3b18e31016450e/src/java/org/apache/cassandra/cql3/ResultSet.java#L422-L433" target="_blank" rel="noopener">ResultSet.java:422–433</a> decodes the new metadata ID <em>before</em> paging state when both flags are set, whereas <a href="https://github.com/JeremiahDJordan/cassandra/blob/e9928a42bfd11b4c4fed42f17f3b18e31016450e/src/java/org/apache/cassandra/cql3/ResultSet.java#L470-L480" target="_blank" rel="noopener">ResultSet.java:470–480</a> encodes paging state first.
         </p>
         <p style="margin:0;font-size:13px;">
-          <strong>Action:</strong> Cherry-pick fix commit <code>aa6519c9d8d</code> from sibling branch <code>053d8d9a1f5</code> onto <code>datastax/cep57-next-5.0stack</code> before freeze. Also review column-remap slot validation in <a href="https://github.com/JeremiahDJordan/cassandra/blob/e9928a42bfd11b4c4fed42f17f3b18e31016450e/src/java/org/apache/cassandra/transport/messages/ResultMessage.java#L602-L623" target="_blank" rel="noopener">ResultMessage.java:602–623</a>.
+          <strong>Action:</strong> Fix the decode order in <code>ResultSet.java:422–433</code> (decode paging state before metadata ID to match <code>ResultSet.java:470–480</code>) before freeze. Also review column-remap slot validation in <a href="https://github.com/JeremiahDJordan/cassandra/blob/e9928a42bfd11b4c4fed42f17f3b18e31016450e/src/java/org/apache/cassandra/transport/messages/ResultMessage.java#L602-L623" target="_blank" rel="noopener">ResultMessage.java:602–623</a>.
         </p>
       </div>
     </div>
@@ -1858,11 +1803,10 @@
   <h3>Before Freezing <code>trie</code> Format <code>aa</code> / GA Checklist</h3>
   <div class="card">
     <ol style="margin:0;padding-left:20px;font-size:13.5px;display:flex;flex-direction:column;gap:8px;">
-      <li><strong>Cherry-pick <code>aa6519c9d8d</code></strong> (paging state before metadata ID in <code>ResultSet</code> decoder) from <code>053d8d9a1f5</code> onto <code>datastax/cep57-next-5.0stack</code> (<code>e9928a42bfd</code>), and update stale comments in <a href="https://github.com/JeremiahDJordan/cassandra/blob/e9928a42bfd11b4c4fed42f17f3b18e31016450e/conf/cassandra.yaml#L733-L736" target="_blank" rel="noopener">conf/cassandra.yaml:733–736</a> and <a href="https://github.com/JeremiahDJordan/cassandra/blob/e9928a42bfd11b4c4fed42f17f3b18e31016450e/src/java/org/apache/cassandra/db/tries/OnDiskDeletionAwareTrie.java#L34" target="_blank" rel="noopener">OnDiskDeletionAwareTrie.java:34</a>.</li>
-      <li><strong>Re-run full-query x86 benchmarks on <code>e9928a42bfd</code></strong> to measure post-cleanup performance + write-epoch skip across single-node and multi-node workloads, and evaluate the <code>1.42x–1.73x</code> large-collection single-node read gap.</li>
+      <li><strong>Fix <code>ResultSet</code> decoder order</strong> (decode paging state before metadata ID when both <code>HAS_MORE_PAGES</code> and <code>METADATA_CHANGED</code> are set, matching <code>ResultSet.java:470–480</code>), and update stale comments in <a href="https://github.com/JeremiahDJordan/cassandra/blob/e9928a42bfd11b4c4fed42f17f3b18e31016450e/conf/cassandra.yaml#L733-L736" target="_blank" rel="noopener">conf/cassandra.yaml:733–736</a> and <a href="https://github.com/JeremiahDJordan/cassandra/blob/e9928a42bfd11b4c4fed42f17f3b18e31016450e/src/java/org/apache/cassandra/db/tries/OnDiskDeletionAwareTrie.java#L34" target="_blank" rel="noopener">OnDiskDeletionAwareTrie.java:34</a>.</li>
+      <li><strong>Re-run full-query x86 benchmarks on <code>e9928a42bfd</code></strong> to measure current performance + write-epoch skip across single-node and multi-node workloads, and evaluate the <code>1.42x–1.73x</code> large-collection single-node read gap.</li>
       <li><strong>Re-run the full pre-freeze upgrade and mixed-version test matrix</strong> on footer version <code>4</code> (<code>e9928a42bfd</code>).</li>
       <li><strong>Stabilize <code>TrieSaiReadTest#testVectorTopKOmitsUnprojectedVectorOnTrieTable</code></strong> (<a href="https://github.com/JeremiahDJordan/cassandra/blob/e9928a42bfd11b4c4fed42f17f3b18e31016450e/test/unit/org/apache/cassandra/service/reads/trie/TrieSaiReadTest.java#L209-L222" target="_blank" rel="noopener">TrieSaiReadTest.java:209–222</a>) so it does not assert against a shared global buffer pool.</li>
-      <li><strong>Decide async-series merge strategy:</strong> whether to rebase and fold the remaining 6 async-series commits from <code>053d8d9a1f5</code> onto <code>e9928a42bfd</code> or land them as a follow-up PR.</li>
     </ol>
   </div>
 </section>
@@ -1918,143 +1862,6 @@
     }, { rootMargin: '-20% 0px -65% 0px' });
     sections.forEach(s => io.observe(s));
   }
-
-  /* ================= 1. BRANCH ANCESTRY DAG ================= */
-  const dagNodes = [
-    { id: 'base', sha: 'a8235e94691', ref: '5.0 review stack base', commits: 0, x: 18, y: 120, w: 128, h: 62, footer: 'n/a', kind: 'meta',
-      desc: 'Common 5.0 review stack ancestor for all CEP-57 work.',
-      scope: 'Base 5.0 stack prior to trie memtable foundation.' },
-    { id: 'fnd', sha: 'c7e8b4243ec', ref: 'Trie foundation', commits: 61, x: 186, y: 120, w: 132, h: 62, footer: 'n/a', kind: 'meta',
-      desc: 'Deletion-aware trie memtables (TrieMemtable), basic/range cursors, and trie partition updates.',
-      scope: '+61 commits above base. Review target adds +148 commits / 483 files / +81,271 / -2,271 lines above this.' },
-    { id: 'arch', sha: '29845a9a8aa', ref: 'cep57-arch-v2-5.0stack', commits: 101, x: 358, y: 120, w: 146, h: 62, footer: 'v1', kind: 'ctrl',
-      desc: 'Earlier architectural milestone: initial trie format aa (footer v1), direct flush/compaction, DS 23 read path, TRIE_ROWS, direct CQL write encoder.',
-      scope: 'Missing 108 performance and cleanup commits present in e9928a42bfd.' },
-    { id: 'fork', sha: '803b9cb9d02', ref: 'Pre-cleanup / SAI fork', commits: 193, x: 544, y: 120, w: 144, h: 62, footer: 'v1', kind: 'meta',
-      desc: 'Pre-cleanup CEP-57 (footer v1) with compact nodes, PackedCells, adaptive chunk length, 4 KiB uncompressed CRC.db, and large-collection compaction branch copy.',
-      scope: 'Multi-GB x86 benchmarks were reported here before the 15-commit Dec 26–27 cleanup. Fork point for SAI JA PoC.' },
-    { id: 'cln', sha: 'cfd3c8ba59f', ref: 'Cleanup tip · Footer v4', commits: 208, x: 728, y: 120, w: 142, h: 62, footer: 'v4', kind: 'data',
-      desc: '15-commit cleanup: footer v2 → v3 → v4, ResponseUse, single-read SAI, one-pass flush, copy-more compaction, raw partition-frame streaming.',
-      scope: 'Common parent of review target e9928a42bfd and async sibling 053d8d9a1f5.' },
-    { id: 'perf', sha: 'e9928a42bfd', ref: 'cep57-next-5.0stack', commits: 209, x: 896, y: 36, w: 134, h: 74, footer: 'v4', kind: 'target',
-      badge: 'Review target · 209',
-      desc: 'Full pre-JA CEP-57 + all performance improvements (adds e9928a42bfd pure-live memtable write-epoch skip). Excludes SAI JA and the 7 async-series commits.',
-      scope: 'Pinned review target. Needs cherry-pick of ResultSet decoder fix aa6519c9d8d from 053d8d9a1f5.' },
-    { id: 'async', sha: '053d8d9a1f5', ref: 'cep57-next-5.0stack-async', commits: 215, x: 896, y: 142, w: 134, h: 80, footer: 'v4', kind: 'del',
-      badge: '215 · No epoch-skip',
-      desc: 'Sibling of e9928a42bfd off cfd3c8ba59f: adds 7 async-series commits (non-blocking reads/writes, callback completion, sensor opt 797ceceae98, ResultSet fix aa6519c9d8d).',
-      scope: 'Missing epoch-skip commit e9928a42bfd; holds aa6519c9d8d fix.' },
-    { id: 'ja1', sha: '1c9d796200e', ref: 'poc/sai-ja-format', commits: 198, x: 728, y: 236, w: 138, h: 58, footer: 'v1+JA', kind: 'meta',
-      desc: 'Separate SAI ja format PoC branched from 803b9cb9d02 (+5 commits).',
-      scope: 'Not part of base CEP-57 review scope.' },
-    { id: 'ja2', sha: 'b26bd2b2997', ref: 'poc/sai-ja-format-next', commits: 200, x: 896, y: 242, w: 134, h: 58, footer: 'v1+JA', kind: 'meta',
-      desc: 'Extended SAI ja PoC off 803b9cb9d02 (+7 commits): Block-Max WAND, LIKE, filtered BM25, optional exact count pushdown.',
-      scope: 'Not part of base CEP-57 review scope.' }
-  ];
-
-  const dagEdges = [
-    { from: 'base', to: 'fnd', lbl: '+61' },
-    { from: 'fnd', to: 'arch', lbl: '+40' },
-    { from: 'arch', to: 'fork', lbl: '+92' },
-    { from: 'fork', to: 'cln', lbl: '+15' },
-    { from: 'cln', to: 'perf', lbl: '+1' },
-    { from: 'cln', to: 'async', lbl: '+7' },
-    { from: 'fork', to: 'ja1', lbl: '+5' },
-    { from: 'fork', to: 'ja2', lbl: '+7' }
-  ];
-
-  const dagAncestors = {
-    base: ['base'],
-    fnd: ['base', 'fnd'],
-    arch: ['base', 'fnd', 'arch'],
-    fork: ['base', 'fnd', 'arch', 'fork'],
-    cln: ['base', 'fnd', 'arch', 'fork', 'cln'],
-    perf: ['base', 'fnd', 'arch', 'fork', 'cln', 'perf'],
-    async: ['base', 'fnd', 'arch', 'fork', 'cln', 'async'],
-    ja1: ['base', 'fnd', 'arch', 'fork', 'ja1'],
-    ja2: ['base', 'fnd', 'arch', 'fork', 'ja2']
-  };
-
-  let activeDag = 'perf';
-  const dagNodeMap = Object.fromEntries(dagNodes.map(n => [n.id, n]));
-  const dagPillsEl = document.getElementById('dagPills');
-  const dagEdgesEl = document.getElementById('dagEdges');
-  const dagNodesEl = document.getElementById('dagNodes');
-  const dagInspEl = document.getElementById('dagInspector');
-
-  dagNodes.forEach(n => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.dataset.dag = n.id;
-    b.innerHTML = `<span class="mono">${n.sha.slice(0,7)}</span> (${n.commits})`;
-    b.addEventListener('click', () => { activeDag = n.id; renderDag(); });
-    dagPillsEl.appendChild(b);
-  });
-
-  function renderDag() {
-    const anc = new Set(dagAncestors[activeDag]);
-    dagPillsEl.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.dag === activeDag));
-
-    dagEdgesEl.innerHTML = dagEdges.map(e => {
-      const a = dagNodeMap[e.from], b = dagNodeMap[e.to];
-      const hi = anc.has(e.from) && anc.has(e.to);
-      const x1 = a.x + a.w, y1 = a.y + a.h / 2;
-      const x2 = b.x - 4, y2 = b.y + b.h / 2;
-      const mx = (x1 + x2) / 2;
-      let pathD = `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`;
-      let lx = mx, ly = (y1 + y2) / 2 - 9;
-      if (e.to === 'ja2') {
-        pathD = `M ${a.x + a.w / 2} ${a.y + a.h} C ${a.x + a.w / 2} 302, 825 304, ${x2} ${y2 + 12}`;
-        lx = 775; ly = 307;
-      }
-      return `<g>
-        <path d="${pathD}" fill="none" stroke="${hi ? 'var(--accent)' : 'var(--border-strong)'}" stroke-width="${hi ? 2.6 : 1.6}" marker-end="url(#${hi ? 'arr-dag-hi' : 'arr-dag'})"/>
-        <rect x="${lx - 17}" y="${ly - 10}" width="34" height="17" rx="4" fill="var(--bg-elev)" stroke="${hi ? 'var(--accent)' : 'var(--border)'}"/>
-        <text x="${lx}" y="${ly + 2}" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="${hi ? 'var(--accent)' : 'var(--text-muted)'}">${e.lbl}</text>
-      </g>`;
-    }).join('');
-
-    dagNodesEl.innerHTML = dagNodes.map(n => {
-      const isSel = n.id === activeDag;
-      const inAnc = anc.has(n.id);
-      let fill = 'var(--bg-elev)', stroke = 'var(--border-strong)';
-      if (n.kind === 'target') { fill = 'var(--accent-soft)'; stroke = 'var(--accent)'; }
-      else if (n.kind === 'del') { fill = 'var(--c-ctrl-soft)'; stroke = 'var(--c-ctrl)'; }
-      else if (n.kind === 'ctrl') { fill = 'var(--bg-subtle)'; stroke = 'var(--c-meta)'; }
-      if (isSel) stroke = 'var(--accent)';
-      const opacity = inAnc ? 1 : 0.62;
-      const shortRef = n.ref.length > 20 ? n.ref.slice(0, 19) + '…' : n.ref;
-      return `<g class="dag-node" role="button" tabindex="0" data-dag="${n.id}" opacity="${opacity}">
-        <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="9" fill="${fill}" stroke="${stroke}" stroke-width="${isSel ? 2.8 : 1.6}"/>
-        <text x="${n.x + n.w/2}" y="${n.y + 18}" text-anchor="middle" font-family="var(--font-mono)" font-size="11.5" font-weight="700" fill="var(--text)">${n.sha}</text>
-        <text x="${n.x + n.w/2}" y="${n.y + 34}" text-anchor="middle" font-size="10" fill="var(--text-muted)">${shortRef}</text>
-        <text x="${n.x + n.w/2}" y="${n.y + 50}" text-anchor="middle" font-size="10" font-weight="700" fill="${n.kind === 'target' ? 'var(--accent)' : (n.kind === 'del' ? 'var(--c-del)' : 'var(--text-dim)')}">${n.badge || (n.commits + ' commits · ' + n.footer)}</text>
-        ${n.id === 'async' ? `<text x="${n.x + n.w/2}" y="${n.y + 66}" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--c-meta)">has aa6519c9d8d</text>` : ''}
-      </g>`;
-    }).join('');
-
-    dagNodesEl.querySelectorAll('.dag-node').forEach(g => {
-      g.addEventListener('click', () => { activeDag = g.dataset.dag; renderDag(); });
-      g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); activeDag = g.dataset.dag; renderDag(); } });
-    });
-
-    const cur = dagNodeMap[activeDag];
-    const shaFull = cur.id === 'perf' ? 'e9928a42bfd11b4c4fed42f17f3b18e31016450e' : cur.sha;
-    dagInspEl.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
-        <div>
-          <span class="tag ${cur.kind === 'target' ? 'tag-accent' : (cur.kind === 'del' ? 'tag-ctrl' : 'tag-meta')}">${cur.commits} commits above base</span>
-          <span class="tag tag-meta">Footer: ${cur.footer}</span>
-          <strong class="mono" style="margin-left:6px;">${cur.sha}</strong>
-          <span style="color:var(--text-muted);margin-left:4px;">(${cur.ref})</span>
-        </div>
-        <a class="file-chip" href="${GH_TREE}${shaFull}" target="_blank" rel="noopener">View commit tree ↗</a>
-      </div>
-      <p style="margin:4px 0;font-size:13.5px;">${cur.desc}</p>
-      <p style="margin:4px 0 0;font-size:13px;color:var(--text-muted);"><strong>Diff / Review Scope:</strong> ${cur.scope}</p>
-    `;
-  }
-  renderDag();
 
   /* ================= 2. FLOW 3 SEQUENCE DIAGRAM ================= */
   const f3Scenarios = [
@@ -3469,7 +3276,7 @@
       ] },
     { id: 'w8', num: 'Wave 8', title: 'Native Protocol (TRIE_FORMAT=1 / TRIE_ROWS)', risk: 'high',
       items: [
-        { id: 'w8-1', text: 'Cherry-pick ResultSet decoder fix aa6519c9d8d from 053d8d9a1f5 (HAS_MORE_PAGES + METADATA_CHANGED decodes metadata ID before paging state in ResultSet.java:422–433, while ResultSet.java:470–480 encodes paging state first).',
+        { id: 'w8-1', text: 'Fix ResultSet decoder order (HAS_MORE_PAGES + METADATA_CHANGED decodes metadata ID before paging state in ResultSet.java:422–433, while ResultSet.java:470–480 encodes paging state first).',
           files: [['src/java/org/apache/cassandra/cql3/ResultSet.java','422–433'], ['src/java/org/apache/cassandra/cql3/ResultSet.java','470–480']] },
         { id: 'w8-2', text: 'Check whether column-remap decoding (ResultMessage.java:602–623) needs semantic projection-slot validation matching rowOrder permutation validation (552–568).',
           files: [['src/java/org/apache/cassandra/transport/messages/ResultMessage.java','552–623'], ['src/java/org/apache/cassandra/transport/messages/TrieLayoutDescriptor.java','1–80']] },
