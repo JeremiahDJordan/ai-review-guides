@@ -4,7 +4,7 @@ This proposal explores how Cassandra could rank search results, find phrases and
 
 [Explore the queries and interactive roadmap](https://jeremiahdjordan.github.io/ai-review-guides/sai-ja-cql-roadmap/)
 
-The proposal builds on the upcoming `JA` index format. `GA` remains the default unless that decision changes. See the [format guide](../sai-ja-format/README.md) for the storage design.
+The proposal builds on the [`poc/sai-ja-format`](https://github.com/JeremiahDJordan/cassandra/tree/poc/sai-ja-format) branch on `JeremiahDJordan/cassandra` (commit [`b26bd2b2997`](https://github.com/JeremiahDJordan/cassandra/commit/b26bd2b2997), 7 commits on `803b9cb9d02`), keeping `Version.LATEST = GA` as the default with opt-in `JA` writes via `-Dcassandra.sai.latest.version=ja`. See the [format guide](../sai-ja-format/README.md) for the storage design.
 
 Updated 27 December 2026.
 
@@ -36,11 +36,11 @@ Standalone `GROUP BY` and `SELECT FACET(...)` queries return ordinary `ROWS`. Co
 
 ### Tier 1 — Existing CQL syntax
 
-1. Rank text with BM25 and skip groups that cannot reach the top results.
-2. Apply safe `WHERE` filters while ranking.
-3. Speed up `LIKE` by skipping impossible matches.
-4. Extend indexed sorting to more column types.
-5. Count directly from the index when provably exact, extending built single-predicate exact `COUNT(*)` to arbitrary `AND`/`OR` filters via segment row-ID bitsets.
+1. **Implemented on `poc/sai-ja-format` (`b26bd2b2997`):** Rank text with always-on Pareto Block-Max WAND and skip-only runtime impact bypass.
+2. **Implemented on `poc/sai-ja-format` (`b26bd2b2997`):** Apply safe `WHERE` filters while ranking via in-WAND segment candidate bitsets.
+3. **Implemented on `poc/sai-ja-format` (`b26bd2b2997`):** Full `LIKE` patterns (`%abc`, `%abc%`, `a_b%c`, `ESCAPE`) with DFA-guided upper-trie scans and cancellation checkpoints.
+4. **Literal ranges implemented on `poc/sai-ja-format` (`b26bd2b2997`):** Literal string range queries (`<`, `<=`, `>`, `>=`) on plain non-analyzed strings; extending indexed sorting to static/primary-key columns and `inet` remains planned.
+5. **Single predicate implemented on `poc/sai-ja-format` (`b26bd2b2997`):** Opt-in exact single-predicate `COUNT(*)` pushdown (`-Dcassandra.sai.enable_count_pushdown=true`, default `false`); extending exact pushdown to arbitrary `AND`/`OR` filters via segment row-ID bitsets remains planned.
 6. Compress repeated values with an optional 16 KiB Zstd dictionary.
 7. Check pages on load, fetch several terms together and optionally store shorter document lengths.
 8. Page deeply past 1,000 sorted rows (`ORDER BY col ASC/DESC`) using `(lastSortValue, lastPrimaryKey)` inside the standard CQL paging state with bounded memory.
@@ -49,7 +49,7 @@ Standalone `GROUP BY` and `SELECT FACET(...)` queries return ordinary `ROWS`. Co
 ### Tier 2 — New search options and operators
 
 1. Match any term or a minimum number using `WITH bm25_options`.
-2. Find phrases and nearby words using an index that stores word positions.
+2. **In active development:** Find phrases and nearby words using an index that stores word positions.
 3. Match spelling variants with `FUZZY` (counting adjacent character transpositions as 1 edit), patterns with `REGEX` or `RLIKE`, and inclusive ranges with `BETWEEN`.
 4. Search several columns together and give selected columns more weight.
 5. Filter absent values (`IS NULL`, `IS NOT NULL`) across all indexed column types using a compact per-segment present-row bitset, exclude rows matching analyzed tokens (`NOT (col : 'term')`, including null rows) by subtracting posting lists, and control null placement with `ORDER BY ... NULLS FIRST | NULLS LAST`.
@@ -60,7 +60,7 @@ Standalone `GROUP BY` and `SELECT FACET(...)` queries return ordinary `ROWS`. Co
 
 1. Return relevance scores and highlighted passages. Scores can arrive in Phase 1, with snippets following in Phase 3.
 2. Suggest completions with approximate counts.
-3. Group results by category or numeric range, separately or alongside matching rows, supporting multiple facets in one read, an absent-value bucket, count-then-term ordering and more than 1,000 distinct values.
+3. **In active development:** Group results by category or numeric range (exact multi-facet counts), separately or alongside matching rows, supporting multiple facets in one read, an absent-value bucket, count-then-term ordering and more than 1,000 distinct values.
 4. Combine keyword and vector search using reciprocal rank fusion or weighted scores.
 5. Sort by multiple scalar columns (`ORDER BY col1 ASC, col2 DESC`) via filter-then-sort on selective filters or streaming the first column and sorting each tie group with keyset paging.
 
@@ -70,7 +70,7 @@ First, agree on the `JA` storage layout (including present-row bitsets), how nod
 
 Seven tracks can then proceed as their dependencies are ready. They cover storage, pattern matching, ranking, phrase search, multi-column indexes, result columns and counts, and combining results across replicas.
 
-The interactive roadmap shows the dependencies and 25 delivery items across four phases.
+The interactive roadmap shows the dependencies and 25 delivery items across four phases. Five Tier 1 capabilities (§2.1–§2.5) are implemented and verified on `poc/sai-ja-format` (`b26bd2b2997`); **Phrase & Proximity Search (§3.2)** and **Exact Multi-Facet Counts (§4.3)** are currently in active development on top of `b26bd2b2997`.
 
 ## Future investigations (after roadmap)
 

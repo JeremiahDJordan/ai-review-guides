@@ -724,7 +724,7 @@ footer {
 @media (max-width: 520px) {
   .kpi-grid { grid-template-columns: minmax(0, 1fr); }
   .feat-card { padding: 14px 12px; }
-  .insp-pills .pill { white-space: normal; }
+  .insp-pills .pill, .feat-tags .pill { white-space: normal; }
   pre { font-size: 11.8px; padding: 10px 11px; }
 }
 
@@ -803,7 +803,7 @@ footer {
 
   <header id="summary">
     <h1>Full-text search in CQL with SAI <code>JA</code></h1>
-    <p class="lead">How could Cassandra rank articles by relevance, find phrases, tolerate spelling mistakes and combine text with vector search? This proposal explains which queries already work, what the upcoming <code>JA</code> index format makes possible and what still needs to change in CQL.</p>
+    <p class="lead">How could Cassandra rank articles by relevance, find phrases, tolerate spelling mistakes and combine text with vector search? This proposal explains which queries already work, what the <code>JA</code> index format makes possible and what still needs to change in CQL.</p>
 
     <div class="kpi-grid">
       <div class="kpi">
@@ -847,8 +847,8 @@ footer {
       </div>
     </div>
 
-    <div class="callout">
-      <p><strong>Which format does this proposal use?</strong> This roadmap builds on the upcoming <code>JA</code> format. <code>GA</code> remains the default unless that decision changes. The <a href="../sai-ja-format/">companion format guide</a> explains how both formats store and read index data.</p>
+    <div class="callout ok">
+      <p><strong>Current implementation baseline:</strong> This roadmap builds on the <a href="https://github.com/JeremiahDJordan/cassandra/tree/poc/sai-ja-format"><code>poc/sai-ja-format</code></a> branch on <code>JeremiahDJordan/cassandra</code> (commit <a href="https://github.com/JeremiahDJordan/cassandra/commit/b26bd2b2997"><code>b26bd2b2997</code></a>, 7 commits on <code>803b9cb9d02</code>). Writing <code>JA</code> files is opt-in via <code>-Dcassandra.sai.latest.version=ja</code> while keeping <code>Version.LATEST = GA</code> as the default. Five Tier 1 capabilities (&sect;2.1&ndash;&sect;2.5) are implemented and verified on this branch; see the <a href="../sai-ja-format/">companion format guide</a> for the storage design.</p>
     </div>
   </header>
 
@@ -912,41 +912,41 @@ footer {
         </thead>
         <tbody>
           <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
-            <td><a href="#t1-wand">Rank results with BM25</a></td>
+            <td><a href="#t1-wand">Rank results with BM25</a><div style="margin-top:4px;"><span class="pill pill-t1">Implemented on poc/sai-ja-format</span></div></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
-            <td>Skip groups of rows that cannot reach the top results.</td>
+            <td>Always-on Pareto Block-Max WAND with skip-only runtime impact bypass to skip groups of rows that cannot reach the top results.</td>
             <td>Included in <code>JA</code></td>
             <td>None</td>
             <td>None</td>
           </tr>
           <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
-            <td><a href="#t1-filtered">Filter while ranking</a></td>
+            <td><a href="#t1-filtered">Filter while ranking</a><div style="margin-top:4px;"><span class="pill pill-t1">Implemented on poc/sai-ja-format</span></div></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
-            <td>Skip rows that fail <code>WHERE</code> before scoring them, when safe.</td>
+            <td>Use in-WAND segment candidate bitsets to skip rows that fail <code>WHERE</code> before scoring them, when safe.</td>
             <td>No change to <code>JA</code></td>
             <td>None</td>
             <td>None</td>
           </tr>
           <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
-            <td><a href="#t1-like">Speed up <code>LIKE</code></a></td>
+            <td><a href="#t1-like">Speed up <code>LIKE</code></a><div style="margin-top:4px;"><span class="pill pill-t1">Implemented on poc/sai-ja-format</span></div></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
-            <td>Skip indexed values that cannot match the pattern.</td>
+            <td>Full <code>LIKE</code> patterns (<code>%abc</code>, <code>%abc%</code>, <code>a_b%c</code>, <code>ESCAPE</code>) via DFA-guided upper-trie scans with cancellation checkpoints.</td>
             <td>No change to <code>JA</code></td>
             <td>None</td>
             <td>None</td>
           </tr>
           <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
-            <td><a href="#t1-ranges">Search ranges and sort text</a></td>
+            <td><a href="#t1-ranges">Search ranges and sort text</a><div style="margin-top:4px;"><span class="pill pill-t1">Literal ranges: Implemented on poc/sai-ja-format</span></div></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
-            <td>Read indexed values in ascending or descending order.</td>
+            <td>Literal string ranges (<code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>) on plain non-analyzed strings; wider <code>ORDER BY</code> lifts planned.</td>
             <td>No change to <code>JA</code></td>
             <td>None (lifted limits)</td>
             <td>None</td>
           </tr>
           <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
-            <td><a href="#t1-count">Count matching rows</a></td>
+            <td><a href="#t1-count">Count matching rows</a><div style="margin-top:4px;"><span class="pill pill-t1">Single predicate: Implemented on poc/sai-ja-format</span></div></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
-            <td>Use stored counts and segment row-ID bitsets for exact <code>AND</code>/<code>OR</code> counts when safe, otherwise verify the necessary rows.</td>
+            <td>Opt-in exact single-predicate pushdown implemented; multi-predicate <code>AND</code>/<code>OR</code> bitset pushdown planned.</td>
             <td>No change to <code>JA</code></td>
             <td>None (optional approx.)</td>
             <td>None</td>
@@ -992,7 +992,7 @@ footer {
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="additive">
-            <td><a href="#t2-phrase">Find phrases and nearby words</a></td>
+            <td><a href="#t2-phrase">Find phrases and nearby words</a><div style="margin-top:4px;"><span class="pill pill-t2">In active development</span></div></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
             <td>Store word positions in the index when requested.</td>
             <td>Opt-in <code>'positions': 'true'</code></td>
@@ -1056,7 +1056,7 @@ footer {
             <td>None (ordinary <code>ROWS</code>)</td>
           </tr>
           <tr data-tier="3" data-grammar="grammar" data-proto="optional-ext" data-disk="none">
-            <td><a href="#t3-facets">Count results by category or range</a></td>
+            <td><a href="#t3-facets">Count results by category or range</a><div style="margin-top:4px;"><span class="pill pill-t2">In active development</span></div></td>
             <td><span class="pill pill-t3">Tier 3</span></td>
             <td>Group matches across one or more fields or numeric intervals in one read, including absent values and over 1,000 values.</td>
             <td>No change to <code>JA</code></td>
@@ -1268,15 +1268,15 @@ footer {
         <div class="feat-tags">
           <span class="pill pill-t1">Tier 1</span>
           <span class="pill pill-ja">Track C</span>
-          <span class="pill">In JA</span>
+          <span class="pill pill-t1">Implemented on poc/sai-ja-format</span>
         </div>
       </div>
       <p>Returns the top matching rows ranked by how well their text matches every word in the search query.</p>
       <pre><code>SELECT id, title FROM articles
 ORDER BY body BM25 OF 'distributed consensus'
 LIMIT 10;</code></pre>
-      <h4>Available today and remaining work</h4>
-      <p>Block-Max WAND scoring already runs on <code>JA</code> segments for single-term and multi-term queries where every word must match. Updating query cost estimates reflects block skipping on opt-in <code>JA</code> indexes. Changing the default index format from <code>GA</code> to <code>JA</code> remains an open decision (<code>GA</code> stays the default unless changed).</p>
+      <h4>Implemented status</h4>
+      <p>Always-on Pareto Block-Max WAND and skip-only runtime impact bypass are implemented and verified on <code>poc/sai-ja-format</code> (<code>b26bd2b2997</code>, opt-in via <code>-Dcassandra.sai.latest.version=ja</code> while keeping <code>Version.LATEST = GA</code>) for single-term and multi-term queries where every word must match. Updating query cost estimates reflects block skipping on opt-in <code>JA</code> indexes; changing the default format from <code>GA</code> to <code>JA</code> remains an open decision.</p>
       <div class="two-col">
         <div class="mini-card safe-a">
           <h4>What the index stores</h4>
@@ -1310,7 +1310,7 @@ LIMIT 10;</code></pre>
         <div class="feat-tags">
           <span class="pill pill-t1">Tier 1</span>
           <span class="pill pill-ja">Track C</span>
-          <span class="pill">Phase 1 &middot; M</span>
+          <span class="pill pill-t1">Implemented on poc/sai-ja-format</span>
         </div>
       </div>
       <p>Filters rows by ordinary columns and returns the highest-scoring matches in one query.</p>
@@ -1318,9 +1318,9 @@ LIMIT 10;</code></pre>
 WHERE tenant_id = 'acme' AND published_at &gt;= '2026-01-01'
 ORDER BY body BM25 OF 'storage attached index'
 LIMIT 20;</code></pre>
-      <h4>Available today and proposed change</h4>
-      <p>Today Cassandra may read and analyze matching text again, or rank rows before discarding those that fail the filter. A selective filter can make either approach expensive.</p>
-      <p>The proposed scorer would use the filter to skip rows before calculating their scores. The filter would affect which rows qualify without contributing to their relevance scores.</p>
+      <h4>Implemented status</h4>
+      <p>Filtered BM25 with in-WAND segment candidate bitsets is implemented and verified on <code>poc/sai-ja-format</code> (<code>b26bd2b2997</code>). Without in-WAND filtering, Cassandra had to either read and re-analyze matching text or rank rows before discarding those that fail the filter, which made selective filters expensive.</p>
+      <p>The scorer uses the segment candidate bitset to skip rows that fail <code>WHERE</code> before calculating their scores, affecting which rows qualify without contributing to their relevance scores.</p>
       <div class="callout warn">
         <p><strong>Handling newer updates safely:</strong> A newer update can change whether an older row matches. Cassandra must account for those updates before excluding rows and must still verify the final candidates against the current data.</p>
         <p>Restrict segment-local filter skipping to three safe cases: predicates on immutable primary-key columns (partition or clustering keys), segments where newer SSTables and memtables hold no updates for the filtered column, or filters unioned with primary keys touched by newer sources for that column. Keep the new planner choice behind a setting that defaults to today&rsquo;s behavior until validated.</p>
@@ -1338,19 +1338,19 @@ LIMIT 20;</code></pre>
         <div class="feat-tags">
           <span class="pill pill-t1">Tier 1</span>
           <span class="pill pill-ja">Track B</span>
-          <span class="pill">Phase 1 &middot; S</span>
+          <span class="pill pill-t1">Implemented on poc/sai-ja-format</span>
         </div>
       </div>
-      <p>Finds rows matching suffix, substring or wildcard patterns without scanning every indexed string.</p>
+      <p>Finds rows matching suffix, substring, wildcard or escaped patterns without scanning every indexed string.</p>
       <pre><code>SELECT id, email FROM users WHERE email LIKE '%@example.com';
-SELECT id, path FROM files WHERE path LIKE '/var/log/%error_2026%';</code></pre>
-      <h4>Available today and proposed change</h4>
-      <p>For patterns such as <code>'%@example.com'</code>, Cassandra currently scans every block of indexed strings. <code>JA</code> already has a way to skip blocks that cannot match. The remaining work is to use it for both ordinary and ordered <code>LIKE</code> queries.</p>
+SELECT id, path FROM files WHERE path LIKE '/var/log/%error_2026%' ESCAPE '\';</code></pre>
+      <h4>Implemented status</h4>
+      <p>Full <code>LIKE</code> patterns (<code>%abc</code>, <code>%abc%</code>, <code>a_b%c</code> and <code>ESCAPE</code>) with DFA-guided upper-trie scans and periodic cancellation checkpoints are implemented and verified on <code>poc/sai-ja-format</code> (<code>b26bd2b2997</code>) for both ordinary and ordered <code>LIKE</code> queries.</p>
       <h4>Limitations</h4>
       <p>Complex patterns can fall back to a full scan. The existing restriction to unanalyzed, non-collection <code>text</code> and <code>ascii</code> columns still applies, and no format or wire changes are required.</p>
       <details class="impl-details">
         <summary>Implementation details</summary>
-        <p><code>LikePatterns</code> compiles non-prefix <code>LIKE</code> predicates into cached UTF-8 <code>CompiledAutomaton</code> instances, and <code>V10UpperTrie.collectAutomatonBlocks</code> plus <code>V10StringLeafBlock.scanAutomatonTerms</code> (with <code>DfaLiveTable</code> 8-entry restart-bucket skipping, capped at <code>MAX_CACHED_STATES = 16_384</code>) exist in <code>V10DictionaryReader.visitAutomaton</code>. Wiring <code>V10DictionaryReader.rangeMatch</code> and <code>OrderedPostingsIterator</code> to invoke them replaces the current linear <code>scanAutomaton</code> pass. Eligibility stays governed by <code>IndexContext.supportsLikeQueries()</code>.</p>
+        <p><code>LikePatterns</code> compiles non-prefix <code>LIKE</code> patterns (including <code>ESCAPE</code>) into cached UTF-8 <code>CompiledAutomaton</code> instances, and <code>V10DictionaryReader.rangeMatch</code> and <code>OrderedPostingsIterator</code> invoke <code>V10UpperTrie.collectAutomatonBlocks</code> and <code>V10StringLeafBlock.scanAutomatonTerms</code> (with <code>DfaLiveTable</code> 8-entry restart-bucket skipping, capped at <code>MAX_CACHED_STATES = 16_384</code>, plus cancellation checkpoints). Eligibility stays governed by <code>IndexContext.supportsLikeQueries()</code>.</p>
       </details>
       <div class="files-line"><strong>Files:</strong> <code>V10DictionaryReader.java</code>, <code>V10StringLeafBlock.java</code></div>
     </article>
@@ -1361,14 +1361,15 @@ SELECT id, path FROM files WHERE path LIKE '/var/log/%error_2026%';</code></pre>
         <div class="feat-tags">
           <span class="pill pill-t1">Tier 1</span>
           <span class="pill pill-ja">Track F</span>
-          <span class="pill">Phase 1 &middot; S</span>
+          <span class="pill pill-t1">Literal ranges: Implemented on poc/sai-ja-format</span>
+          <span class="pill">ORDER BY lifts: Phase 1 &middot; S</span>
         </div>
       </div>
       <p>Filters text by alphabetical range and returns rows sorted by an indexed column.</p>
       <pre><code>SELECT id, sku FROM catalog WHERE sku &gt;= 'AA-100' AND sku &lt; 'AB-000';
 SELECT id, name FROM catalog WHERE category = 'books' ORDER BY name DESC LIMIT 50;</code></pre>
-      <h4>What already works</h4>
-      <p>Range queries (<code>&lt;, &lt;=, &gt;, &gt;=</code>) already work on unanalyzed, non-collection <code>text</code>, <code>ascii</code> and <code>boolean</code> columns. Sorting by an indexed regular column (<code>ORDER BY name ASC/DESC</code>) is also enabled by default. CQL does not yet define a <code>BETWEEN</code> keyword, which is proposed in <a href="#t2-fuzzy">&sect;3.3</a>.</p>
+      <h4>What is implemented</h4>
+      <p>Literal string range queries (<code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>) on plain non-analyzed strings (and <code>ascii</code>/<code>boolean</code>) are implemented and verified on <code>poc/sai-ja-format</code> (<code>b26bd2b2997</code>). Sorting by an indexed regular column (<code>ORDER BY name ASC/DESC</code>) is also enabled by default. CQL does not yet define a <code>BETWEEN</code> keyword, which is proposed in <a href="#t2-fuzzy">&sect;3.3</a>.</p>
       <h4>What would change</h4>
       <ul>
         <li>Allow indexed <code>ORDER BY</code> on static and primary-key columns, not only regular columns (pairing with <a href="#t2-collections-or">&sect;3.7</a> for tables with a single-column partition key).</li>
@@ -1390,14 +1391,15 @@ SELECT id, name FROM catalog WHERE category = 'books' ORDER BY name DESC LIMIT 5
         <div class="feat-tags">
           <span class="pill pill-t1">Tier 1</span>
           <span class="pill pill-ja">Track F</span>
-          <span class="pill">Phase 2 &middot; M</span>
+          <span class="pill pill-t1">Single predicate: Implemented on poc/sai-ja-format</span>
+          <span class="pill">AND/OR: Phase 2 &middot; M</span>
         </div>
       </div>
       <p>Counts matching rows using stored index counts when provably exact, or reads only the columns needed to verify live rows.</p>
       <pre><code>SELECT COUNT(*) FROM events WHERE status = 'OPEN';
 SELECT COUNT(*) FROM metrics WHERE latency_ms &gt;= 100 AND latency_ms &lt; 500;</code></pre>
-      <h4>Why stored counts cannot always be used directly</h4>
-      <p>Today <code>SELECT COUNT(*)</code> reads every matching row from the base table. Single-predicate opt-in exact <code>COUNT(*)</code> is already built, and Phase 2 extends exact index counting to arbitrary <code>AND</code> and <code>OR</code> filters using per-segment row-ID bitset intersection and union. Even so, adding stored counts blindly can give the wrong answer when a row has been updated, deleted or expired, appears in several files, belongs to a collection or analyzed column, or requires reconciliation across replicas at higher consistency levels.</p>
+      <h4>Implemented status and remaining work</h4>
+      <p>Opt-in exact <code>COUNT(*)</code> pushdown for single scalar predicates is implemented and verified on <code>poc/sai-ja-format</code> (<code>b26bd2b2997</code>), enabled via <code>-Dcassandra.sai.enable_count_pushdown=true</code> (default <code>false</code>). Extending exact index pushdown to arbitrary multi-predicate <code>AND</code> and <code>OR</code> filters using per-segment row-ID bitset intersection and union remains planned in Phase 2. Adding stored counts blindly can still give the wrong answer when a row has been updated, deleted or expired, appears in several files, belongs to a collection or analyzed column, or requires reconciliation across replicas at higher consistency levels.</p>
       <div class="three-col">
         <div class="mini-card safe-a">
           <h4>Count directly from the index</h4>
@@ -1593,6 +1595,7 @@ LIMIT 10;</code></pre>
         <div class="feat-tags">
           <span class="pill pill-t2">Tier 2</span>
           <span class="pill pill-ja">Track D</span>
+          <span class="pill pill-t2">In active development</span>
           <span class="pill">Phase 2 &middot; L</span>
         </div>
       </div>
@@ -1976,6 +1979,7 @@ ORDER BY doc_freq DESC LIMIT 10;</code></pre>
         <div class="feat-tags">
           <span class="pill pill-t3">Tier 3 &middot; CEP</span>
           <span class="pill pill-ja">Track G</span>
+          <span class="pill pill-t2">In active development</span>
           <span class="pill">Phase 3 &middot; L</span>
         </div>
       </div>
@@ -2073,6 +2077,9 @@ ORDER BY department ASC, price DESC;</code></pre>
   <!-- SECTION 6: PHASED DELIVERY TABLE -->
   <section id="delivery">
     <h2>Phased delivery plan (25 deliverables)</h2>
+    <div class="callout ok">
+      <p><strong>Current progress on <code>poc/sai-ja-format</code> (<code>b26bd2b2997</code>):</strong> Always-on Pareto Block-Max WAND with skip-only runtime impact bypass (&sect;2.1), filtered BM25 with in-WAND segment candidate bitsets (&sect;2.2), full <code>LIKE</code> patterns with DFA-guided upper-trie scans and cancellation checkpoints (&sect;2.3), literal string range queries (&sect;2.4), and opt-in exact single-predicate <code>COUNT(*)</code> pushdown (<code>-Dcassandra.sai.enable_count_pushdown=true</code>, default <code>false</code>, &sect;2.5) are implemented and verified. <strong>Phrase &amp; Proximity Search (&sect;3.2)</strong> and <strong>Exact Multi-Facet Counts (&sect;4.3)</strong> are currently in active development on top of <code>b26bd2b2997</code>.</p>
+    </div>
     <p>Filter the 25 delivery items across four phases by phase or track. The graph above shows 23 nodes that share prerequisites while this table lists 25 deliverables, because this table combines node support checks and shared BM25 options into one Phase 0 row, breaks out Track B&rsquo;s pattern, token-pattern and collection/partition-key work separately, and includes standalone partition-key <code>IN</code> with indexed filters (which has no <code>JA</code> format prerequisite).</p>
 
     <div class="filter-panel" role="region" aria-label="Delivery table filters">
@@ -2124,26 +2131,26 @@ ORDER BY department ASC, price DESC;</code></pre>
           <tr data-phase="0" data-track="Core"><td><span class="pill pill-ja">P0</span></td><td>Finalize <code>JA</code> (incl. present-row bitset; <code>GA</code> stays default unless changed)</td><td>Core</td><td>Prereq</td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Existing <code>GA</code> indexes stay readable and new <code>JA</code> fields wait for compatibility checks.</td></tr>
           <tr data-phase="0" data-track="Core"><td><span class="pill pill-ja">P0</span></td><td>Check node support &amp; share BM25 options</td><td>Core</td><td>Prereq</td><td><span class="pill pill-sz">S</span></td><td><code>WITH</code> option</td><td>None</td><td>Coordinators reject unsupported options or operators before contacting older nodes.</td></tr>
           <tr data-phase="1" data-track="A"><td><span class="pill pill-t1">P1</span></td><td>Fetch terms together</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Changes local reads only; older nodes are unaffected.</td></tr>
-          <tr data-phase="1" data-track="B"><td><span class="pill pill-t1">P1</span></td><td>Faster <code>LIKE</code></td><td>B</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Changes local reads on <code>JA</code> segments only; older nodes keep existing scans.</td></tr>
-          <tr data-phase="1" data-track="C"><td><span class="pill pill-t1">P1</span></td><td>Filter while ranking</td><td>C</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Off by default behind a planner setting; falls back on non-<code>JA</code> segments and older nodes.</td></tr>
-          <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Extend <code>ORDER BY</code></td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Uses existing <code>ORDER BY</code> node checks in mixed-version clusters.</td></tr>
+          <tr data-phase="1" data-track="B"><td><span class="pill pill-t1">P1</span></td><td>Faster <code>LIKE</code> (<code>%abc</code>, <code>%abc%</code>, <code>a_b%c</code>, <code>ESCAPE</code>) <span class="pill pill-t1">Implemented on poc/sai-ja-format</span></td><td>B</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Changes local reads on <code>JA</code> segments only; older nodes keep existing scans.</td></tr>
+          <tr data-phase="1" data-track="C"><td><span class="pill pill-t1">P1</span></td><td>Filter while ranking (in-WAND candidate bitsets) <span class="pill pill-t1">Implemented on poc/sai-ja-format</span></td><td>C</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Off by default behind a planner setting; falls back on non-<code>JA</code> segments and older nodes.</td></tr>
+          <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Extend <code>ORDER BY</code> (literal ranges <span class="pill pill-t1">Implemented on poc/sai-ja-format</span>; static/PK &amp; <code>inet</code> planned)</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Uses existing <code>ORDER BY</code> node checks in mixed-version clusters.</td></tr>
           <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Deep sorted paging past 1,000 rows (Phase 1&ndash;2)</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Falls back to the 1,000-row cap until all participating nodes support sorted keyset paging.</td></tr>
           <tr data-phase="1" data-track="B"><td><span class="pill pill-t1">P1</span></td><td>Partition-key <code>IN</code> with indexed filters (Phase 1&ndash;2)</td><td>B</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None (lifted limit)</td><td>None</td><td>Coordinator-only planner lift dispatching targeted single-partition reads; existing replicas already support row filters on single-partition reads.</td></tr>
           <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Return scores (<code>BM25_SCORE</code>, <code>SIMILARITY_SCORE</code>)</td><td>F</td><td><span class="pill pill-t3">T3*</span></td><td><span class="pill pill-sz">S</span></td><td>New selectors</td><td>None</td><td>Works with older replicas that already send ranked row scores.</td></tr>
           <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>Compress repeated keys (16 KiB Zstd dictionary)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>Index option</td><td>None</td><td>Dictionaries are written only after compatibility and peer checks confirm all nodes can read them.</td></tr>
           <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>Shorter document lengths (one byte)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Defaults to exact four-byte lengths; each segment records its own length encoding.</td></tr>
-          <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Faster <code>COUNT(*)</code> (arbitrary <code>AND</code>/<code>OR</code> bitsets)</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Changes local reads only; falls back to verifying rows whenever index counts are not provably exact.</td></tr>
+          <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Faster <code>COUNT(*)</code> (single-predicate opt-in <span class="pill pill-t1">Implemented on poc/sai-ja-format</span>; arbitrary <code>AND</code>/<code>OR</code> bitsets planned)</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Changes local reads only; falls back to verifying rows whenever index counts are not provably exact.</td></tr>
           <tr data-phase="2" data-track="C"><td><span class="pill pill-t2">P2</span></td><td>Match some terms (<code>OR</code> / minimum)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>WITH</code> option</td><td>None</td><td>Coordinators reject these options if any participating node is too old; matching all terms stays the default.</td></tr>
           <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Patterns and typos (<code>REGEX</code>, <code>FUZZY</code>, <code>BETWEEN</code>)</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Coordinators reject <code>REGEX</code> and <code>FUZZY</code> when older nodes participate; <code>BETWEEN</code> translates to <code>&gt;=</code> and <code>&lt;=</code> on the coordinator.</td></tr>
           <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Token wildcards &amp; normalized ranges or sorting</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Coordinators reject token-pattern and normalized query forms if any participating node is too old; raw <code>LIKE</code>/<code>&lt;</code>/<code>ORDER BY</code> stay unchanged.</td></tr>
           <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Collection filters, analyzed map entries, single-column partition-key SAI &amp; PK in <code>OR</code> (Phase 2&ndash;3)</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax / lifted limits</td><td>None</td><td>Creating single-column partition-key or analyzed <code>ENTRIES</code> indexes and running new collection or mixed <code>OR</code> plans wait until all participating nodes support them.</td></tr>
-          <tr data-phase="2" data-track="D"><td><span class="pill pill-t2">P2</span></td><td>Search for phrases (stored word positions)</td><td>D</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>PHRASE</code> / <code>WITH</code></td><td>None</td><td>Creating a positional index is rejected until all nodes support the option and compatibility checks pass.</td></tr>
+          <tr data-phase="2" data-track="D"><td><span class="pill pill-t2">P2</span></td><td>Search for phrases (stored word positions) <span class="pill pill-t2">In active development</span></td><td>D</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>PHRASE</code> / <code>WITH</code></td><td>None</td><td>Creating a positional index is rejected until all nodes support the option and compatibility checks pass.</td></tr>
           <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Null predicates, negated analyzed match &amp; null sort (<code>IS [NOT] NULL</code>, <code>NOT (col : 'term')</code>, <code>NULLS FIRST | LAST</code>)</td><td>F</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Present-row bitsets wait for compatibility checks; coordinators reject null predicates, negated token matches or null sort modifiers if participating nodes are too old.</td></tr>
           <tr data-phase="3" data-track="C"><td><span class="pill pill-t3">P3</span></td><td>Share term statistics (optional extra request)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td><code>WITH</code> option</td><td>None</td><td>Rejected when older nodes lack the statistics request; local per-replica statistics stay the default.</td></tr>
           <tr data-phase="3" data-track="E"><td><span class="pill pill-t3">P3</span></td><td>Search several fields (weighted columns)</td><td>E</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td>Tuple <code>ORDER BY</code></td><td>None</td><td>Creating a multi-column index is rejected until all nodes support it; single-column indexes are unchanged.</td></tr>
           <tr data-phase="3" data-track="F"><td><span class="pill pill-t3">P3</span></td><td>Highlight matches (<code>SNIPPET</code>)</td><td>F</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>New selector</td><td>None</td><td>Runs on the coordinator over the final rows, so older replicas need no changes.</td></tr>
           <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Suggest completions (<code>SUGGEST</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>New selector</td><td>None</td><td>Coordinators reject <code>SUGGEST</code> if any participating node does not support the suggestion request.</td></tr>
-          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Count by category (multi-facet <code>GROUP BY</code> / <code>FACET BY</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>v4/v5 <code>custom_payload</code>; v6+ generic multi-result</td><td>Coordinators reject new grouped or faceted queries if participating nodes are too old.</td></tr>
+          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Count by category (multi-facet <code>GROUP BY</code> / <code>FACET BY</code>) <span class="pill pill-t2">In active development</span></td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>v4/v5 <code>custom_payload</code>; v6+ generic multi-result</td><td>Coordinators reject new grouped or faceted queries if participating nodes are too old.</td></tr>
           <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Combine two rankings (<code>RRF</code> / <code>HYBRID</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>None</td><td>Initial parallel coordinator reads work with older replicas; single-request replica fusion waits for all nodes to support it.</td></tr>
           <tr data-phase="3" data-track="F"><td><span class="pill pill-t3">P3</span></td><td>Multi-column scalar <code>ORDER BY</code></td><td>F</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>None</td><td>Coordinators reject multi-column scalar sorting if any participating node is too old.</td></tr>
         </tbody>
@@ -2381,13 +2388,13 @@ ORDER BY department ASC, price DESC;</code></pre>
       upgrade: "This changes local reads only.",
       files: "V10LiteralIndexSearcher.java, V10DictionaryReader.java" },
     { id: "T1_DFA", col: 1, row: 1, kind: "t1", phase: "Phase 1", track: "B", tier: "Tier 1", size: "S", grammar: "None", proto: "None",
-      title: "Faster LIKE", sub: "Skip impossible matches",
-      desc: "Use the pattern to skip groups of indexed strings in ordinary and ordered searches.",
+      title: "Faster LIKE", sub: "Done (poc/sai-ja-format)",
+      desc: "Implemented on poc/sai-ja-format (b26bd2b2997): full LIKE patterns (%abc, %abc%, a_b%c, ESCAPE) use DFA-guided upper-trie scans with cancellation checkpoints in ordinary and ordered searches.",
       upgrade: "This changes local reads on JA segments only.",
       files: "V10DictionaryReader.java, V10StringLeafBlock.java" },
     { id: "T1_FILT", col: 1, row: 2, kind: "t1", phase: "Phase 1", track: "C", tier: "Tier 1", size: "M", grammar: "None", proto: "None",
-      title: "Filter while ranking", sub: "WHERE and BM25",
-      desc: "Use safe filters to avoid scoring irrelevant rows. Check the final candidates against current data.",
+      title: "Filter while ranking", sub: "Done (poc/sai-ja-format)",
+      desc: "Implemented on poc/sai-ja-format (b26bd2b2997): uses in-WAND segment candidate bitsets for safe filters to skip irrelevant rows before scoring, then checks final candidates against current data.",
       upgrade: "Behind a default-off planner setting; falls back on non-JA segments and older nodes.",
       files: "V10Bm25Scorer.java, V10LiteralIndexSearcher.java, QueryController.java, Plan.java" },
     { id: "T1_LIT", col: 1, row: 3, kind: "t1", phase: "Phase 1", track: "F", tier: "Tier 1", size: "S", grammar: "None", proto: "None",
@@ -2428,13 +2435,13 @@ ORDER BY department ASC, price DESC;</code></pre>
       upgrade: "Older nodes reject these options before running; matching all terms stays the default.",
       files: "V10Bm25Scorer.java, V10LiteralIndexSearcher.java, TrieMemtableIndex.java, BM25Utils.java, QueryController.java" },
     { id: "T2_PHR", col: 2, row: 4, kind: "t2", phase: "Phase 2", track: "D", tier: "Tier 2", size: "L", grammar: "PHRASE / WITH", proto: "None",
-      title: "Search for phrases", sub: "Store word positions",
-      desc: "Record word positions on request so Cassandra can check phrase order and distance.",
+      title: "Search for phrases", sub: "In active development",
+      desc: "In active development on top of b26bd2b2997: record word positions on request so Cassandra can check phrase order and distance.",
       upgrade: "Creating a positional index is rejected until all nodes support the option and compatibility checks pass.",
       files: "V10PostingsWriter.java, V10PostingList.java, V10BlockCodec.java, LuceneAnalyzer.java, TrieMemtableIndex.java, Parser.g" },
     { id: "T1_CNT", col: 2, row: 5, kind: "t1", phase: "Phase 2", track: "F", tier: "Tier 1", size: "M", grammar: "None", proto: "None",
-      title: "Faster COUNT(*)", sub: "Exact & AND/OR bitsets",
-      desc: "Extend built single-predicate exact index counting to arbitrary AND/OR filters via segment row-ID bitsets, falling back whenever counts are not provably exact.",
+      title: "Faster COUNT(*)", sub: "1-pred done; AND/OR next",
+      desc: "Opt-in exact single-predicate COUNT(*) pushdown (-Dcassandra.sai.enable_count_pushdown=true, default false) is implemented on poc/sai-ja-format (b26bd2b2997); Phase 2 extends exact pushdown to arbitrary AND/OR filters via segment row-ID bitsets.",
       upgrade: "This changes local reads only and falls back whenever counts are not provably exact.",
       files: "V10DictionaryReader.java, V10SectionB.java, StorageAttachedIndexSearcher.java, SelectStatement.java" },
     { id: "T2_NULL", col: 2, row: 6, kind: "t2", phase: "Phase 2", track: "F", tier: "Tier 2", size: "M", grammar: "New syntax", proto: "None",
@@ -2470,8 +2477,8 @@ ORDER BY department ASC, price DESC;</code></pre>
       upgrade: "Initial coordinator fusion works with older replicas; single-request replica fusion waits for all nodes to support it.",
       files: "Parser.g, StatementRestrictions.java, TopKProcessor.java, SelectStatement.java, ReadCommand.java" },
     { id: "T3_FACET", col: 3, row: 5, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "L", grammar: "New syntax", proto: "v4/v5 payload / v6+ multi-result",
-      title: "Count by category", sub: "Multi-facet & ranges",
-      desc: "Evaluate multiple facets in one read, count each live row once per value with a separate absent-value bucket, order by count then term and support over 1,000 values.",
+      title: "Count by category", sub: "In active development",
+      desc: "In active development on top of b26bd2b2997: evaluate multiple facets in one read, count each live row once per value with a separate absent-value bucket, order by count then term and support over 1,000 values.",
       upgrade: "Coordinators reject new grouped or faceted queries if participating nodes are too old.",
       files: "SelectStatement.java, AggregationSpecification.java, V10SectionB.java, V10DictionaryReader.java" },
     { id: "T3_MSORT", col: 3, row: 6, kind: "t3", phase: "Phase 3", track: "F", tier: "Tier 3", size: "L", grammar: "New syntax", proto: "None",
