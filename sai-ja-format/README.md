@@ -9,7 +9,7 @@ Updated 27 December 2026.
 
 Cassandra's Storage-Attached Indexes (SAI) use the `GA` format (`V9OnDiskFormat`) by default. The new `JA` format (`V10OnDiskFormat`) stores strings and numbers in the same layout, checks index pages as it reads them, and can skip documents that cannot rank among the best search results.
 
-`JA` keeps `GA`'s primary key maps, index statistics, and vector indexes. It changes how Cassandra stores and searches strings and numbers. Writing `JA` files is opt-in (`Version.LATEST = GA`).
+`JA` keeps `GA`'s primary key maps, index statistics, and vector indexes. It changes how Cassandra stores and searches strings and numbers. Writing `JA` files is opt-in (`Version.LATEST` remains `GA`, enabled via `-Dcassandra.sai.latest.version=ja`). The [`poc/sai-ja-format`](https://github.com/JeremiahDJordan/cassandra/tree/poc/sai-ja-format) branch on `JeremiahDJordan/cassandra` (commit [`b26bd2b2997`](https://github.com/JeremiahDJordan/cassandra/commit/b26bd2b2997), 7 commits on `803b9cb9d02`) implements this unified `JA` format and Block-Max WAND, along with filtered BM25, DFA-guided `LIKE`, literal string ranges, and opt-in exact `COUNT(*)` pushdown.
 
 ```mermaid
 flowchart LR
@@ -207,7 +207,7 @@ Score summaries add `+961,936 B` (`+3.20%` total) over `JA` without score skippi
 | 2 topic terms (30% + 22%), top 10 | 15.129 / 13.653 | 10.283 / 9.704 | **1.710 / 1.493** | **8.85x / 9.14x** | 67.4% | 97.8% | 1 |
 | 2 topic terms (30% + 22%), top 50 | 15.264 / 13.556 | 10.290 / 9.658 | **2.203 / 2.001** | **6.93x / 6.77x** | 49.7% | 95.1% | 1 |
 | 3 topic terms (30% + 22% + 15%), top 10 | 12.256 / 9.721 | 6.224 / 5.579 | **3.613 / 3.123** | 3.39x / 3.11x | 17.6% | 93.6% | 1 |
-| 2 unrelated common terms, top 10 | 34.136 / 16.478 | 12.656 / 12.160 | **4.750 / 4.504** | 7.19x / 3.66x | 6.3% | 99.7% | 1 |
+| 2 unrelated common terms, top 10* | 34.136* / 16.478 | 12.656 / 12.160 | **4.750 / 4.504** | 7.19x* / 3.66x | 6.3% | 99.7% | 1 |
 | 2 unrelated common terms, top 50 | 17.909 / 16.369 | 12.499 / 12.067 | **5.305 / 5.073** | 3.38x / 3.23x | 0.6% | 99.0% | 1 |
 | 2 unrelated terms (common + medium), top 10 | 6.387 / 5.268 | 3.612 / 3.325 | **1.884 / 1.769** | 3.39x / 2.98x | 4.3% | 99.0% | 1 |
 | 2 unrelated terms (common + medium), top 50 | 6.383 / 5.263 | 3.585 / 3.293 | **2.054 / 1.916** | 3.11x / 2.75x | 0.1% | 96.5% | 1 |
@@ -217,6 +217,8 @@ Score summaries add `+961,936 B` (`+3.20%` total) over `JA` without score skippi
 | 1 term, top 10 (top 50 shadowed, 60 fetched) | 18.915 / 18.318 | 18.988 / 16.123 | **0.879 / 0.734** | **21.52x / 24.96x** | 88.3% | 99.6% | 2 |
 | 2 topic terms, top 10 (top 50 shadowed) | 14.832 / 13.545 | 10.063 / 9.680 | **3.952 / 3.797** | **3.75x / 3.57x** | 56.5% | 95.8% | 2 |
 | 2 unrelated terms, top 10 (top 50 shadowed) | 17.789 / 16.390 | 12.402 / 12.061 | **10.073 / 9.553** | 1.77x / 1.72x | 3.3% | 99.2% | 2 |
+
+\* The `34.136 ms` `GA` time (and resulting `7.19x` ratio) for two unrelated common terms on x86-64 `ChunkCache` comes from a single noisy `GA` outlier run. Every other read path and top-50 variant for the same query measured `GA` at `14.1-17.9 ms` (`3.23x-3.66x` speedup for `JA` with score skipping).
 
 For five unrelated terms, matching the row IDs already removes most candidates, so checking score limits added work (`0.80-0.82x` vs `JA` without score skipping on x86-64, `0.70-0.75x` on arm64), although `JA` remained faster than `GA`.
 

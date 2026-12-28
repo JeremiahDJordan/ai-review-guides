@@ -800,7 +800,7 @@ svg .df-pulse-dot.c-bad { fill: var(--bad); }
   </div>
 
   <div class="callout">
-    <p><strong>Scope.</strong> <code>JA</code> keeps <code>GA</code>'s primary key maps, index statistics, and vector indexes. It changes how Cassandra stores and searches strings and numbers. Writing <code>JA</code> files is opt-in.</p>
+    <p><strong>Scope.</strong> <code>JA</code> keeps <code>GA</code>'s primary key maps, index statistics, and vector indexes. It changes how Cassandra stores and searches strings and numbers. Writing <code>JA</code> files is opt-in (<code>Version.LATEST</code> remains <code>GA</code>, enabled via <code>-Dcassandra.sai.latest.version=ja</code>). The <a href="https://github.com/JeremiahDJordan/cassandra/tree/poc/sai-ja-format"><code>poc/sai-ja-format</code></a> branch on <code>JeremiahDJordan/cassandra</code> (commit <a href="https://github.com/JeremiahDJordan/cassandra/commit/b26bd2b2997"><code>b26bd2b2997</code></a>, 7 commits on <code>803b9cb9d02</code>) implements this unified <code>JA</code> format and Block-Max WAND, along with filtered BM25, DFA-guided <code>LIKE</code>, literal string ranges, and opt-in exact <code>COUNT(*)</code> pushdown.</p>
   </div>
 
   <h2 id="comparison"><code>GA</code> and <code>JA</code> Compared</h2>
@@ -2565,13 +2565,13 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="316" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="316" width="172.2" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="326.2" class="t mono-xs">Lengths skipped: 93.6%</text>
-<text x="176" y="373" text-anchor="end" class="t xs b">2 unrelated terms, top 10</text>
+<text x="176" y="373" text-anchor="end" class="t xs b">2 unrelated terms, top 10*</text>
 <rect x="186" y="350" width="403.9" height="11.5" rx="2.5" class="bar-ga"/>
-<text x="594.9" y="359.2" class="t mono-xs">34.14 ms</text>
+<text x="594.9" y="359.2" class="t mono-xs">34.14 ms*</text>
 <rect x="186" y="364" width="149.8" height="11.5" rx="2.5" class="bar-ja"/>
 <text x="340.8" y="373.2" class="t mono-xs">12.66 ms</text>
 <rect x="186" y="378" width="56.2" height="11.5" rx="2.5" class="bar-ok"/>
-<text x="247.2" y="387.2" class="t mono-xs">4.75 ms (7.2× vs GA)</text>
+<text x="247.2" y="387.2" class="t mono-xs">4.75 ms (7.2× vs GA)*</text>
 <rect x="758" y="352" width="184" height="14" rx="3" class="card-neu"/>
 <rect x="758" y="352" width="11.6" height="14" rx="3" class="bar-ja" opacity="0.28"/>
 <text x="764" y="362.2" class="t mono-xs">Blocks skipped: 6.3%</text>
@@ -3032,7 +3032,7 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
 <rect x="758" y="532" width="176.3" height="14" rx="3" class="bar-ok" opacity="0.28"/>
 <text x="764" y="542.2" class="t mono-xs">Lengths skipped: 95.8%</text>
 </svg></div>
-    <figcaption>Chart 5. Ranked query times and the share of blocks and document-length reads skipped on each platform.</figcaption>
+    <figcaption>Chart 5. Ranked query times and the share of blocks and document-length reads skipped on each platform. On x86-64 <code>ChunkCache</code>, the <code>34.14 ms</code> <code>GA</code> time for two unrelated common terms (top 10, marked <code>*</code>) reflects a single noisy <code>GA</code> outlier run, inflating the <code>7.2&times;</code> ratio compared with <code>3.4&times;&ndash;3.7&times;</code> on <code>mmap</code> and arm64.</figcaption>
   </figure>
 
   <div class="tbl"><table>
@@ -3048,7 +3048,7 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
       <tr class="row-ja"><td>2 topic terms (30% + 22%), top 10</td><td class="n">15.129</td><td class="n">10.283</td><td class="n"><strong>1.710</strong></td><td class="n"><strong>8.85&times;</strong></td><td class="n"><strong>6.01&times;</strong></td><td class="n">67.4%</td><td class="n">97.8%</td><td class="n">1</td></tr>
       <tr class="row-ja"><td>2 topic terms (30% + 22%), top 50</td><td class="n">15.264</td><td class="n">10.290</td><td class="n"><strong>2.203</strong></td><td class="n"><strong>6.93&times;</strong></td><td class="n"><strong>4.67&times;</strong></td><td class="n">49.7%</td><td class="n">95.1%</td><td class="n">1</td></tr>
       <tr><td>3 topic terms (30% + 22% + 15%), top 10</td><td class="n">12.256</td><td class="n">6.224</td><td class="n"><strong>3.613</strong></td><td class="n">3.39&times;</td><td class="n">1.72&times;</td><td class="n">17.6%</td><td class="n">93.6%</td><td class="n">1</td></tr>
-      <tr><td>2 unrelated common terms, top 10</td><td class="n">34.136</td><td class="n">12.656</td><td class="n"><strong>4.750</strong></td><td class="n">7.19&times;</td><td class="n">2.66&times;</td><td class="n">6.3%</td><td class="n">99.7%</td><td class="n">1</td></tr>
+      <tr><td>2 unrelated common terms, top 10<sup>*</sup></td><td class="n">34.136<sup>*</sup></td><td class="n">12.656</td><td class="n"><strong>4.750</strong></td><td class="n">7.19&times;<sup>*</sup></td><td class="n">2.66&times;</td><td class="n">6.3%</td><td class="n">99.7%</td><td class="n">1</td></tr>
       <tr><td>2 unrelated common terms, top 50</td><td class="n">17.909</td><td class="n">12.499</td><td class="n"><strong>5.305</strong></td><td class="n">3.38&times;</td><td class="n">2.36&times;</td><td class="n">0.6%</td><td class="n">99.0%</td><td class="n">1</td></tr>
       <tr><td>2 unrelated terms (common + medium), top 10</td><td class="n">6.387</td><td class="n">3.612</td><td class="n"><strong>1.884</strong></td><td class="n">3.39&times;</td><td class="n">1.92&times;</td><td class="n">4.3%</td><td class="n">99.0%</td><td class="n">1</td></tr>
       <tr><td>2 unrelated terms (common + medium), top 50</td><td class="n">6.383</td><td class="n">3.585</td><td class="n"><strong>2.054</strong></td><td class="n">3.11&times;</td><td class="n">1.75&times;</td><td class="n">0.1%</td><td class="n">96.5%</td><td class="n">1</td></tr>
@@ -3060,6 +3060,7 @@ WITH OPTIONS = {'compression': '{"class": "ZstdCompressor", "compression_level":
       <tr><td>2 unrelated terms, top 10 (top 50 shadowed)</td><td class="n">17.789</td><td class="n">12.402</td><td class="n"><strong>10.073</strong></td><td class="n">1.77&times;</td><td class="n">1.23&times;</td><td class="n">3.3%</td><td class="n">99.2%</td><td class="n">2</td></tr>
     </tbody>
   </table></div>
+  <p class="note"><sup>*</sup> The <code>34.136 ms</code> <code>GA</code> time (and resulting <code>7.19&times;</code> ratio) for two unrelated common terms on x86-64 <code>ChunkCache</code> comes from a single noisy <code>GA</code> outlier run. Every other read path and top-50 variant for the same query measured <code>GA</code> at <code>14.1&ndash;17.9 ms</code> (<code>3.23&times;&ndash;3.66&times;</code> speedup for <code>JA</code> with score skipping).</p>
 
   <div class="tbl"><table>
     <thead>
