@@ -849,7 +849,7 @@ footer {
     </div>
 
     <div class="callout ok">
-      <p><strong>Current implementation baseline:</strong> This roadmap builds on the <a href="https://github.com/JeremiahDJordan/cassandra/tree/poc/sai-ja-format"><code>poc/sai-ja-format</code></a> branch on <code>JeremiahDJordan/cassandra</code> (commit <a href="https://github.com/JeremiahDJordan/cassandra/commit/b26bd2b2997"><code>b26bd2b2997</code></a>, 7 commits on <code>803b9cb9d02</code>). Writing <code>JA</code> files is opt-in via <code>-Dcassandra.sai.latest.version=ja</code> while keeping <code>Version.LATEST = GA</code> as the default. Five Tier 1 capabilities (&sect;2.1&ndash;&sect;2.5) are implemented and verified on this branch; see the <a href="../sai-ja-format/">companion format guide</a> for the storage design.</p>
+      <p><strong>Current implementation baseline:</strong> This roadmap builds on the <a href="https://github.com/JeremiahDJordan/cassandra/tree/poc/sai-ja-format"><code>poc/sai-ja-format</code></a> branch on <code>JeremiahDJordan/cassandra</code> (commit <a href="https://github.com/JeremiahDJordan/cassandra/commit/b26bd2b2997"><code>b26bd2b2997</code></a>, 7 commits on <code>803b9cb9d02</code>). Writing <code>JA</code> files is opt-in via <code>-Dcassandra.sai.latest.version=ja</code> while keeping <code>Version.LATEST = GA</code> as the default. Five Tier 1 capabilities (&sect;2.1&ndash;&sect;2.5) are implemented and verified on this branch, phrase and proximity search (&sect;3.2) is implemented on <a href="https://github.com/JeremiahDJordan/cassandra/tree/cql-roadmap/sai-phrases"><code>cql-roadmap/sai-phrases</code></a> (<a href="https://github.com/JeremiahDJordan/cassandra/commit/80fed95f9c2"><code>80fed95f9c2</code></a>), and three more capabilities (&sect;3.5, &sect;3.6, &sect;4.3) are implemented and in hardening on top of <code>b26bd2b2997</code>. See the <a href="../sai-ja-format/">companion format guide</a> for the storage design.</p>
     </div>
   </header>
 
@@ -992,12 +992,12 @@ footer {
             <td><code>WITH bm25_options</code></td>
             <td>None</td>
           </tr>
-          <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="additive">
-            <td><a href="#t2-phrase">Find phrases and nearby words</a><div style="margin-top:4px;"><span class="pill pill-t2">In active development</span></div></td>
+          <tr data-tier="2" data-grammar="option" data-proto="none" data-disk="additive">
+            <td><a href="#t2-phrase">Find phrases and nearby words</a><div style="margin-top:4px;"><span class="pill pill-t1">Implemented on cql-roadmap/sai-phrases</span></div></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
-            <td>Store word positions in the index when requested.</td>
+            <td>Store word positions on request (zero overhead when off) for exact phrases and proximity slop (<code>0..65535</code>); quotes keep existing behavior without positions.</td>
             <td>Opt-in <code>'positions': 'true'</code></td>
-            <td><code>PHRASE(...)</code> + <code>bm25_options</code></td>
+            <td><code>'positions': 'true'</code> + <code>: '"..."'</code> / <code>~slop</code></td>
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="none">
@@ -1017,19 +1017,19 @@ footer {
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="additive">
-            <td><a href="#t2-nulls">Null filters, negated text match and null sort order</a></td>
+            <td><a href="#t2-nulls">Null filters, negated text match and null sort order</a><div style="margin-top:4px;"><span class="pill pill-t2">Implemented (hardening)</span></div></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
-            <td>Track present rows per segment for <code>IS [NOT] NULL</code> and <code>NULLS FIRST | LAST</code>, and subtract posting lists for <code>NOT (col : 'term')</code>.</td>
-            <td>Per-segment present-row bitset (1 bit/row max)</td>
+            <td>Track present rows with sparse <code>JA</code> presence bitsets for <code>IS [NOT] NULL</code> and <code>NULLS FIRST | LAST</code>, and subtract posting lists for <code>NOT (col : 'term')</code>.</td>
+            <td>Sparse per-segment presence bitset (1 bit/row max)</td>
             <td><code>IS [NOT] NULL</code>, <code>NOT (col : 'term')</code>, <code>NULLS FIRST | LAST</code></td>
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="none">
-            <td><a href="#t2-token-patterns">Token wildcards and normalized ranges or sort</a></td>
+            <td><a href="#t2-token-patterns">Token wildcards and normalized ranges or sort</a><div style="margin-top:4px;"><span class="pill pill-t2">Implemented (hardening)</span></div></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
-            <td>Run prefix or wildcard scans on analyzed tokens, and range, pattern or sort queries on non-splitting normalizers.</td>
+            <td>Run prefix or wildcard scans on analyzed tokens (<code>TOKEN_LIKE</code>) and normalized ranges or ordering (<code>NORMALIZED(col)</code>) on non-splitting normalizers.</td>
             <td>No change to <code>JA</code></td>
-            <td>Token-pattern &amp; normalized forms</td>
+            <td><code>TOKEN_LIKE</code>, <code>NORMALIZED(col)</code></td>
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="none">
@@ -1057,12 +1057,12 @@ footer {
             <td>None (ordinary <code>ROWS</code>)</td>
           </tr>
           <tr data-tier="3" data-grammar="grammar" data-proto="optional-ext" data-disk="none">
-            <td><a href="#t3-facets">Count results by category or range</a><div style="margin-top:4px;"><span class="pill pill-t2">In active development</span></div></td>
+            <td><a href="#t3-facets">Count results by category or range</a><div style="margin-top:4px;"><span class="pill pill-t2">Implemented (hardening)</span></div></td>
             <td><span class="pill pill-t3">Tier 3</span></td>
-            <td>Group matches across one or more fields or numeric intervals in one read, including absent values and over 1,000 values.</td>
+            <td><code>SELECT FACET(...)</code> and <code>FACET BY</code> across multiple fields or ranges with a <code>JA</code> dictionary fast path, absent-value buckets and over 1,000 values.</td>
             <td>No change to <code>JA</code></td>
-            <td><code>GROUP BY</code> / <code>FACET BY</code></td>
-            <td>Standalone queries return <code>ROWS</code>. Combined results use <code>custom_payload</code> on v4/v5 or the proposed multi-result <code>RESULT</code> on v6+.</td>
+            <td><code>SELECT FACET(...)</code> / <code>FACET BY</code> / <code>GROUP BY</code></td>
+            <td>Standalone queries return <code>ROWS</code>. Combined results use <code>custom_payload["facets"]</code> JSON on v4+ or the proposed multi-result <code>RESULT</code> on v6+.</td>
           </tr>
           <tr data-tier="3" data-grammar="grammar" data-proto="none" data-disk="none">
             <td><a href="#t3-hybrid">Combine text and vector search</a></td>
@@ -1081,7 +1081,7 @@ footer {
             <td>None (ordinary <code>ROWS</code>)</td>
           </tr>
           <tr data-tier="3" data-grammar="grammar" data-proto="none" data-disk="additive">
-            <td><a href="#t3-geo">Search locations and shapes</a><div style="margin-top:4px;"><span class="pill pill-ja">Design proposal in progress</span></div></td>
+            <td><a href="#t3-geo">Search locations and shapes</a><div style="margin-top:4px;"><span class="pill pill-ja">Design proposal drafted</span></div></td>
             <td><span class="pill pill-t3">Tier 3</span></td>
             <td>Exact circle, bounding-box, polygon and shape filters, nearest-first sorting with paging and distance projection, plus later map-cell counts.</td>
             <td>Spatial blocks or 2-D BKD tree (under evaluation)</td>
@@ -1600,55 +1600,62 @@ LIMIT 10;</code></pre>
     <!-- 3.2 Phrase & Proximity -->
     <article class="feat-card tier2" id="t2-phrase">
       <div class="feat-head">
-        <h3>3.2 Find words in order or close together (<code>PHRASE</code> and proximity)</h3>
+        <h3>3.2 Find words in order or close together (phrases and proximity)</h3>
         <div class="feat-tags">
           <span class="pill pill-t2">Tier 2</span>
           <span class="pill pill-ja">Track D</span>
-          <span class="pill pill-t2">In active development</span>
+          <span class="pill pill-t1">Implemented on cql-roadmap/sai-phrases</span>
           <span class="pill">Phase 2 &middot; L</span>
         </div>
       </div>
-      <p>A normal text index records which rows contain a word. Phrase search also needs to know where each word occurs. Enable <code>'positions': 'true'</code> when creating the index to store that information.</p>
-      <p>Cassandra first finds promising rows, then checks whether the words appear in the required order and within the allowed distance. The <code>slop</code> setting controls how many positions terms may move relative to an exact phrase. Ordinary searches can skip the position data. An existing index without positions must be rebuilt before it can answer phrase queries.</p>
+      <div class="callout ok">
+        <p><strong>Implemented on <code>cql-roadmap/sai-phrases</code> (<code>80fed95f9c2</code>, based on <code>poc/sai-ja-format</code> <code>b26bd2b2997</code>):</strong> Opt-in positional indexing with <code>'positions': 'true'</code> (zero on-disk overhead when off), exact phrase queries (<code>body : '"red shoe"'</code>) and proximity queries with slop <code>0..65535</code> (<code>body : '"red shoe"~2'</code>). On indexes built without <code>'positions': 'true'</code>, quotes preserve existing behavior.</p>
+      </div>
+      <p>A normal text index records which rows contain a word. Phrase search also needs to know where each word occurs. Enable <code>'positions': 'true'</code> when creating the index to store that information; when omitted, <code>JA</code> writes no position data and incurs zero on-disk overhead.</p>
+      <p>Cassandra first finds candidate rows, then checks whether the words appear in the required order and within the allowed distance. The <code>slop</code> setting (<code>0..65535</code>) controls how many positions terms may move relative to an exact phrase. Ordinary searches skip the position data. Indexes built without <code>'positions': 'true'</code> keep their existing behavior for quoted values until rebuilt with positions enabled.</p>
 
       <div class="syntax-box" data-syntax-group="phr">
         <div class="syntax-header">
           <span class="filter-label">Compare CQL syntax options</span>
           <div class="seg-bar">
-            <button type="button" class="seg-btn active t2-tab" data-syn="phr-a">A: PHRASE(...) + bm25_options (Rec.)</button>
-            <button type="button" class="seg-btn" data-syn="phr-b">B: Overload ':' with quotes</button>
+            <button type="button" class="seg-btn active t2-tab" data-syn="phr-a">A: ':' with quoted phrases &amp; ~slop (Shipped)</button>
+            <button type="button" class="seg-btn" data-syn="phr-b">B: Follow-up PHRASE(...) + bm25_options</button>
             <button type="button" class="seg-btn" data-syn="phr-c">C: MATCH_PHRASE infix</button>
           </div>
         </div>
         <div class="syntax-pane active" data-pane="phr-a">
-          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL syntax: PHRASE(...) + WITH</span><span class="pill pill-t1">Client protocol: None</span><span>Keeps search text separate from matching options and supports both ranked and filter queries.</span></div>
-          <pre><code>-- Opt-in positional index
+          <div class="syntax-meta"><span class="pill pill-t1">Shipped on cql-roadmap/sai-phrases</span><span class="pill">CQL syntax: Index option + existing ':'</span><span class="pill pill-t1">Client protocol: None</span><span>Zero new CQL grammar, zero on-disk overhead when off, and quotes preserve existing behavior on indexes without positions.</span></div>
+          <pre><code>-- Opt-in positional index (zero on-disk overhead when 'positions' is off)
 CREATE INDEX idx_body ON articles (body) USING 'sai'
 WITH OPTIONS = {'index_analyzer': 'standard', 'positions': 'true'};
 
--- Ranked phrase/proximity (no new grammar needed, safe with bound values)
-SELECT id, title FROM articles
-ORDER BY body BM25 OF 'distributed database' LIMIT 10
-WITH bm25_options = {'match_type': 'phrase', 'slop': 3};
+-- Exact phrase match
+SELECT id, title FROM articles WHERE body : '"red shoe"';
 
--- Boolean predicate (modeled on GEO_DISTANCE)
-SELECT id FROM articles WHERE PHRASE(body, 'distributed database', 3);</code></pre>
-          <p class="note">Querying a phrase on an index built without <code>'positions': 'true'</code> returns an explicit error stating that the index must be rebuilt.</p>
+-- Proximity match (slop 0..65535)
+SELECT id, title FROM articles WHERE body : '"red shoe"~2';</code></pre>
+          <p class="note">Indexes built without <code>'positions': 'true'</code> keep existing quote handling, so existing queries do not change unexpectedly.</p>
         </div>
         <div class="syntax-pane" data-pane="phr-b">
-          <div class="syntax-meta"><span class="pill pill-bad">Not recommended</span><span class="pill">CQL syntax: None</span><span class="pill pill-t1">Client protocol: None</span><span>Embedding quotes or <code>~</code> inside a bound string could reinterpret literal user input.</span></div>
-          <pre><code>SELECT id FROM articles WHERE body : '"distributed database"~3';</code></pre>
-          <p class="note">Changes the meaning of existing <code>:</code> queries that contain literal quotes or tilde characters.</p>
+          <div class="syntax-meta"><span class="pill">Follow-up option</span><span class="pill">CQL syntax: PHRASE(...) + WITH</span><span class="pill pill-t1">Client protocol: None</span><span>Can layer ranked BM25 phrase scoring or an explicit typed slop argument on top of positional indexes.</span></div>
+          <pre><code>-- Ranked phrase/proximity with bm25_options
+SELECT id, title FROM articles
+ORDER BY body BM25 OF 'red shoe' LIMIT 10
+WITH bm25_options = {'match_type': 'phrase', 'slop': 2};
+
+-- Explicit function predicate (modeled on GEO_DISTANCE)
+SELECT id FROM articles WHERE PHRASE(body, 'red shoe', 2);</code></pre>
+          <p class="note">Keeps query text separate from matching options if ranked phrase scoring or explicit typed slop arguments are added later.</p>
         </div>
         <div class="syntax-pane" data-pane="phr-c">
           <div class="syntax-meta"><span class="pill">Alternative</span><span class="pill">CQL syntax: New keyword</span><span class="pill pill-t1">Client protocol: None</span><span>Concise for exact phrases, though passing an optional slop count is awkward.</span></div>
-          <pre><code>SELECT id FROM articles WHERE body MATCH_PHRASE 'distributed database';</code></pre>
-          <p class="note">Works well for exact adjacent phrases, while <code>PHRASE(col, query, slop)</code> and <code>WITH bm25_options</code> take an integer slop parameter naturally.</p>
+          <pre><code>SELECT id FROM articles WHERE body MATCH_PHRASE 'red shoe';</code></pre>
+          <p class="note">Works well for exact adjacent phrases, while <code>~slop</code> or <code>PHRASE(col, query, slop)</code> expresses proximity distances naturally.</p>
         </div>
       </div>
       <details class="impl-details">
         <summary>Implementation details</summary>
-        <p>Activates reserved <code>V10PostingsWriter.DIR_FLAG_HAS_POSITIONS = 1 &lt;&lt; 3</code> and <code>V10BlockCodec</code> flag <code>FLAG_HAS_POSITIONS = 1 &lt;&lt; 11</code> inside <code>JA</code> with no format version bump. Each 128-row external block appends <code>posPayloadLen</code> (VInt) plus delta-PFOR-128 positions after frequencies so non-phrase scans skip positions in O(1). <code>LuceneAnalyzer</code> exposes <code>PositionIncrementAttribute</code> and <code>TrieMemtableIndex</code> stores per-(term, row) position arrays. Inside <code>V10Bm25Scorer</code>, proximity checks run after block-max pruning and before reading <code>DocLengthsReader</code> or base tables. Missing positions fail with <code>FeatureNeedsIndexRebuildException</code>. <code>PHRASE(...)</code> follows the <code>GEO_DISTANCE</code> pattern in <code>Parser.g:1830</code>.</p>
+        <p>Activates reserved <code>V10PostingsWriter.DIR_FLAG_HAS_POSITIONS = 1 &lt;&lt; 3</code> and <code>V10BlockCodec</code> flag <code>FLAG_HAS_POSITIONS = 1 &lt;&lt; 11</code> inside <code>JA</code> with no format version bump (zero on-disk overhead when <code>'positions'</code> is off). Each 128-row external block appends <code>posPayloadLen</code> (VInt) plus delta-PFOR-128 positions after frequencies so non-phrase scans skip positions in O(1). <code>LuceneAnalyzer</code> exposes <code>PositionIncrementAttribute</code> and <code>TrieMemtableIndex</code> stores per-(term, row) position arrays. On indexes built without <code>'positions': 'true'</code>, quoted values in <code>:</code> preserve existing behavior; a follow-up explicit <code>PHRASE(...)</code> predicate or <code>bm25_options</code> mode can reject missing positions with <code>FeatureNeedsIndexRebuildException</code> and run proximity checks inside <code>V10Bm25Scorer</code> after block-max pruning.</p>
       </details>
       <div class="files-line"><strong>Files:</strong> <code>V10PostingsWriter.java</code>, <code>V10PostingList.java</code>, <code>V10BlockCodec.java</code>, <code>V10SectionB.java</code>, <code>V10Bm25Scorer.java</code>, <code>RAMStringIndexer.java</code>, <code>TrieMemtableIndex.java</code>, <code>LuceneAnalyzer.java</code>, <code>Operator.java</code>, <code>Parser.g</code></div>
     </article>
@@ -1780,6 +1787,7 @@ ORDER BY (title^3, body^1) BM25 OF 'raft consensus' LIMIT 10;</code></pre>
         <div class="feat-tags">
           <span class="pill pill-t2">Tier 2</span>
           <span class="pill pill-ja">Track F</span>
+          <span class="pill pill-t2">Implemented (hardening)</span>
           <span class="pill">Phase 2 &middot; M</span>
         </div>
       </div>
@@ -1817,7 +1825,7 @@ ORDER BY price ASC NULLS LAST LIMIT 50;</code></pre>
       </div>
 
       <h4>How <code>JA</code> tracks present rows</h4>
-      <p>Each <code>JA</code> segment stores a compact present-row bitset (at most 1 bit per row, or a single 1-bit <code>all present</code> flag when no rows in the segment are null). Because presence is recorded per row independently of term encoding, <code>col IS NOT NULL</code> works across every indexed column type (scalars, <code>blob</code>, analyzed text, vectors and collections). <code>col IS NULL</code> composes with <code>AND</code> and <code>OR</code>, including <code>(dept != 'sport' OR dept IS NULL)</code>, while reconciling against live rows for newer writes or deletions.</p>
+      <p>Each <code>JA</code> segment stores a sparse present-row bitset (at most 1 bit per row, or a single 1-bit <code>all present</code> flag when no rows in the segment are null). Because presence is recorded per row independently of term encoding, <code>col IS NOT NULL</code> works across every indexed column type (scalars, <code>blob</code>, analyzed text, vectors and collections). <code>col IS NULL</code> composes with <code>AND</code> and <code>OR</code>, including <code>(dept != 'sport' OR dept IS NULL)</code>, while reconciling against live rows for newer writes or deletions.</p>
       <h4>Negated analyzed matches</h4>
       <p><code>NOT (col : 'term')</code> matches rows whose analyzed text column does not contain the queried token or tokens, including rows where the column is null or absent, and composes with <code>AND</code>, <code>OR</code> and <code>COUNT(*)</code>. When combined with another filter, Cassandra subtracts the token&rsquo;s <code>JA</code> posting list from the sibling candidates; when run standalone, Cassandra streams the primary-key map minus the posting list and verifies live rows. Raw <code>!=</code> keeps its existing three-valued CQL semantics unchanged.</p>
       <h4>Sorted null placement</h4>
@@ -1836,6 +1844,7 @@ ORDER BY price ASC NULLS LAST LIMIT 50;</code></pre>
         <div class="feat-tags">
           <span class="pill pill-t2">Tier 2</span>
           <span class="pill pill-ja">Track B</span>
+          <span class="pill pill-t2">Implemented (hardening)</span>
           <span class="pill">Phase 2 &middot; M</span>
         </div>
       </div>
@@ -1984,33 +1993,32 @@ ORDER BY doc_freq DESC LIMIT 10;</code></pre>
 
     <article class="feat-card tier3" id="t3-facets">
       <div class="feat-head">
-        <h3>4.3 Count matches by category or price range (<code>GROUP BY</code> and <code>FACET BY</code>)</h3>
+        <h3>4.3 Count matches by category or price range (<code>SELECT FACET</code>, <code>GROUP BY</code> and <code>FACET BY</code>)</h3>
         <div class="feat-tags">
           <span class="pill pill-t3">Tier 3 &middot; CEP</span>
           <span class="pill pill-ja">Track G</span>
-          <span class="pill pill-t2">In active development</span>
+          <span class="pill pill-t2">Implemented (hardening)</span>
           <span class="pill">Phase 3 &middot; L</span>
         </div>
       </div>
-      <p>A search could return the best matching products together with counts for each category or price range. Exact counts require Cassandra to account for updates and deletions across files and replicas. An optional approximate mode would count directly from the index.</p>
-      <pre><code>-- Standalone grouped counts on an indexed column (returns ordinary rows)
-SELECT category, COUNT(*) FROM products
-WHERE price &gt;= 10 AND price &lt;= 100
-GROUP BY category LIMIT 20;
+      <p>A search can return the best matching products together with counts for each category or price range. Exact counts reconcile updates and deletions across files and replicas while using a <code>JA</code> dictionary fast path when safe. An optional approximate mode counts directly from the index.</p>
+      <pre><code>-- Standalone facet counts on an indexed column (returns ordinary rows)
+SELECT FACET(category) FROM products
+WHERE price &gt;= 10 AND price &lt;= 100;
 
--- Combined search hits and grouped counts
+-- Combined search hits and grouped counts (returns facets in custom_payload["facets"] JSON on v4+)
 SELECT id, title FROM products
 WHERE brand = 'acme'
 ORDER BY description BM25 OF 'wireless headphones' LIMIT 10
 FACET BY category (LIMIT 10),
          price RANGES ([0, 50), [50, 200), [200, *));</code></pre>
       <h4>Exact versus approximate counts</h4>
-      <p>Today Cassandra restricts <code>GROUP BY</code> to primary-key prefixes and forbids combining top-K ordering with aggregation. In exact mode, Cassandra can evaluate multiple facets over one filter in a single read, intersecting filters with the grouped indexes and reconciling rows across files and replicas (at <code>CL &gt;= QUORUM</code> when requested) while reading only the needed columns. Exact mode counts each matching live row once per value before <code>LIMIT</code>, includes a separate absent-value bucket for rows missing the faceted column, orders buckets by count descending then term ascending, and supports more than 1,000 distinct values (configurable above the 1,000-bucket default guardrail).</p>
+      <p>Today Cassandra restricts <code>GROUP BY</code> to primary-key prefixes and forbids combining top-K ordering with aggregation. In exact mode, Cassandra evaluates multiple facets over one filter in a single read (using a <code>JA</code> dictionary fast path when segments are disjoint and clean, and reconciling rows across files and replicas at <code>CL &gt;= QUORUM</code> when requested while reading only the needed columns). Exact mode counts each matching live row once per value before <code>LIMIT</code>, includes a separate absent-value bucket for rows missing the faceted column, orders buckets by count descending then term ascending, and supports more than 1,000 distinct values (configurable above the 1,000-bucket default guardrail).</p>
       <p>Opt-in <code>WITH facet_options = {'mode': 'approximate'}</code> at <code>CL = ONE</code> or <code>LOCAL_ONE</code> counts directly from the index without reading base tables, also bounded by <code>sai_max_facet_buckets</code> (default 1,000).</p>
       <div class="callout t3">
-        <p><strong>Returning the results:</strong> Standalone <code>GROUP BY</code> and <code>SELECT FACET(...)</code> queries return ordinary <code>ROWS</code>.</p>
+        <p><strong>Returning the results:</strong> Standalone <code>SELECT FACET(...)</code> and <code>GROUP BY</code> queries return ordinary <code>ROWS</code>.</p>
         <ul>
-          <li><strong>Native protocol v4/v5:</strong> Returns the matching rows normally and places the extra counts in <code>custom_payload</code>, an existing map for additional response data (distinct from a typed result table). Applications can also issue a separate query for the counts.</li>
+          <li><strong>Native protocol v4/v5:</strong> Returns the matching rows normally and places the extra counts in <code>custom_payload["facets"]</code> as JSON, reusing the existing response payload map (distinct from a typed result table). Applications can also issue a separate <code>SELECT FACET(...)</code> query for the counts.</li>
           <li><strong>Proposed native protocol v6+:</strong> Adds a generic multi-result <code>RESULT</code> kind. It carries a primary <code>ROWS</code> result and one or more named, typed secondary <code>ROWS</code> results. Other features returning several result sets (such as combined <code>FACET BY</code> hits and counts, per-statement LWT batch results, <code>SELECT</code> plus <code>SUGGEST</code> or query telemetry, and diagnostic payloads) could share the same mechanism.</li>
         </ul>
       </div>
@@ -2088,7 +2096,7 @@ ORDER BY department ASC, price DESC;</code></pre>
         <div class="feat-tags">
           <span class="pill pill-t3">Tier 3 &middot; CEP</span>
           <span class="pill pill-ja">Track A</span>
-          <span class="pill pill-ja">Design proposal in progress</span>
+          <span class="pill pill-ja">Design proposal drafted</span>
           <span class="pill">Phase 3 &middot; L</span>
         </div>
       </div>
@@ -2114,8 +2122,8 @@ WHERE GEO_INTERSECTS(
         <li><strong>Exact nearest-first sorting and distance projection:</strong> Sort matches strictly by distance with <code>ORDER BY</code>, <code>LIMIT</code> and keyset paging across pages (building on <a href="#t1-paging">&sect;2.8</a>), and project the computed distance in the <code>SELECT</code> list.</li>
         <li><strong>Combined filters and later heatmap counts:</strong> Compose spatial predicates with any other SAI <code>WHERE</code> filter on the same table, and later support map-cell heatmap counts building on <a href="#t3-facets">&sect;4.3</a>.</li>
       </ul>
-      <h4>Storage format evaluation underway</h4>
-      <p>A format evaluation is currently underway to choose the best exact geospatial index layout on <code>JA</code> with zero row-proportional heap across both network storage (served through the chunk cache) and local SSD. The evaluation compares space-filling-curve-sorted <code>JA</code> blocks annotated with per-block bounding boxes and upper bounding-box levels against a 2-D BKD tree.</p>
+      <h4>Storage format design</h4>
+      <p>A design proposal is drafted to select the exact geospatial index layout on <code>JA</code> with zero row-proportional heap across both network storage (served through the chunk cache) and local SSD. The evaluation compares space-filling-curve-sorted <code>JA</code> blocks annotated with per-block bounding boxes and upper bounding-box levels against a 2-D BKD tree.</p>
       <details class="impl-details">
         <summary>Implementation details</summary>
         <p>Targets stored spatial column types (<code>PointType</code>, <code>LineStringType</code>, <code>PolygonType</code>) with double-precision coordinates, moving beyond approximate float-precision <code>vector&lt;float, 2&gt;</code> <code>GEO_DISTANCE</code> threshold queries. Compares space-filling-curve-sorted <code>JA</code> blocks (with per-block bounding boxes and upper bounding-box levels) against a 2-D BKD tree over <code>StorageProvider</code> and <code>ChunkCache</code> (plus local SSD) with zero row-proportional heap. Exact nearest-first paging builds on keyset continuation in <code>PagingState</code>, and later map-cell heatmaps build on facet aggregation (&sect;4.3).</p>
@@ -2128,7 +2136,13 @@ WHERE GEO_INTERSECTS(
   <section id="delivery">
     <h2>Phased delivery plan (26 deliverables)</h2>
     <div class="callout ok">
-      <p><strong>Current progress on <code>poc/sai-ja-format</code> (<code>b26bd2b2997</code>):</strong> Always-on Pareto Block-Max WAND with skip-only runtime impact bypass (&sect;2.1), filtered BM25 with in-WAND segment candidate bitsets (&sect;2.2), full <code>LIKE</code> patterns with DFA-guided upper-trie scans and cancellation checkpoints (&sect;2.3), literal string range queries (&sect;2.4), and opt-in exact single-predicate <code>COUNT(*)</code> pushdown (<code>-Dcassandra.sai.enable_count_pushdown=true</code>, default <code>false</code>, &sect;2.5) are implemented and verified. <strong>Phrase &amp; Proximity Search (&sect;3.2)</strong> and <strong>Exact Multi-Facet Counts (&sect;4.3)</strong> are currently in active development on top of <code>b26bd2b2997</code>, and <strong>Geospatial Indexing (&sect;4.6)</strong> has a design proposal in progress.</p>
+      <p><strong>Current implementation progress (on top of <code>poc/sai-ja-format</code> <code>b26bd2b2997</code>):</strong></p>
+      <ul>
+        <li><strong>Implemented on <code>poc/sai-ja-format</code> (<code>b26bd2b2997</code>):</strong> Always-on Pareto Block-Max WAND with skip-only runtime impact bypass (&sect;2.1), filtered BM25 with in-WAND segment candidate bitsets (&sect;2.2), full <code>LIKE</code> patterns with DFA-guided upper-trie scans and cancellation checkpoints (&sect;2.3), literal string range queries (&sect;2.4), and opt-in exact single-predicate <code>COUNT(*)</code> pushdown (<code>-Dcassandra.sai.enable_count_pushdown=true</code>, default <code>false</code>, &sect;2.5).</li>
+        <li><strong>Implemented on <code>cql-roadmap/sai-phrases</code> (<code>80fed95f9c2</code>):</strong> Phrase &amp; Proximity Search (&sect;3.2) with opt-in <code>'positions': 'true'</code> (zero on-disk overhead when off), <code>body : '"red shoe"'</code>, and <code>body : '"red shoe"~2'</code> (slop <code>0..65535</code>), preserving existing quote behavior when positions are disabled.</li>
+        <li><strong>Implemented and in hardening (on <code>b26bd2b2997</code>):</strong> <strong>Exact Multi-Facet Counts (&sect;4.3)</strong> (<code>SELECT FACET(...)</code>, <code>FACET BY</code> with <code>custom_payload["facets"]</code> JSON on v4+ and <code>JA</code> dictionary fast path), <strong>Null Predicates, Sort Null Placement &amp; Negated Analyzed Matching (&sect;3.5)</strong> (<code>IS NULL</code>, <code>IS NOT NULL</code>, <code>ORDER BY ... NULLS FIRST | NULLS LAST</code>, <code>NOT (col : 'term')</code>, sparse <code>JA</code> presence bitsets), and <strong>Analyzed Token Wildcards &amp; Normalized Ranges/Sorts (&sect;3.6)</strong> (<code>TOKEN_LIKE</code>, <code>NORMALIZED(col)</code> ranges and ordering, zero format change).</li>
+        <li><strong>Design proposal drafted:</strong> <strong>Geospatial Indexing (&sect;4.6)</strong> for exact points, shapes and nearest-first queries on <code>JA</code>.</li>
+      </ul>
     </div>
     <p>Filter the 26 delivery items across four phases by phase or track. The graph above shows 24 nodes that share prerequisites while this table lists 26 deliverables, because this table combines node support checks and shared BM25 options into one Phase 0 row, breaks out Track B&rsquo;s pattern, token-pattern and collection/partition-key work separately, and includes standalone partition-key <code>IN</code> with indexed filters (which has no <code>JA</code> format prerequisite).</p>
 
@@ -2192,18 +2206,18 @@ WHERE GEO_INTERSECTS(
           <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Faster <code>COUNT(*)</code> (single-predicate opt-in <span class="pill pill-t1">Implemented on poc/sai-ja-format</span>; arbitrary <code>AND</code>/<code>OR</code> bitsets planned)</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Changes local reads only; falls back to verifying rows whenever index counts are not provably exact.</td></tr>
           <tr data-phase="2" data-track="C"><td><span class="pill pill-t2">P2</span></td><td>Match some terms (<code>OR</code> / minimum)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>WITH</code> option</td><td>None</td><td>Coordinators reject these options if any participating node is too old; matching all terms stays the default.</td></tr>
           <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Patterns and typos (<code>REGEX</code>, <code>FUZZY</code>, <code>BETWEEN</code>)</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Coordinators reject <code>REGEX</code> and <code>FUZZY</code> when older nodes participate; <code>BETWEEN</code> translates to <code>&gt;=</code> and <code>&lt;=</code> on the coordinator.</td></tr>
-          <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Token wildcards &amp; normalized ranges or sorting</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Coordinators reject token-pattern and normalized query forms if any participating node is too old; raw <code>LIKE</code>/<code>&lt;</code>/<code>ORDER BY</code> stay unchanged.</td></tr>
+          <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Token wildcards &amp; normalized ranges or sorting (<code>TOKEN_LIKE</code>, <code>NORMALIZED(col)</code>) <span class="pill pill-t2">Implemented (hardening)</span></td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Zero on-disk format change; coordinators reject token-pattern and normalized query forms if any participating node is too old, while raw <code>LIKE</code>/<code>&lt;</code>/<code>ORDER BY</code> stay unchanged.</td></tr>
           <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Collection filters, analyzed map entries, single-column partition-key SAI &amp; PK in <code>OR</code> (Phase 2&ndash;3)</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax / lifted limits</td><td>None</td><td>Creating single-column partition-key or analyzed <code>ENTRIES</code> indexes and running new collection or mixed <code>OR</code> plans wait until all participating nodes support them.</td></tr>
-          <tr data-phase="2" data-track="D"><td><span class="pill pill-t2">P2</span></td><td>Search for phrases (stored word positions) <span class="pill pill-t2">In active development</span></td><td>D</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>PHRASE</code> / <code>WITH</code></td><td>None</td><td>Creating a positional index is rejected until all nodes support the option and compatibility checks pass.</td></tr>
-          <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Null predicates, negated analyzed match &amp; null sort (<code>IS [NOT] NULL</code>, <code>NOT (col : 'term')</code>, <code>NULLS FIRST | LAST</code>)</td><td>F</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Present-row bitsets wait for compatibility checks; coordinators reject null predicates, negated token matches or null sort modifiers if participating nodes are too old.</td></tr>
+          <tr data-phase="2" data-track="D"><td><span class="pill pill-t2">P2</span></td><td>Search for phrases (stored word positions) <span class="pill pill-t1">Implemented on cql-roadmap/sai-phrases</span></td><td>D</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td>Index option + <code>:</code> quotes</td><td>None</td><td>Zero on-disk overhead when off; quotes keep existing behavior without positions, and creating a positional index waits for compatibility and peer support.</td></tr>
+          <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Null predicates, negated analyzed match &amp; null sort (<code>IS [NOT] NULL</code>, <code>NOT (col : 'term')</code>, <code>NULLS FIRST | LAST</code>) <span class="pill pill-t2">Implemented (hardening)</span></td><td>F</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Sparse <code>JA</code> presence bitsets wait for compatibility checks; coordinators reject null predicates, negated token matches or null sort modifiers if participating nodes are too old.</td></tr>
           <tr data-phase="3" data-track="C"><td><span class="pill pill-t3">P3</span></td><td>Share term statistics (optional extra request)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td><code>WITH</code> option</td><td>None</td><td>Rejected when older nodes lack the statistics request; local per-replica statistics stay the default.</td></tr>
           <tr data-phase="3" data-track="E"><td><span class="pill pill-t3">P3</span></td><td>Search several fields (weighted columns)</td><td>E</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td>Tuple <code>ORDER BY</code></td><td>None</td><td>Creating a multi-column index is rejected until all nodes support it; single-column indexes are unchanged.</td></tr>
           <tr data-phase="3" data-track="F"><td><span class="pill pill-t3">P3</span></td><td>Highlight matches (<code>SNIPPET</code>)</td><td>F</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>New selector</td><td>None</td><td>Runs on the coordinator over the final rows, so older replicas need no changes.</td></tr>
           <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Suggest completions (<code>SUGGEST</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>New selector</td><td>None</td><td>Coordinators reject <code>SUGGEST</code> if any participating node does not support the suggestion request.</td></tr>
-          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Count by category (multi-facet <code>GROUP BY</code> / <code>FACET BY</code>) <span class="pill pill-t2">In active development</span></td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>v4/v5 <code>custom_payload</code>; v6+ generic multi-result</td><td>Coordinators reject new grouped or faceted queries if participating nodes are too old.</td></tr>
+          <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Count by category (<code>SELECT FACET</code> / <code>FACET BY</code>) <span class="pill pill-t2">Implemented (hardening)</span></td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>v4+ <code>custom_payload["facets"]</code> JSON; v6+ generic multi-result</td><td>Coordinators reject new grouped or faceted queries if participating nodes are too old.</td></tr>
           <tr data-phase="3" data-track="G"><td><span class="pill pill-t3">P3</span></td><td>Combine two rankings (<code>RRF</code> / <code>HYBRID</code>)</td><td>G</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>None</td><td>Initial parallel coordinator reads work with older replicas; single-request replica fusion waits for all nodes to support it.</td></tr>
           <tr data-phase="3" data-track="F"><td><span class="pill pill-t3">P3</span></td><td>Multi-column scalar <code>ORDER BY</code></td><td>F</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>None</td><td>Coordinators reject multi-column scalar sorting if any participating node is too old.</td></tr>
-          <tr data-phase="3" data-track="A"><td><span class="pill pill-t3">P3</span></td><td>Geospatial indexing (points, shapes &amp; nearest-first) <span class="pill pill-ja">Design proposal in progress</span></td><td>A</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>None</td><td>Spatial index creation and geospatial queries wait until all participating nodes support the chosen <code>JA</code> spatial layout.</td></tr>
+          <tr data-phase="3" data-track="A"><td><span class="pill pill-t3">P3</span></td><td>Geospatial indexing (points, shapes &amp; nearest-first) <span class="pill pill-ja">Design proposal drafted</span></td><td>A</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">L</span></td><td>New syntax</td><td>None</td><td>Spatial index creation and geospatial queries wait until all participating nodes support the chosen <code>JA</code> spatial layout.</td></tr>
         </tbody>
       </table>
     </div>
@@ -2476,8 +2490,8 @@ WHERE GEO_INTERSECTS(
       upgrade: "Defaults to four-byte lengths behind a config flag; each segment records its own encoding.",
       files: "V10OnDiskFormat.java, V10LiteralIndexWriter.java, V10SegmentMeta.java, DocLengthsReader.java, BM25Utils.java" },
     { id: "T2_FUZZ", col: 2, row: 2, kind: "t2", phase: "Phase 2", track: "B", tier: "Tier 2", size: "M", grammar: "New syntax", proto: "None",
-      title: "Patterns, typos & tokens", sub: "FUZZY, tokens, PK/collections",
-      desc: "Add bounded regex and spelling searches (transpositions = 1 edit), analyzed token wildcards, normalized ranges/sort, collection element filters, analyzed map entries, single-column partition-key SAI and partition keys in OR.",
+      title: "Patterns, typos & tokens", sub: "TOKEN_LIKE/NORM hardening",
+      desc: "TOKEN_LIKE and NORMALIZED(col) ranges and ordering (zero format change) are implemented and in hardening on top of b26bd2b2997. Also tracks bounded regex and spelling searches (transpositions = 1 edit), collection element filters, analyzed map entries, single-column partition-key SAI and partition keys in OR.",
       upgrade: "Older nodes reject new pattern, token, collection, analyzed map-entry and single-column partition-key index features before running; BETWEEN translates to >= and <= on the coordinator.",
       files: "CreateIndexStatement.java, Parser.g, Operator.java, LikePatterns.java, SingleColumnRestriction.java, StatementRestrictions.java, V10DictionaryReader.java" },
     { id: "T2_OR", col: 2, row: 3, kind: "t2", phase: "Phase 2", track: "C", tier: "Tier 2", size: "L", grammar: "WITH option", proto: "None",
@@ -2485,9 +2499,9 @@ WHERE GEO_INTERSECTS(
       desc: "Accept rows matching any term or a requested minimum. Matching every term remains the default.",
       upgrade: "Older nodes reject these options before running; matching all terms stays the default.",
       files: "V10Bm25Scorer.java, V10LiteralIndexSearcher.java, TrieMemtableIndex.java, BM25Utils.java, QueryController.java" },
-    { id: "T2_PHR", col: 2, row: 4, kind: "t2", phase: "Phase 2", track: "D", tier: "Tier 2", size: "L", grammar: "PHRASE / WITH", proto: "None",
-      title: "Search for phrases", sub: "In active development",
-      desc: "In active development on top of b26bd2b2997: record word positions on request so Cassandra can check phrase order and distance.",
+    { id: "T2_PHR", col: 2, row: 4, kind: "t2", phase: "Phase 2", track: "D", tier: "Tier 2", size: "L", grammar: "Index option + ':'", proto: "None",
+      title: "Search for phrases", sub: "Done (sai-phrases)",
+      desc: "Implemented on cql-roadmap/sai-phrases (80fed95f9c2, based on poc/sai-ja-format b26bd2b2997): opt-in 'positions': 'true' (zero on-disk overhead when off), exact phrases (body : '\"red shoe\"') and proximity slop 0..65535 (body : '\"red shoe\"~2'), preserving existing quote behavior when positions are disabled.",
       upgrade: "Creating a positional index is rejected until all nodes support the option and compatibility checks pass.",
       files: "V10PostingsWriter.java, V10PostingList.java, V10BlockCodec.java, LuceneAnalyzer.java, TrieMemtableIndex.java, Parser.g" },
     { id: "T1_CNT", col: 2, row: 5, kind: "t1", phase: "Phase 2", track: "F", tier: "Tier 1", size: "M", grammar: "None", proto: "None",
@@ -2496,9 +2510,9 @@ WHERE GEO_INTERSECTS(
       upgrade: "This changes local reads only and falls back whenever counts are not provably exact.",
       files: "V10DictionaryReader.java, V10SectionB.java, StorageAttachedIndexSearcher.java, SelectStatement.java" },
     { id: "T2_NULL", col: 2, row: 6, kind: "t2", phase: "Phase 2", track: "F", tier: "Tier 2", size: "M", grammar: "New syntax", proto: "None",
-      title: "Nulls, NOT & sort order", sub: "IS NULL, NOT (:), NULLS",
-      desc: "Store a compact present-row bitset per segment for IS NULL, IS NOT NULL and NULLS FIRST | LAST across all indexed types, and support negated analyzed matches (NOT (col : 'term')) by subtracting posting lists.",
-      upgrade: "Present-row bitsets wait for compatibility checks; older nodes reject null predicates, negated token matches and sort modifiers before running.",
+      title: "Nulls, NOT & sort order", sub: "Implemented (hardening)",
+      desc: "Implemented on top of b26bd2b2997 (hardening): IS NULL, IS NOT NULL, ORDER BY ... NULLS FIRST | NULLS LAST across all indexed types backed by sparse JA presence bitsets, and NOT (col : 'term') by subtracting posting lists.",
+      upgrade: "Sparse JA presence bitsets wait for compatibility checks; older nodes reject null predicates, negated token matches and sort modifiers before running.",
       files: "Parser.g, Operator.java, Ordering.java, FilterTree.java, V10SegmentMeta.java, V10LiteralIndexWriter.java, QueryController.java, PrimaryKeyMap.java" },
 
     /* Phase 3 (Col 3) */
@@ -2527,9 +2541,9 @@ WHERE GEO_INTERSECTS(
       desc: "Merge keyword and vector results by rank, or combine their scores after putting them on a common scale.",
       upgrade: "Initial coordinator fusion works with older replicas; single-request replica fusion waits for all nodes to support it.",
       files: "Parser.g, StatementRestrictions.java, TopKProcessor.java, SelectStatement.java, ReadCommand.java" },
-    { id: "T3_FACET", col: 3, row: 5, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "L", grammar: "New syntax", proto: "v4/v5 payload / v6+ multi-result",
-      title: "Count by category", sub: "In active development",
-      desc: "In active development on top of b26bd2b2997: evaluate multiple facets in one read, count each live row once per value with a separate absent-value bucket, order by count then term and support over 1,000 values.",
+    { id: "T3_FACET", col: 3, row: 5, kind: "t3", phase: "Phase 3", track: "G", tier: "Tier 3", size: "L", grammar: "New syntax", proto: "v4+ payload JSON / v6+ multi-result",
+      title: "Count by category", sub: "Implemented (hardening)",
+      desc: "Implemented on top of b26bd2b2997 (hardening): SELECT FACET(...) and FACET BY with custom_payload['facets'] JSON on native protocol v4+ and a JA dictionary fast path, evaluating multiple facets in one read with an absent-value bucket, count-then-term ordering and over 1,000 values.",
       upgrade: "Coordinators reject new grouped or faceted queries if participating nodes are too old.",
       files: "SelectStatement.java, AggregationSpecification.java, V10SectionB.java, V10DictionaryReader.java" },
     { id: "T3_MSORT", col: 3, row: 6, kind: "t3", phase: "Phase 3", track: "F", tier: "Tier 3", size: "L", grammar: "New syntax", proto: "None",
@@ -2538,8 +2552,8 @@ WHERE GEO_INTERSECTS(
       upgrade: "Coordinators reject multi-column scalar sorting if any participating node is too old.",
       files: "Parser.g, SelectStatement.java, Ordering.java, PagingState.java, QueryController.java, TopKProcessor.java" },
     { id: "T3_GEO", col: 3, row: 7, kind: "t3", phase: "Phase 3", track: "A", tier: "Tier 3", size: "L", grammar: "New syntax", proto: "None",
-      title: "Geospatial points & shapes", sub: "Design proposal in progress",
-      desc: "Design proposal in progress for exact geospatial indexing on JA over stored points, lines and polygons with circle, bounding-box, polygon and shape filters, exact nearest-first sorting with paging, distance projection and later map-cell counts. Format evaluation compares space-filling-curve-sorted JA blocks with bounding boxes against a 2-D BKD tree.",
+      title: "Geospatial points & shapes", sub: "Design proposal drafted",
+      desc: "Design proposal drafted for exact geospatial indexing on JA over stored points, lines and polygons with circle, bounding-box, polygon and shape filters, exact nearest-first sorting with paging, distance projection and later map-cell counts. Format evaluation compares space-filling-curve-sorted JA blocks with bounding boxes against a 2-D BKD tree.",
       upgrade: "Spatial index creation and geospatial queries wait until all participating nodes support the chosen JA spatial layout.",
       files: "Parser.g, SelectStatement.java, QueryController.java, V10OnDiskFormat.java, V10SegmentMeta.java, PagingState.java" }
   ];
