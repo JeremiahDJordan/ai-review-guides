@@ -849,7 +849,7 @@ footer {
     </div>
 
     <div class="callout ok">
-      <p><strong>Current implementation baseline:</strong> This roadmap builds on the <a href="https://github.com/JeremiahDJordan/cassandra/tree/poc/sai-ja-format"><code>poc/sai-ja-format</code></a> branch on <code>JeremiahDJordan/cassandra</code> (commit <a href="https://github.com/JeremiahDJordan/cassandra/commit/b26bd2b2997"><code>b26bd2b2997</code></a>, 7 commits on <code>803b9cb9d02</code>). Writing <code>JA</code> files is opt-in via <code>-Dcassandra.sai.latest.version=ja</code> while keeping <code>Version.LATEST = GA</code> as the default. Five Tier 1 capabilities (&sect;2.1&ndash;&sect;2.5) are implemented and verified on this branch; three feature branches are implemented and verified on top of <code>b26bd2b2997</code>: phrase and proximity search (&sect;3.2, <a href="https://github.com/JeremiahDJordan/cassandra/tree/cql-roadmap/sai-phrases"><code>cql-roadmap/sai-phrases</code></a> <a href="https://github.com/JeremiahDJordan/cassandra/commit/80fed95f9c2"><code>80fed95f9c2</code></a>), analyzed token wildcards and normalized ranges/sorts (&sect;3.6, <a href="https://github.com/JeremiahDJordan/cassandra/tree/cql-roadmap/sai-token-patterns"><code>cql-roadmap/sai-token-patterns</code></a> <a href="https://github.com/JeremiahDJordan/cassandra/commit/9774e3f9f62"><code>9774e3f9f62</code></a>), and exact multi-facet counts (&sect;4.3, <a href="https://github.com/JeremiahDJordan/cassandra/tree/cql-roadmap/sai-facets"><code>cql-roadmap/sai-facets</code></a> <a href="https://github.com/JeremiahDJordan/cassandra/commit/5148cfca2a2"><code>5148cfca2a2</code></a>). Null predicates/sorting (&sect;3.5), deep sorted paging (&sect;2.8), disjunctive BM25 (&sect;3.1) and collection/map search (&sect;3.7) are implemented and in hardening, partition-key queries (&sect;2.9, &sect;3.7) are in progress, and geospatial indexing (&sect;4.6) has a finalized design starting implementation. See the <a href="../sai-ja-format/">companion format guide</a> for the storage design.</p>
+      <p><strong>Current implementation baseline:</strong> This roadmap builds on the <a href="https://github.com/JeremiahDJordan/cassandra/tree/poc/sai-ja-format"><code>poc/sai-ja-format</code></a> branch on <code>JeremiahDJordan/cassandra</code> (commit <a href="https://github.com/JeremiahDJordan/cassandra/commit/b26bd2b2997"><code>b26bd2b2997</code></a>, 7 commits on <code>803b9cb9d02</code>). Writing <code>JA</code> files is opt-in via <code>-Dcassandra.sai.latest.version=ja</code> while keeping <code>Version.LATEST = GA</code> as the default. Five Tier 1 capabilities (&sect;2.1&ndash;&sect;2.5) are implemented and verified on this branch; four feature branches are implemented and verified on top of <code>b26bd2b2997</code>: phrase and proximity search (&sect;3.2, <a href="https://github.com/JeremiahDJordan/cassandra/tree/cql-roadmap/sai-phrases"><code>cql-roadmap/sai-phrases</code></a> <a href="https://github.com/JeremiahDJordan/cassandra/commit/80fed95f9c2"><code>80fed95f9c2</code></a>), analyzed token wildcards and normalized ranges/sorts (&sect;3.6, <a href="https://github.com/JeremiahDJordan/cassandra/tree/cql-roadmap/sai-token-patterns"><code>cql-roadmap/sai-token-patterns</code></a> <a href="https://github.com/JeremiahDJordan/cassandra/commit/9774e3f9f62"><code>9774e3f9f62</code></a>), exact multi-facet counts (&sect;4.3, <a href="https://github.com/JeremiahDJordan/cassandra/tree/cql-roadmap/sai-facets"><code>cql-roadmap/sai-facets</code></a> <a href="https://github.com/JeremiahDJordan/cassandra/commit/5148cfca2a2"><code>5148cfca2a2</code></a>), and null predicates, sort null placement and negated analyzed matching (&sect;3.5, <a href="https://github.com/JeremiahDJordan/cassandra/tree/cql-roadmap/sai-nulls-not"><code>cql-roadmap/sai-nulls-not</code></a> <a href="https://github.com/JeremiahDJordan/cassandra/commit/73b57b5da67"><code>73b57b5da67</code></a>). Disjunctive BM25 (&sect;3.1), <code>BETWEEN</code>/<code>REGEX</code>/<code>FUZZY</code> (&sect;3.3), partition-key SAI queries (&sect;2.9, &sect;3.7), deep sorted paging (&sect;2.8) and collection/map search (&sect;3.7) are implemented and finishing hardening or final smoke checks, while geospatial indexing (&sect;4.6) has a finalized design starting implementation. See the <a href="../sai-ja-format/">companion format guide</a> for the storage design.</p>
     </div>
   </header>
 
@@ -969,7 +969,7 @@ footer {
             <td>None</td>
           </tr>
           <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
-            <td><a href="#t1-paging">Page past 1,000 sorted rows</a><div style="margin-top:4px;"><span class="pill pill-t2">Implemented &middot; hardening (sai-deep-paging)</span></div></td>
+            <td><a href="#t1-paging">Page past 1,000 sorted rows</a><div style="margin-top:4px;"><span class="pill pill-t2">Implemented &middot; final hardening (sai-deep-paging)</span></div></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
             <td>Resume sorted reads from the last value and primary key in the standard paging state with bounded memory (opt-in via <code>-Dcassandra.sai.enable_deep_paging=true</code>, default off).</td>
             <td>No change to <code>JA</code></td>
@@ -977,7 +977,7 @@ footer {
             <td>None</td>
           </tr>
           <tr data-tier="1" data-grammar="none" data-proto="none" data-disk="none">
-            <td><a href="#t1-pk-in">Combine partition-key <code>IN</code> with indexed filters</a><div style="margin-top:4px;"><span class="pill pill-t2">In progress (sai-pk-queries)</span></div></td>
+            <td><a href="#t1-pk-in">Combine partition-key <code>IN</code> with indexed filters</a><div style="margin-top:4px;"><span class="pill pill-t2">Implemented &middot; final checks (sai-pk-queries)</span></div></td>
             <td><span class="pill pill-t1">Tier 1</span></td>
             <td>Dispatch targeted single-partition reads only to replicas owning the <code>IN</code> keys, applying the indexed filter without scanning the ring.</td>
             <td>No change to <code>JA</code></td>
@@ -985,7 +985,7 @@ footer {
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="option" data-proto="none" data-disk="none">
-            <td><a href="#t2-or">Match any or several terms</a><div style="margin-top:4px;"><span class="pill pill-t2">Implemented &middot; hardening (sai-bm25-or)</span></div></td>
+            <td><a href="#t2-or">Match any or several terms</a><div style="margin-top:4px;"><span class="pill pill-t2">Hardened &middot; smoke running (sai-bm25-or)</span></div></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
             <td>Set <code>'operator': 'OR'</code> and <code>'minimum_should_match'</code> with Block-Max WAND on <code>JA</code> plus <code>GA</code> and memtable parity.</td>
             <td>No change to <code>JA</code></td>
@@ -1001,11 +1001,11 @@ footer {
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="none">
-            <td><a href="#t2-fuzzy">Match patterns, typos and ranges</a></td>
+            <td><a href="#t2-fuzzy">Match patterns, typos and ranges</a><div style="margin-top:4px;"><span class="pill pill-t2">Implemented &middot; hardening (sai-fuzzy-regex-between)</span></div></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
-            <td>Match spelling variants (transpositions count as 1 edit) or regular expressions. <code>BETWEEN</code> uses inclusive range comparisons.</td>
+            <td>Match spelling variants (<code>FUZZY 'term'~0|1|2</code>, transpositions count as 1 edit) or regular expressions (<code>REGEX</code>/<code>RLIKE</code>). <code>BETWEEN</code> uses inclusive range comparisons.</td>
             <td>No change to <code>JA</code></td>
-            <td><code>REGEX</code>, <code>FUZZY(...)</code>, <code>BETWEEN</code></td>
+            <td><code>REGEX</code>/<code>RLIKE</code>, <code>FUZZY 'term'~N</code>, <code>BETWEEN</code></td>
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="additive">
@@ -1017,11 +1017,11 @@ footer {
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="additive">
-            <td><a href="#t2-nulls">Null filters, negated text match and null sort order</a><div style="margin-top:4px;"><span class="pill pill-t2">Implemented &middot; hardened (sai-nulls-not)</span></div></td>
+            <td><a href="#t2-nulls">Null filters, negated text match and null sort order</a><div style="margin-top:4px;"><span class="pill pill-t1">Implemented on cql-roadmap/sai-nulls-not</span></div></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
-            <td>Track present rows with sparse <code>JA</code> presence bitsets for <code>IS [NOT] NULL</code> and <code>NULLS FIRST | LAST</code>, and subtract posting lists for <code>NOT (col : 'term')</code>.</td>
-            <td>Sparse per-segment presence bitset (1 bit/row max)</td>
-            <td><code>IS [NOT] NULL</code>, <code>NOT (col : 'term')</code>, <code>NULLS FIRST | LAST</code></td>
+            <td>Sparse <code>JA</code> presence bitsets (zero payload bytes on dense segments, no format bump) for <code>IS [NOT] NULL</code> and <code>NULLS FIRST | LAST</code>, live reconciliation, and posting subtraction for <code>NOT (body : 'term')</code>.</td>
+            <td>Sparse per-segment presence bitset (0 bytes if dense)</td>
+            <td><code>IS [NOT] NULL</code>, <code>NOT (body : 'term')</code>, <code>NULLS FIRST | LAST</code></td>
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="none">
@@ -1033,7 +1033,7 @@ footer {
             <td>None</td>
           </tr>
           <tr data-tier="2" data-grammar="grammar" data-proto="none" data-disk="none">
-            <td><a href="#t2-collections-or">Collection element filters, analyzed map entries, single-column partition-key SAI and partition keys in <code>OR</code></a><div style="margin-top:4px;"><span class="pill pill-t2">Collections: Implemented (sai-collections-search)</span> <span class="pill pill-t2">PK: In progress (sai-pk-queries)</span></div></td>
+            <td><a href="#t2-collections-or">Collection element filters, analyzed map entries, single-column partition-key SAI and partition keys in <code>OR</code></a><div style="margin-top:4px;"><span class="pill pill-t2">Collections: Final hardening (sai-collections-search)</span> <span class="pill pill-t2">PK: Final checks (sai-pk-queries)</span></div></td>
             <td><span class="pill pill-t2">Tier 2</span></td>
             <td>Match collection elements with <code>CONTAINS [KEY] LIKE</code> or <code>&lt;/&lt;=/&gt;/&gt;=</code>, tokenize map entries per key (<code>attrs['color'] : 'dark red'</code>), allow SAI on a single-column partition key, and combine partition-key equality with <code>OR</code>.</td>
             <td>No change to <code>JA</code></td>
@@ -1492,12 +1492,12 @@ WITH OPTIONS = {
         <div class="feat-tags">
           <span class="pill pill-t1">Tier 1</span>
           <span class="pill pill-ja">Track F</span>
-          <span class="pill pill-t2">Implemented &middot; hardening (cql-roadmap/sai-deep-paging)</span>
+          <span class="pill pill-t2">Implemented &middot; final hardening (cql-roadmap/sai-deep-paging)</span>
           <span class="pill">Phase 1&ndash;2 &middot; M</span>
         </div>
       </div>
       <div class="callout ok">
-        <p><strong>Implemented and in hardening on <code>cql-roadmap/sai-deep-paging</code>:</strong> Opt-in via <code>-Dcassandra.sai.enable_deep_paging=true</code> (default off), resuming deterministic sorted reads past 1,000 rows via keyset state in the standard CQL paging state with O(page size) memory.</p>
+        <p><strong>Implemented and finishing final hardening on <code>cql-roadmap/sai-deep-paging</code>:</strong> Opt-in via <code>-Dcassandra.sai.enable_deep_paging=true</code> (default off), resuming deterministic sorted reads past 1,000 rows via keyset state in the standard CQL paging state with O(page size) memory.</p>
       </div>
       <p>Pages through arbitrarily deep sorted results with bounded memory using standard CQL driver paging.</p>
       <pre><code>-- Standard CQL paging loop using fetch size (no new syntax or client protocol change)
@@ -1522,9 +1522,12 @@ ORDER BY name ASC;</code></pre>
         <div class="feat-tags">
           <span class="pill pill-t1">Tier 1</span>
           <span class="pill pill-ja">Track B</span>
-          <span class="pill pill-t2">In progress (cql-roadmap/sai-pk-queries)</span>
+          <span class="pill pill-t2">Implemented &middot; final checks (cql-roadmap/sai-pk-queries)</span>
           <span class="pill">Phase 1&ndash;2 &middot; S</span>
         </div>
+      </div>
+      <div class="callout ok">
+        <p><strong>Implemented on <code>cql-roadmap/sai-pk-queries</code> (final checks &amp; smoke suite running):</strong> Covers whole-PK <code>IN</code> with SAI filters alongside sole-PK SAI indexes and PK equality in <code>OR</code> (&sect;3.7); <code>lint</code> plus 2,161/2,161 targeted tests green.</p>
       </div>
       <p>Filters a known list of partitions by an indexed column without scanning the rest of the cluster or indexing the partition key.</p>
       <pre><code>SELECT id, name, dept FROM items
@@ -1554,12 +1557,12 @@ WHERE id IN (1, 2, 3) AND dept = 'sport';</code></pre>
         <div class="feat-tags">
           <span class="pill pill-t2">Tier 2</span>
           <span class="pill pill-ja">Track C</span>
-          <span class="pill pill-t2">Implemented &middot; hardening (cql-roadmap/sai-bm25-or)</span>
+          <span class="pill pill-t2">Hardened &middot; smoke running (cql-roadmap/sai-bm25-or)</span>
           <span class="pill">Phase 2 &middot; L</span>
         </div>
       </div>
       <div class="callout ok">
-        <p><strong>Implemented and in hardening on <code>cql-roadmap/sai-bm25-or</code>:</strong> Supports <code>WITH bm25_options = {'operator': 'OR', 'minimum_should_match': ...}</code> with Block-Max WAND on <code>JA</code> plus <code>GA</code> and memtable parity (750/750 targeted tests green).</p>
+        <p><strong>Hardening complete on <code>cql-roadmap/sai-bm25-or</code> (final smoke suite running):</strong> Supports <code>WITH bm25_options = {'operator': 'OR', 'minimum_should_match': ...}</code> with Block-Max WAND on <code>JA</code> plus <code>GA</code> and memtable parity; <code>lint</code>, 830/830 targeted tests and 828/828 <code>cqlsh</code> tests green.</p>
       </div>
       <p>Today a BM25 search for <code>distributed database raft</code> requires all three words. With <code>minimum_should_match</code> set to <code>2</code>, a row containing any two would qualify.</p>
 
@@ -1676,30 +1679,36 @@ SELECT id FROM articles WHERE PHRASE(body, 'red shoe', 2);</code></pre>
         <div class="feat-tags">
           <span class="pill pill-t2">Tier 2</span>
           <span class="pill pill-ja">Track B</span>
+          <span class="pill pill-t2">Implemented &middot; hardening (cql-roadmap/sai-fuzzy-regex-between)</span>
           <span class="pill">Phase 2 &middot; M</span>
         </div>
       </div>
-      <p><code>FUZZY</code> accepts a limited number of spelling differences, counting adjacent-character transpositions (such as <code>teh</code> for <code>the</code>) as one edit at no extra traversal cost. <code>REGEX</code> matches a pattern. <code>BETWEEN</code> provides a shorter way to write inclusive lower and upper bounds.</p>
+      <div class="callout ok">
+        <p><strong>Implemented and in hardening on <code>cql-roadmap/sai-fuzzy-regex-between</code>:</strong> Supports <code>BETWEEN</code>, <code>REGEX</code> / <code>RLIKE</code>, and Damerau-Levenshtein <code>FUZZY 'term'~0|1|2</code> (transposition = 1 edit); <code>lint</code> plus 828/828 <code>cqlsh</code> tests green.</p>
+      </div>
+      <p><code>FUZZY</code> accepts a limited number of spelling differences, counting adjacent-character transpositions (such as <code>teh</code> for <code>the</code>) as one edit at no extra traversal cost. <code>REGEX</code> (or its <code>RLIKE</code> alias) matches a pattern. <code>BETWEEN</code> provides a shorter way to write inclusive lower and upper bounds.</p>
       <p><code>FUZZY</code> and <code>REGEX</code> reuse <code>JA</code>&rsquo;s pattern-skipping index traversal. <code>BETWEEN</code> is different because the coordinator translates it directly into existing <code>&gt;=</code> and <code>&lt;=</code> comparisons without adding a new replica operator.</p>
 
       <div class="syntax-box" data-syntax-group="fuz">
         <div class="syntax-header">
           <span class="filter-label">Compare CQL syntax options</span>
           <div class="seg-bar">
-            <button type="button" class="seg-btn active t2-tab" data-syn="fuz-a">A: REGEX, FUZZY(...) &amp; bm25_options (Rec.)</button>
-            <button type="button" class="seg-btn" data-syn="fuz-b">B: Inline ~2 in ':' or BM25</button>
+            <button type="button" class="seg-btn active t2-tab" data-syn="fuz-a">A: REGEX/RLIKE &amp; FUZZY 'term'~N (Implemented)</button>
+            <button type="button" class="seg-btn" data-syn="fuz-b">B: Inline ~2 in ':'</button>
             <button type="button" class="seg-btn" data-syn="fuz-c">C: BETWEEN range syntax</button>
           </div>
         </div>
         <div class="syntax-pane active" data-pane="fuz-a">
-          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL syntax: REGEX / FUZZY</span><span class="pill pill-t1">Client protocol: None</span><span>Keeps patterns and edit distance as typed arguments, safe with bound values.</span></div>
-          <pre><code>-- Regex on unanalyzed text/ascii (REGEX or optional RLIKE alias)
+          <div class="syntax-meta"><span class="pill pill-t1">Implemented (hardening)</span><span class="pill">CQL syntax: REGEX/RLIKE &amp; FUZZY 'term'~0|1|2</span><span class="pill pill-t1">Client protocol: None</span><span>Dedicated operators keep regular expressions and edit distances separate from ordinary <code>:</code> matches.</span></div>
+          <pre><code>-- Regex on unanalyzed text/ascii (REGEX or RLIKE alias)
 SELECT id, code FROM items WHERE code REGEX '[a-z]+-[0-9]{4}';
+SELECT id, code FROM items WHERE code RLIKE '[a-z]+-[0-9]{4}';
 
--- Fuzzy predicate (unanalyzed whole value or analyzed words)
-SELECT id, name FROM users WHERE FUZZY(name, 'cassandra', 2);
+-- Damerau-Levenshtein fuzzy match (edit distance 0, 1 or 2; transposition = 1 edit)
+SELECT id, name FROM users WHERE name FUZZY 'cassandra'~2;
+SELECT id, name FROM users WHERE name FUZZY 'cassandra'~1;
 
--- Fuzzy BM25 (no new grammar needed)
+-- Future follow-up: fuzzy BM25 via bm25_options
 SELECT id FROM docs ORDER BY body BM25 OF 'casandra datbase' LIMIT 10
 WITH bm25_options = {'fuzziness': 1, 'prefix_length': 1};</code></pre>
         </div>
@@ -1726,7 +1735,7 @@ SELECT id FROM metrics WHERE latency_ms BETWEEN 100 AND 500;</code></pre>
       </div>
       <details class="impl-details">
         <summary>Implementation details</summary>
-        <p>Compiles Lucene <code>RegExp</code> (disabling <code>RegExp.INTERSECTION</code> and <code>RegExp.COMPLEMENT</code>) and <code>LevenshteinAutomata</code> (with <code>withTranspositions = true</code>, zero extra cost on the automaton walk) using <code>Operations.DEFAULT_DETERMINIZE_WORK_LIMIT</code> (10,000 states) in <code>LikePatterns</code>&rsquo;s 32 MiB <code>Caffeine</code> cache, executing via <code>Expression.Op.AUTOMATON</code>, <code>V10UpperTrie.collectAutomatonBlocks</code>, <code>DfaLiveTable</code> and <code>scanAutomatonTerms</code> with periodic <code>QueryContext.checkpointPeriodically</code> calls. <code>BETWEEN</code> desugars in <code>Parser.g</code> to <code>GTE</code> + <code>LTE</code>.</p>
+        <p>Adds <code>Operator</code> codes <code>126..127</code> behind a messaging-version peer check. Compiles Lucene <code>RegExp</code> (disabling <code>RegExp.INTERSECTION</code> and <code>RegExp.COMPLEMENT</code>) and <code>LevenshteinAutomata</code> (with <code>withTranspositions = true</code>, zero extra cost on the automaton walk) using <code>Operations.DEFAULT_DETERMINIZE_WORK_LIMIT</code> (10,000 states) in <code>LikePatterns</code>&rsquo;s 32 MiB <code>Caffeine</code> cache, executing via <code>Expression.Op.AUTOMATON</code>, <code>V10UpperTrie.collectAutomatonBlocks</code>, <code>DfaLiveTable</code> and <code>scanAutomatonTerms</code> with periodic <code>QueryContext.checkpointPeriodically</code> calls. <code>BETWEEN</code> desugars in <code>Parser.g</code> to <code>GTE</code> + <code>LTE</code>.</p>
       </details>
       <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>Lexer.g</code>, <code>Operator.java</code>, <code>LikePatterns.java</code>, <code>SingleColumnRestriction.java</code>, <code>Expression.java</code>, <code>IndexContext.java</code>, <code>StorageAttachedIndexQueryPlan.java</code>, <code>RowFilter.java</code>, <code>V10DictionaryReader.java</code>, <code>V10Bm25Scorer.java</code></div>
     </article>
@@ -1792,16 +1801,16 @@ ORDER BY (title^3, body^1) BM25 OF 'raft consensus' LIMIT 10;</code></pre>
     <!-- 3.5 Null predicates, negated analyzed match and sort order -->
     <article class="feat-card tier2" id="t2-nulls">
       <div class="feat-head">
-        <h3>3.5 Filter missing values, negate analyzed matches and control null order (<code>IS NULL</code>, <code>NOT (col : 'term')</code>, <code>NULLS FIRST | LAST</code>)</h3>
+        <h3>3.5 Filter missing values, negate analyzed matches and control null order (<code>IS NULL</code>, <code>NOT (body : 'term')</code>, <code>NULLS FIRST | LAST</code>)</h3>
         <div class="feat-tags">
           <span class="pill pill-t2">Tier 2</span>
           <span class="pill pill-ja">Track F</span>
-          <span class="pill pill-t2">Implemented &middot; hardened (cql-roadmap/sai-nulls-not)</span>
+          <span class="pill pill-t1">Implemented on cql-roadmap/sai-nulls-not</span>
           <span class="pill">Phase 2 &middot; M</span>
         </div>
       </div>
       <div class="callout ok">
-        <p><strong>Implemented and hardened on <code>cql-roadmap/sai-nulls-not</code>:</strong> <code>IS NULL</code>, <code>IS NOT NULL</code>, <code>ORDER BY ... NULLS FIRST | LAST</code>, <code>NOT (col : 'term')</code>, and sparse <code>JA</code> presence bitsets; <code>lint</code> plus 84/84 targeted cells (1,216 tests) green, final smoke suite running.</p>
+        <p><strong>Implemented on <code>cql-roadmap/sai-nulls-not</code> (<code>73b57b5da67</code>, 1 commit on <code>poc/sai-ja-format</code> <code>b26bd2b2997</code>):</strong> Adds <code>WHERE col IS NULL</code>, <code>WHERE col IS NOT NULL</code>, <code>ORDER BY col ASC|DESC NULLS FIRST|LAST</code>, and <code>WHERE NOT (body : 'term')</code> (matching rows without the queried token(s), including null/absent rows), backed by sparse presence bitsets in <code>JA</code> (zero payload bytes on dense segments, no format version bump), live-row reconciliation at command read timestamp, and messaging-version peer compatibility gating. Verified green on <code>lint</code>, 84/84 targeted cells (1,216 tests), and the smoke suite (210/210 cells, 0 failures).</p>
       </div>
       <p>Finds rows where an indexed column is present or absent, excludes rows containing analyzed tokens (including null rows), composes both checks with <code>AND</code>, <code>OR</code> and <code>COUNT(*)</code>, and places absent values at the start or end of sorted results.</p>
 
@@ -1809,19 +1818,20 @@ ORDER BY (title^3, body^1) BM25 OF 'raft consensus' LIMIT 10;</code></pre>
         <div class="syntax-header">
           <span class="filter-label">Compare CQL syntax options</span>
           <div class="seg-bar">
-            <button type="button" class="seg-btn active t2-tab" data-syn="null-a">A: IS [NOT] NULL, NOT (...) &amp; NULLS FIRST | LAST (Rec.)</button>
+            <button type="button" class="seg-btn active t2-tab" data-syn="null-a">A: IS [NOT] NULL, NOT (...) &amp; NULLS FIRST | LAST (Shipped)</button>
             <button type="button" class="seg-btn" data-syn="null-b">B: Application sentinel values</button>
           </div>
         </div>
         <div class="syntax-pane active" data-pane="null-a">
-          <div class="syntax-meta"><span class="pill pill-t1">Recommended</span><span class="pill">CQL syntax: Standard SQL clauses</span><span class="pill pill-t1">Client protocol: None</span><span>Preserves CQL&rsquo;s existing three-valued <code>!=</code> semantics while making absence and negated token matches explicit.</span></div>
+          <div class="syntax-meta"><span class="pill pill-t1">Shipped on cql-roadmap/sai-nulls-not</span><span class="pill">CQL syntax: Standard SQL clauses</span><span class="pill pill-t1">Client protocol: None</span><span>Preserves CQL&rsquo;s existing three-valued <code>!=</code> semantics while making absence and negated token matches explicit.</span></div>
           <pre><code>-- Works across scalars, blobs, analyzed text, vectors and collections
 SELECT id, title FROM articles WHERE summary IS NOT NULL;
+SELECT id, title FROM articles WHERE summary IS NULL;
 
 -- Combine != with IS NULL while keeping CQL three-valued != semantics
 SELECT id, name FROM items WHERE dept != 'sport' OR dept IS NULL;
 
--- Negated analyzed match (includes rows where body is null or absent)
+-- Negated analyzed match (matches rows without the queried token(s), including null/absent rows)
 SELECT id, title FROM articles
 WHERE category = 'guides' AND NOT (body : 'deprecated');
 
@@ -1837,14 +1847,14 @@ ORDER BY price ASC NULLS LAST LIMIT 50;</code></pre>
       </div>
 
       <h4>How <code>JA</code> tracks present rows</h4>
-      <p>Each <code>JA</code> segment stores a sparse present-row bitset (at most 1 bit per row, or a single 1-bit <code>all present</code> flag when no rows in the segment are null). Because presence is recorded per row independently of term encoding, <code>col IS NOT NULL</code> works across every indexed column type (scalars, <code>blob</code>, analyzed text, vectors and collections). <code>col IS NULL</code> composes with <code>AND</code> and <code>OR</code>, including <code>(dept != 'sport' OR dept IS NULL)</code>, while reconciling against live rows for newer writes or deletions.</p>
+      <p>Each <code>JA</code> segment stores a sparse presence bitset (zero payload bytes on dense segments where every row has a value, with no format version bump). Because presence is recorded per row independently of term encoding, <code>col IS NOT NULL</code> works across every indexed column type (scalars, <code>blob</code>, analyzed text, vectors and collections). <code>col IS NULL</code> composes with <code>AND</code> and <code>OR</code>, including <code>(dept != 'sport' OR dept IS NULL)</code>, while reconciling against live rows at the command read timestamp for newer writes or deletions.</p>
       <h4>Negated analyzed matches</h4>
-      <p><code>NOT (col : 'term')</code> matches rows whose analyzed text column does not contain the queried token or tokens, including rows where the column is null or absent, and composes with <code>AND</code>, <code>OR</code> and <code>COUNT(*)</code>. When combined with another filter, Cassandra subtracts the token&rsquo;s <code>JA</code> posting list from the sibling candidates; when run standalone, Cassandra streams the primary-key map minus the posting list and verifies live rows. Raw <code>!=</code> keeps its existing three-valued CQL semantics unchanged.</p>
+      <p><code>NOT (body : 'term')</code> matches rows whose analyzed text column does not contain the queried token or tokens, including rows where the column is null or absent, and composes with <code>AND</code>, <code>OR</code> and <code>COUNT(*)</code>. When combined with another filter, Cassandra subtracts the token&rsquo;s <code>JA</code> posting list from the sibling candidates; when run standalone, Cassandra streams the primary-key map minus the posting list and verifies live rows. Raw <code>!=</code> keeps its existing three-valued CQL semantics unchanged.</p>
       <h4>Sorted null placement</h4>
       <p>For <code>ORDER BY col ASC/DESC NULLS FIRST | NULLS LAST</code>, Cassandra streams non-null values from <code>JA</code> and absent-value rows from the primary-key map minus present rows in primary-key tiebreak order. When <code>NULLS LAST</code> is requested and <code>LIMIT</code> is already satisfied by non-null rows, Cassandra never touches absent rows.</p>
       <details class="impl-details">
         <summary>Implementation details</summary>
-        <p>Adds a per-segment present-row bitmap in <code>V10SegmentMeta</code> / <code>TERMS_DATA</code> (omitted when the 1-bit <code>all_present</code> flag is set). <code>IS NOT NULL</code> walks the bitmap directly; <code>IS NULL</code> complements it over the segment row-ID range and reconciles tombstones and newer SSTables before returning. <code>NOT (col : 'term')</code> subtracts the <code>JA</code> posting list from sibling <code>WHERE</code> candidates (or streams <code>PrimaryKeyMap</code> minus the posting list when standalone) with live-row verification in <code>FilterTree</code>. <code>NULLS FIRST | LAST</code> chains <code>V10DictionaryReader.orderedPostings</code> with the absent-row complement walked via <code>PrimaryKeyMap</code> in primary-key order. Guarded by <code>MessagingService</code> peer checks and <code>StorageCompatibilityMode</code>.</p>
+        <p>Adds <code>Operator</code> codes <code>105..106</code> and a sparse per-segment presence bitset in <code>V10SegmentMeta</code> / <code>TERMS_DATA</code> (zero payload bytes on dense segments, no format version bump). <code>IS NOT NULL</code> walks the bitset directly; <code>IS NULL</code> complements it over the segment row-ID range and reconciles tombstones and newer SSTables at the command read timestamp (<code>nowInSec</code>). <code>NOT (body : 'term')</code> subtracts the <code>JA</code> posting list from sibling <code>WHERE</code> candidates (or streams <code>PrimaryKeyMap</code> minus the posting list when standalone) with live-row verification in <code>FilterTree</code>. <code>NULLS FIRST | LAST</code> chains <code>V10DictionaryReader.orderedPostings</code> with the absent-row complement walked via <code>PrimaryKeyMap</code> in primary-key order. Protected by messaging-version peer compatibility gating and <code>StorageCompatibilityMode</code>.</p>
       </details>
       <div class="files-line"><strong>Files:</strong> <code>Parser.g</code>, <code>Operator.java</code>, <code>SingleColumnRestriction.java</code>, <code>Ordering.java</code>, <code>FilterTree.java</code>, <code>V10SegmentMeta.java</code>, <code>V10LiteralIndexWriter.java</code>, <code>V10NumericIndexWriter.java</code>, <code>QueryController.java</code>, <code>PrimaryKeyMap.java</code></div>
     </article>
@@ -1914,13 +1924,13 @@ ORDER BY NORMALIZED(name) ASC LIMIT 10;</code></pre>
         <div class="feat-tags">
           <span class="pill pill-t2">Tier 2</span>
           <span class="pill pill-ja">Track B</span>
-          <span class="pill pill-t2">Collections: Implemented &middot; hardening (sai-collections-search)</span>
-          <span class="pill pill-t2">PK queries: In progress (sai-pk-queries)</span>
+          <span class="pill pill-t2">Collections: Final hardening (sai-collections-search)</span>
+          <span class="pill pill-t2">PK queries: Final checks (sai-pk-queries)</span>
           <span class="pill">Phase 2&ndash;3 &middot; M</span>
         </div>
       </div>
       <div class="callout ok">
-        <p><strong>Progress split across two branches:</strong> Analyzed map <code>ENTRIES</code> and collection element filters (<code>attrs['color'] : 'dark red'</code>, <code>CONTAINS [KEY] LIKE</code>, <code>CONTAINS [KEY] &lt; / &lt;= / &gt; / &gt;=</code>) are implemented and in hardening on <code>cql-roadmap/sai-collections-search</code> (<code>lint</code>, 144/144 new tests, 822/822 <code>cqlsh</code> tests and the smoke suite green). Single-column partition-key SAI indexing, partition-key equality in <code>OR</code>, and &sect;2.9 whole-PK <code>IN</code> with indexed filters are in progress on <code>cql-roadmap/sai-pk-queries</code>.</p>
+        <p><strong>Progress split across two branches:</strong> Analyzed map <code>ENTRIES</code> and collection element filters (<code>attrs['color'] : 'dark red'</code>, <code>CONTAINS [KEY] LIKE</code>, <code>CONTAINS [KEY] &lt; / &lt;= / &gt; / &gt;=</code>) are finishing final hardening on <code>cql-roadmap/sai-collections-search</code> (<code>lint</code>, 144/144 new tests, 822/822 <code>cqlsh</code> tests and the smoke suite green). Sole-PK SAI indexes, PK equality in <code>OR</code>, and &sect;2.9 whole-PK <code>IN</code> with SAI filters are implemented on <code>cql-roadmap/sai-pk-queries</code> (<code>lint</code> + 2,161/2,161 targeted tests green; final checks and smoke suite running).</p>
       </div>
       <p>Matches individual elements of non-frozen collections using <code>CONTAINS [KEY] LIKE</code> or range bounds (<code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>), searches analyzed text inside map entries by key, allows creating an SAI index on a single-column partition key for cross-partition ranges, patterns and sorting, and lets <code>WHERE</code> combine a partition-key equality check with an indexed filter inside <code>OR</code>.</p>
       <pre><code>-- Element-scoped pattern and range predicates on non-frozen set, list or map VALUES/KEYS
@@ -2172,8 +2182,9 @@ WHERE GEO_INTERSECTS(
         <li><strong>Implemented on <code>cql-roadmap/sai-phrases</code> (<code>80fed95f9c2</code>):</strong> Phrase &amp; Proximity Search (&sect;3.2) with opt-in <code>'positions': 'true'</code> (zero on-disk overhead when off), <code>body : '"red shoe"'</code>, and <code>body : '"red shoe"~2'</code> (slop <code>0..65535</code>), preserving existing quote behavior when positions are disabled. Verified green on the smoke suite (210/210 cells, 0 failures).</li>
         <li><strong>Implemented on <code>cql-roadmap/sai-token-patterns</code> (<code>9774e3f9f62</code>):</strong> Analyzed Token Wildcards &amp; Normalized Ranges/Sorts (&sect;3.6) with infix <code>TOKEN_LIKE</code> (and <code>ESCAPE</code>), <code>NORMALIZED(col)</code> ranges and ordering, and zero on-disk format changes. Verified green on <code>lint</code>, 2,690/2,690 targeted unit + <code>test-latest</code> + <code>cqlsh</code> tests, and the smoke suite (210/210 cells, 0 failures).</li>
         <li><strong>Implemented on <code>cql-roadmap/sai-facets</code> (<code>5148cfca2a2</code>, 3 commits):</strong> Exact Multi-Facet Counts (&sect;4.3) with standalone <code>SELECT FACET(...)</code> (value with <code>TOP N</code>/<code>INCLUDE MISSING</code>, <code>RANGES</code>, <code>QUERIES</code>), combined <code>FACET BY</code> (<code>custom_payload["facets"]</code> on v4+, first page, deterministic <code>WHERE</code>, respecting <code>UNMASK</code>), opt-in fast <code>JA</code> dictionary/term-frequency path (<code>-Dcassandra.sai.enable_count_pushdown=true</code>) with exact live-row fallback, and <code>facet_buckets_size</code> / <code>query_filters</code> guardrails. Verified green: all 3 commits compiled individually on JDK 11, <code>lint</code>, targeted <code>test</code>/<code>test-latest</code>/<code>jvm-dtest</code>, and the smoke suite (210/210 cells, 0 failures).</li>
-        <li><strong>Implemented and in hardening:</strong> <strong>Null Predicates, Sort Null Placement &amp; Negated Analyzed Matching (&sect;3.5, <code>cql-roadmap/sai-nulls-not</code>)</strong> (hardened; <code>lint</code> + 84/84 targeted cells / 1,216 tests green, final smoke suite running), <strong>Deep Keyset Paging (&sect;2.8, <code>cql-roadmap/sai-deep-paging</code>)</strong> (<code>-Dcassandra.sai.enable_deep_paging=true</code>, default off), <strong>Disjunctive <code>OR</code> &amp; <code>minimum_should_match</code> BM25 (&sect;3.1, <code>cql-roadmap/sai-bm25-or</code>)</strong> (Block-Max WAND on <code>JA</code> + <code>GA</code>/memtable parity, 750/750 targeted tests green), and <strong>Analyzed Map <code>ENTRIES</code> &amp; Collection Element Search (&sect;3.7, <code>cql-roadmap/sai-collections-search</code>)</strong> (<code>attrs['color'] : 'dark red'</code>, <code>CONTAINS [KEY] LIKE</code>, <code>CONTAINS [KEY] &lt;/&lt;=/&gt;/&gt;=</code>; <code>lint</code>, 144/144 new tests, 822/822 <code>cqlsh</code> and smoke suite green).</li>
-        <li><strong>In progress &amp; starting:</strong> <strong>Partition-Key Queries (&sect;2.9 whole-PK <code>IN</code> + indexed filter, &sect;3.7 single-column PK SAI &amp; PK equality in <code>OR</code>, <code>cql-roadmap/sai-pk-queries</code>)</strong> implementation in progress; <strong>Geospatial Indexing (&sect;4.6)</strong> design finalized (8-byte Z-order keys in <code>JA</code>&rsquo;s 1-D numeric dictionary, zero new format parts) and implementation starting.</li>
+        <li><strong>Implemented on <code>cql-roadmap/sai-nulls-not</code> (<code>73b57b5da67</code>, 1 commit):</strong> Null Predicates, Sort Null Placement &amp; Negated Analyzed Matching (&sect;3.5) with <code>IS NULL</code>, <code>IS NOT NULL</code>, <code>ORDER BY ... NULLS FIRST | LAST</code>, <code>NOT (body : 'term')</code>, sparse <code>JA</code> presence bitsets (zero payload bytes on dense segments, no format bump), live-row reconciliation at command read timestamp, and messaging-version peer gating. Verified green on <code>lint</code>, 84/84 targeted cells (1,216 tests), and the smoke suite (210/210 cells, 0 failures).</li>
+        <li><strong>Implemented &amp; finishing hardening / final smoke checks:</strong> <strong>Disjunctive <code>OR</code> &amp; <code>minimum_should_match</code> BM25 (&sect;3.1, <code>cql-roadmap/sai-bm25-or</code>)</strong> (hardening complete; <code>lint</code>, 830/830 targeted + 828/828 <code>cqlsh</code> green, final smoke suite running), <strong><code>BETWEEN</code>, <code>REGEX</code>/<code>RLIKE</code> &amp; <code>FUZZY</code> (&sect;3.3, <code>cql-roadmap/sai-fuzzy-regex-between</code>)</strong> (<code>FUZZY 'term'~0|1|2</code> transposition = 1 edit; <code>lint</code> + 828/828 <code>cqlsh</code> green, hardening), <strong>Partition-Key SAI Queries (&sect;2.9, &sect;3.7, <code>cql-roadmap/sai-pk-queries</code>)</strong> (sole-PK SAI, PK in <code>OR</code>, whole-PK <code>IN</code> + SAI; <code>lint</code> + 2,161/2,161 targeted green, final checks &amp; smoke suite running), <strong>Deep Keyset Paging (&sect;2.8, <code>cql-roadmap/sai-deep-paging</code>)</strong> (finishing final hardening), and <strong>Analyzed Map <code>ENTRIES</code> &amp; Collection Search (&sect;3.7, <code>cql-roadmap/sai-collections-search</code>)</strong> (finishing final hardening).</li>
+        <li><strong>Starting implementation:</strong> <strong>Geospatial Indexing (&sect;4.6)</strong> design finalized (8-byte Z-order keys in <code>JA</code>&rsquo;s 1-D numeric dictionary, zero new format parts) and implementation starting.</li>
       </ul>
     </div>
     <p>Filter the 26 delivery items across four phases by phase or track. The graph above shows 25 nodes that share prerequisites while this table lists 26 deliverables, because this table combines node support checks and shared BM25 options into one Phase 0 row, breaks out Track B&rsquo;s pattern and collection/partition-key work separately, and includes standalone partition-key <code>IN</code> with indexed filters (which has no <code>JA</code> format prerequisite).</p>
@@ -2230,18 +2241,18 @@ WHERE GEO_INTERSECTS(
           <tr data-phase="1" data-track="B"><td><span class="pill pill-t1">P1</span></td><td>Faster <code>LIKE</code> (<code>%abc</code>, <code>%abc%</code>, <code>a_b%c</code>, <code>ESCAPE</code>) <span class="pill pill-t1">Implemented on poc/sai-ja-format</span></td><td>B</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Changes local reads on <code>JA</code> segments only; older nodes keep existing scans.</td></tr>
           <tr data-phase="1" data-track="C"><td><span class="pill pill-t1">P1</span></td><td>Filter while ranking (in-WAND candidate bitsets) <span class="pill pill-t1">Implemented on poc/sai-ja-format</span></td><td>C</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Off by default behind a planner setting; falls back on non-<code>JA</code> segments and older nodes.</td></tr>
           <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Extend <code>ORDER BY</code> (literal ranges <span class="pill pill-t1">Implemented on poc/sai-ja-format</span>; static/PK &amp; <code>inet</code> planned)</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None</td><td>None</td><td>Uses existing <code>ORDER BY</code> node checks in mixed-version clusters.</td></tr>
-          <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Deep sorted paging past 1,000 rows (Phase 1&ndash;2) <span class="pill pill-t2">Implemented &middot; hardening (sai-deep-paging)</span></td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Opt-in via <code>-Dcassandra.sai.enable_deep_paging=true</code> (default off); falls back to the 1,000-row cap until all participating nodes support sorted keyset paging.</td></tr>
-          <tr data-phase="1" data-track="B"><td><span class="pill pill-t1">P1</span></td><td>Partition-key <code>IN</code> with indexed filters (Phase 1&ndash;2) <span class="pill pill-t2">In progress (sai-pk-queries)</span></td><td>B</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None (lifted limit)</td><td>None</td><td>Coordinator-only planner lift dispatching targeted single-partition reads; existing replicas already support row filters on single-partition reads.</td></tr>
+          <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Deep sorted paging past 1,000 rows (Phase 1&ndash;2) <span class="pill pill-t2">Implemented &middot; final hardening (sai-deep-paging)</span></td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Opt-in via <code>-Dcassandra.sai.enable_deep_paging=true</code> (default off); falls back to the 1,000-row cap until all participating nodes support sorted keyset paging.</td></tr>
+          <tr data-phase="1" data-track="B"><td><span class="pill pill-t1">P1</span></td><td>Partition-key <code>IN</code> with indexed filters (Phase 1&ndash;2) <span class="pill pill-t2">Implemented &middot; final checks (sai-pk-queries)</span></td><td>B</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">S</span></td><td>None (lifted limit)</td><td>None</td><td>Coordinator-only planner lift dispatching targeted single-partition reads; existing replicas already support row filters on single-partition reads.</td></tr>
           <tr data-phase="1" data-track="F"><td><span class="pill pill-t1">P1</span></td><td>Return scores (<code>BM25_SCORE</code>, <code>SIMILARITY_SCORE</code>)</td><td>F</td><td><span class="pill pill-t3">T3*</span></td><td><span class="pill pill-sz">S</span></td><td>New selectors</td><td>None</td><td>Works with older replicas that already send ranked row scores.</td></tr>
           <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>Compress repeated keys (16 KiB Zstd dictionary)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>Index option</td><td>None</td><td>Dictionaries are written only after compatibility and peer checks confirm all nodes can read them.</td></tr>
           <tr data-phase="2" data-track="A"><td><span class="pill pill-t2">P2</span></td><td>Shorter document lengths (one byte)</td><td>A</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Defaults to exact four-byte lengths; each segment records its own length encoding.</td></tr>
           <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Faster <code>COUNT(*)</code> (single-predicate opt-in <span class="pill pill-t1">Implemented on poc/sai-ja-format</span>; arbitrary <code>AND</code>/<code>OR</code> bitsets planned)</td><td>F</td><td><span class="pill pill-t1">T1</span></td><td><span class="pill pill-sz">M</span></td><td>None</td><td>None</td><td>Changes local reads only; falls back to verifying rows whenever index counts are not provably exact.</td></tr>
-          <tr data-phase="2" data-track="C"><td><span class="pill pill-t2">P2</span></td><td>Match some terms (<code>OR</code> / minimum) <span class="pill pill-t2">Implemented &middot; hardening (sai-bm25-or)</span></td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>WITH</code> option</td><td>None</td><td>Block-Max WAND on <code>JA</code> + <code>GA</code>/memtable parity; coordinators reject these options if any participating node is too old, while matching all terms stays the default.</td></tr>
-          <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Patterns and typos (<code>REGEX</code>, <code>FUZZY</code>, <code>BETWEEN</code>)</td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Coordinators reject <code>REGEX</code> and <code>FUZZY</code> when older nodes participate; <code>BETWEEN</code> translates to <code>&gt;=</code> and <code>&lt;=</code> on the coordinator.</td></tr>
+          <tr data-phase="2" data-track="C"><td><span class="pill pill-t2">P2</span></td><td>Match some terms (<code>OR</code> / minimum) <span class="pill pill-t2">Hardened &middot; smoke running (sai-bm25-or)</span></td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td><code>WITH</code> option</td><td>None</td><td>Block-Max WAND on <code>JA</code> + <code>GA</code>/memtable parity; coordinators reject these options if any participating node is too old, while matching all terms stays the default.</td></tr>
+          <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Patterns and typos (<code>REGEX</code>/<code>RLIKE</code>, <code>FUZZY 'term'~0|1|2</code>, <code>BETWEEN</code>) <span class="pill pill-t2">Implemented &middot; hardening (sai-fuzzy-regex-between)</span></td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Coordinators reject <code>REGEX</code>/<code>RLIKE</code> and <code>FUZZY</code> when older nodes participate; <code>BETWEEN</code> translates to <code>&gt;=</code> and <code>&lt;=</code> on the coordinator.</td></tr>
           <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Token wildcards &amp; normalized ranges or sorting (<code>TOKEN_LIKE</code>, <code>NORMALIZED(col)</code>) <span class="pill pill-t1">Implemented on cql-roadmap/sai-token-patterns</span></td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Zero on-disk format changes; coordinators reject token-pattern and normalized query forms behind a messaging-version check if any participating node is too old, while ordinary <code>LIKE</code>, ranges and <code>ORDER BY</code> stay unchanged.</td></tr>
-          <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Collection filters, analyzed map entries, single-column partition-key SAI &amp; PK in <code>OR</code> (Phase 2&ndash;3) <span class="pill pill-t2">Collections: Implemented (sai-collections-search)</span> <span class="pill pill-t2">PK: In progress (sai-pk-queries)</span></td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax / lifted limits</td><td>None</td><td>Creating single-column partition-key or analyzed <code>ENTRIES</code> indexes and running new collection or mixed <code>OR</code> plans wait until all participating nodes support them.</td></tr>
+          <tr data-phase="2" data-track="B"><td><span class="pill pill-t2">P2</span></td><td>Collection filters, analyzed map entries, single-column partition-key SAI &amp; PK in <code>OR</code> (Phase 2&ndash;3) <span class="pill pill-t2">Collections: Final hardening (sai-collections-search)</span> <span class="pill pill-t2">PK: Final checks (sai-pk-queries)</span></td><td>B</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax / lifted limits</td><td>None</td><td>Creating single-column partition-key or analyzed <code>ENTRIES</code> indexes and running new collection or mixed <code>OR</code> plans wait until all participating nodes support them.</td></tr>
           <tr data-phase="2" data-track="D"><td><span class="pill pill-t2">P2</span></td><td>Search for phrases (stored word positions) <span class="pill pill-t1">Implemented on cql-roadmap/sai-phrases</span></td><td>D</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td>Index option + <code>:</code> quotes</td><td>None</td><td>Zero on-disk overhead when off; quotes keep existing behavior without positions, and creating a positional index waits for compatibility and peer support.</td></tr>
-          <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Null predicates, negated analyzed match &amp; null sort (<code>IS [NOT] NULL</code>, <code>NOT (col : 'term')</code>, <code>NULLS FIRST | LAST</code>) <span class="pill pill-t2">Implemented &middot; hardened (sai-nulls-not)</span></td><td>F</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Sparse <code>JA</code> presence bitsets wait for compatibility checks; coordinators reject null predicates, negated token matches or null sort modifiers if participating nodes are too old.</td></tr>
+          <tr data-phase="2" data-track="F"><td><span class="pill pill-t2">P2</span></td><td>Null predicates, negated analyzed match &amp; null sort (<code>IS [NOT] NULL</code>, <code>NOT (body : 'term')</code>, <code>NULLS FIRST | LAST</code>) <span class="pill pill-t1">Implemented on cql-roadmap/sai-nulls-not</span></td><td>F</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td>New syntax</td><td>None</td><td>Sparse <code>JA</code> presence bitsets (zero bytes on dense segments, no format bump) and messaging-version peer gating reject unsupported queries when older nodes participate.</td></tr>
           <tr data-phase="3" data-track="C"><td><span class="pill pill-t3">P3</span></td><td>Share term statistics (optional extra request)</td><td>C</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">M</span></td><td><code>WITH</code> option</td><td>None</td><td>Rejected when older nodes lack the statistics request; local per-replica statistics stay the default.</td></tr>
           <tr data-phase="3" data-track="E"><td><span class="pill pill-t3">P3</span></td><td>Search several fields (weighted columns)</td><td>E</td><td><span class="pill pill-t2">T2</span></td><td><span class="pill pill-sz">L</span></td><td>Tuple <code>ORDER BY</code></td><td>None</td><td>Creating a multi-column index is rejected until all nodes support it; single-column indexes are unchanged.</td></tr>
           <tr data-phase="3" data-track="F"><td><span class="pill pill-t3">P3</span></td><td>Highlight matches (<code>SNIPPET</code>)</td><td>F</td><td><span class="pill pill-t3">T3</span></td><td><span class="pill pill-sz">M</span></td><td>New selector</td><td>None</td><td>Runs on the coordinator over the final rows, so older replicas need no changes.</td></tr>
@@ -2505,8 +2516,8 @@ WHERE GEO_INTERSECTS(
       upgrade: "Works with older replicas that already send ranked row scores.",
       files: "Parser.g, Selectable.java, Selection.java, SelectStatement.java" },
     { id: "T1_PAGE", col: 1, row: 5, kind: "t1", phase: "Phase 1-2", track: "F", tier: "Tier 1", size: "M", grammar: "None", proto: "None",
-      title: "Deep sorted paging", sub: "Hardening (deep-paging)",
-      desc: "Implemented and in hardening on cql-roadmap/sai-deep-paging (-Dcassandra.sai.enable_deep_paging=true, default off): encodes the last sort value and primary key in the standard paging state so sorted reads resume past 1,000 rows in bounded memory without duplicates or gaps.",
+      title: "Deep sorted paging", sub: "Final hardening (paging)",
+      desc: "Implemented and finishing final hardening on cql-roadmap/sai-deep-paging (-Dcassandra.sai.enable_deep_paging=true, default off): encodes the last sort value and primary key in the standard paging state so sorted reads resume past 1,000 rows in bounded memory without duplicates or gaps.",
       upgrade: "Opt-in via -Dcassandra.sai.enable_deep_paging=true (default off); falls back to the 1,000-row cap until all participating nodes support sorted keyset paging.",
       files: "PagingState.java, ReadCommand.java, SelectStatement.java, QueryController.java, TopKProcessor.java, V10DictionaryReader.java" },
 
@@ -2522,13 +2533,13 @@ WHERE GEO_INTERSECTS(
       upgrade: "Defaults to four-byte lengths behind a config flag; each segment records its own encoding.",
       files: "V10OnDiskFormat.java, V10LiteralIndexWriter.java, V10SegmentMeta.java, DocLengthsReader.java, BM25Utils.java" },
     { id: "T2_FUZZ", col: 2, row: 2, kind: "t2", phase: "Phase 2", track: "B", tier: "Tier 2", size: "M", grammar: "New syntax", proto: "None",
-      title: "Patterns, typos & PK/coll.", sub: "Coll. done; PK in progress",
-      desc: "Analyzed map ENTRIES (attrs['color'] : 'dark red') and collection element CONTAINS [KEY] LIKE and < / <= / > / >= are implemented and in hardening on cql-roadmap/sai-collections-search (lint, 144/144 new tests, 822/822 cqlsh and smoke suite green). Single-column PK SAI, PK equality in OR, and whole-PK IN + filter are in progress on cql-roadmap/sai-pk-queries; bounded REGEX, FUZZY and BETWEEN remain planned.",
+      title: "Patterns, typos & PK/coll.", sub: "Hardening (fuzzy/coll/PK)",
+      desc: "Three Track B branches implemented: BETWEEN, REGEX/RLIKE and FUZZY 'term'~0|1|2 (transposition = 1 edit; Operator 126..127; lint + 828/828 cqlsh green) in hardening on cql-roadmap/sai-fuzzy-regex-between; analyzed map ENTRIES and collection CONTAINS [KEY] LIKE/ranges finishing final hardening on cql-roadmap/sai-collections-search (lint, 144/144 new tests, 822/822 cqlsh and smoke suite green); sole-PK SAI, PK in OR and whole-PK IN + SAI implemented on cql-roadmap/sai-pk-queries (lint + 2,161/2,161 targeted green, final checks & smoke suite running).",
       upgrade: "Older nodes reject new pattern, collection, analyzed map-entry and single-column partition-key index features before running; BETWEEN translates to >= and <= on the coordinator.",
       files: "CreateIndexStatement.java, Parser.g, Operator.java, LikePatterns.java, SingleColumnRestriction.java, StatementRestrictions.java, V10DictionaryReader.java" },
     { id: "T2_OR", col: 2, row: 3, kind: "t2", phase: "Phase 2", track: "C", tier: "Tier 2", size: "L", grammar: "WITH option", proto: "None",
-      title: "Match some terms", sub: "Hardening (sai-bm25-or)",
-      desc: "Implemented and in hardening on cql-roadmap/sai-bm25-or (750/750 targeted tests green): supports WITH bm25_options = {'operator': 'OR', 'minimum_should_match': ...} with Block-Max WAND on JA plus GA and memtable parity. Matching every term remains the default.",
+      title: "Match some terms", sub: "Hardened (sai-bm25-or)",
+      desc: "Hardening complete on cql-roadmap/sai-bm25-or (lint, 830/830 targeted + 828/828 cqlsh green, final smoke suite running): supports WITH bm25_options = {'operator': 'OR', 'minimum_should_match': ...} with Block-Max WAND on JA plus GA and memtable parity. Matching every term remains the default.",
       upgrade: "Older nodes reject these options before running; matching all terms stays the default.",
       files: "V10Bm25Scorer.java, V10LiteralIndexSearcher.java, TrieMemtableIndex.java, BM25Utils.java, QueryController.java" },
     { id: "T2_PHR", col: 2, row: 4, kind: "t2", phase: "Phase 2", track: "D", tier: "Tier 2", size: "L", grammar: "Index option + ':'", proto: "None",
@@ -2542,9 +2553,9 @@ WHERE GEO_INTERSECTS(
       upgrade: "This changes local reads only and falls back whenever counts are not provably exact.",
       files: "V10DictionaryReader.java, V10SectionB.java, StorageAttachedIndexSearcher.java, SelectStatement.java" },
     { id: "T2_NULL", col: 2, row: 6, kind: "t2", phase: "Phase 2", track: "F", tier: "Tier 2", size: "M", grammar: "New syntax", proto: "None",
-      title: "Nulls, NOT & sort order", sub: "Hardened (sai-nulls-not)",
-      desc: "Implemented and hardened on cql-roadmap/sai-nulls-not (lint + 84/84 targeted cells / 1,216 tests green, final smoke suite running): IS NULL, IS NOT NULL, ORDER BY ... NULLS FIRST | NULLS LAST across all indexed types backed by sparse JA presence bitsets, and NOT (col : 'term') by subtracting posting lists.",
-      upgrade: "Sparse JA presence bitsets wait for compatibility checks; older nodes reject null predicates, negated token matches and sort modifiers before running.",
+      title: "Nulls, NOT & sort order", sub: "Done (sai-nulls-not)",
+      desc: "Implemented on cql-roadmap/sai-nulls-not (73b57b5da67, 1 commit on b26bd2b2997; lint, 84/84 targeted cells / 1,216 tests, and smoke suite 210/210 green): IS NULL, IS NOT NULL, ORDER BY col ASC|DESC NULLS FIRST|LAST, and NOT (body : 'term') (including null/absent rows) backed by sparse JA presence bitsets (zero payload bytes on dense segments, no format bump), live-row reconciliation at nowInSec, Operator codes 105..106, and messaging-version peer gating.",
+      upgrade: "Sparse JA presence bitsets add zero bytes on dense segments with no format bump; messaging-version peer gating rejects null predicates, negated token matches and sort modifiers when older nodes participate.",
       files: "Parser.g, Operator.java, Ordering.java, FilterTree.java, V10SegmentMeta.java, V10LiteralIndexWriter.java, QueryController.java, PrimaryKeyMap.java" },
     { id: "T2_TOK", col: 2, row: 7, kind: "t2", phase: "Phase 2", track: "B", tier: "Tier 2", size: "M", grammar: "TOKEN_LIKE / NORMALIZED", proto: "None",
       title: "Token & normalized queries", sub: "Done (sai-token-patterns)",
