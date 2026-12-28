@@ -4,7 +4,7 @@ This proposal explores how Cassandra could rank search results, find phrases and
 
 [Explore the queries and interactive roadmap](https://jeremiahdjordan.github.io/ai-review-guides/sai-ja-cql-roadmap/)
 
-The proposal builds on the [`poc/sai-ja-format`](https://github.com/JeremiahDJordan/cassandra/tree/poc/sai-ja-format) branch on `JeremiahDJordan/cassandra` (commit [`b26bd2b2997`](https://github.com/JeremiahDJordan/cassandra/commit/b26bd2b2997), 7 commits on `803b9cb9d02`), keeping `Version.LATEST = GA` as the default with opt-in `JA` writes via `-Dcassandra.sai.latest.version=ja`. Phrase and proximity search (§3.2) is implemented on [`cql-roadmap/sai-phrases`](https://github.com/JeremiahDJordan/cassandra/tree/cql-roadmap/sai-phrases) (commit [`80fed95f9c2`](https://github.com/JeremiahDJordan/cassandra/commit/80fed95f9c2), based on `b26bd2b2997`). See the [format guide](../sai-ja-format/README.md) for the storage design.
+The proposal builds on the [`poc/sai-ja-format`](https://github.com/JeremiahDJordan/cassandra/tree/poc/sai-ja-format) branch on `JeremiahDJordan/cassandra` (commit [`b26bd2b2997`](https://github.com/JeremiahDJordan/cassandra/commit/b26bd2b2997), 7 commits on `803b9cb9d02`), keeping `Version.LATEST = GA` as the default with opt-in `JA` writes via `-Dcassandra.sai.latest.version=ja`. Phrase and proximity search (§3.2) is implemented on [`cql-roadmap/sai-phrases`](https://github.com/JeremiahDJordan/cassandra/tree/cql-roadmap/sai-phrases) (commit [`80fed95f9c2`](https://github.com/JeremiahDJordan/cassandra/commit/80fed95f9c2), based on `b26bd2b2997`), and analyzed token wildcards and normalized ranges/sorts (§3.6) are implemented on [`cql-roadmap/sai-token-patterns`](https://github.com/JeremiahDJordan/cassandra/tree/cql-roadmap/sai-token-patterns) (commit [`9774e3f9f62`](https://github.com/JeremiahDJordan/cassandra/commit/9774e3f9f62), 1 commit on `b26bd2b2997`). See the [format guide](../sai-ja-format/README.md) for the storage design.
 
 Updated 27 December 2026.
 
@@ -43,27 +43,27 @@ Standalone `GROUP BY` and `SELECT FACET(...)` queries return ordinary `ROWS`. Co
 5. **Single predicate implemented on `poc/sai-ja-format` (`b26bd2b2997`):** Opt-in exact single-predicate `COUNT(*)` pushdown (`-Dcassandra.sai.enable_count_pushdown=true`, default `false`); extending exact pushdown to arbitrary `AND`/`OR` filters via segment row-ID bitsets remains planned.
 6. Compress repeated values with an optional 16 KiB Zstd dictionary.
 7. Check pages on load, fetch several terms together and optionally store shorter document lengths.
-8. Page deeply past 1,000 sorted rows (`ORDER BY col ASC/DESC`) using `(lastSortValue, lastPrimaryKey)` inside the standard CQL paging state with bounded memory.
+8. **In progress (`cql-roadmap/sai-deep-paging`):** Page deeply past 1,000 sorted rows (`ORDER BY col ASC/DESC`) using `(lastSortValue, lastPrimaryKey)` inside the standard CQL paging state with bounded memory.
 9. Combine `IN` on the full partition key with an indexed filter (`WHERE id IN (1, 2, 3) AND dept = 'sport'`) by dispatching targeted single-partition reads only to the owning replicas, avoiding ring scans and needing no index on `id`.
 
 ### Tier 2 — New search options and operators
 
 1. Match any term or a minimum number using `WITH bm25_options`.
-2. **Implemented on `cql-roadmap/sai-phrases` (`80fed95f9c2`, based on `poc/sai-ja-format` `b26bd2b2997`):** Find exact phrases (`WHERE body : '"red shoe"'`) and nearby words (`WHERE body : '"red shoe"~2'`, slop `0..65535`) using `WITH OPTIONS = {'index_analyzer': 'standard', 'positions': 'true'}` (zero on-disk overhead when off; quotes preserve existing behavior on indexes without positions).
+2. **Implemented on `cql-roadmap/sai-phrases` (`80fed95f9c2`, based on `poc/sai-ja-format` `b26bd2b2997`; smoke suite 210/210 green):** Find exact phrases (`WHERE body : '"red shoe"'`) and nearby words (`WHERE body : '"red shoe"~2'`, slop `0..65535`) using `WITH OPTIONS = {'index_analyzer': 'standard', 'positions': 'true'}` (zero on-disk overhead when off; quotes preserve existing behavior on indexes without positions).
 3. Match spelling variants with `FUZZY` (counting adjacent character transpositions as 1 edit), patterns with `REGEX` or `RLIKE`, and inclusive ranges with `BETWEEN`.
 4. Search several columns together and give selected columns more weight.
-5. **Implemented (hardening on `b26bd2b2997`):** Filter absent values (`IS NULL`, `IS NOT NULL`) across all indexed column types using sparse `JA` presence bitsets, exclude rows matching analyzed tokens (`NOT (col : 'term')`, including null rows) by subtracting posting lists, and control null placement with `ORDER BY ... NULLS FIRST | NULLS LAST`.
-6. **Implemented (hardening on `b26bd2b2997`):** Run prefix and wildcard patterns over analyzed text tokens (`TOKEN_LIKE`), and run normalized range and sort queries (`NORMALIZED(col)`) on non-splitting normalizers with zero on-disk format change and without altering raw-byte CQL comparisons.
+5. **Implemented and in hardening (`cql-roadmap/sai-nulls-not`):** Filter absent values (`IS NULL`, `IS NOT NULL`) across all indexed column types using sparse `JA` presence bitsets, exclude rows matching analyzed tokens (`NOT (col : 'term')`, including null rows) by subtracting posting lists, and control null placement with `ORDER BY ... NULLS FIRST | NULLS LAST`.
+6. **Implemented on `cql-roadmap/sai-token-patterns` (`9774e3f9f62`, 1 commit on `b26bd2b2997`; lint, 2,690/2,690 targeted unit + `test-latest` + `cqlsh` tests, and smoke suite 210/210 green):** Match analyzed tokens with infix `TOKEN_LIKE` (`WHERE body TOKEN_LIKE 'sho%'`, `'s_oe'`, `'s!_oe' ESCAPE '!'`) directly over existing `GA`/`JA` dictionaries and the memtable (normalizing pattern literals without tokenizing, with live-row recheck), and run normalized ranges and ordering (`WHERE NORMALIZED(name) >= 'a' AND NORMALIZED(name) < 'm'`, `ORDER BY NORMALIZED(name) ASC|DESC LIMIT 10`) on non-tokenizing analyzed indexes with normalized reconciliation keys, zero on-disk format changes, `Operator` codes `107..113`, messaging-version compatibility guards, and updated `CREATE/ALTER/DROP USER` and `cqlsh` completion while ordinary `LIKE`, ranges and `ORDER BY` keep their existing semantics.
 7. Match individual collection elements (`CONTAINS LIKE`, `CONTAINS BETWEEN`) with a live single-element check, analyze map entries (`ENTRIES(attr)` + `attr['color'] : 'red'`) using composite `(key, token)` terms with no on-disk format change, allow creating an SAI index on a single-column partition key for cross-partition ranges, `LIKE` and `ORDER BY` (while plain `id = 5` keeps routing directly to the partition key), and allow partition-key equality inside `OR`.
 
 ### Tier 3 — New queries and result columns
 
 1. Return relevance scores and highlighted passages. Scores can arrive in Phase 1, with snippets following in Phase 3.
 2. Suggest completions with approximate counts.
-3. **Implemented (hardening on `b26bd2b2997`):** Group results by category or numeric range (`SELECT FACET(...)` and `FACET BY`, with `custom_payload["facets"]` JSON on native protocol v4+ and a `JA` dictionary fast path), supporting multiple facets in one read, an absent-value bucket, count-then-term ordering and more than 1,000 distinct values.
+3. **Implemented on `cql-roadmap/sai-facets` (3 commits, smoke suite 210/210 green, final polish):** Group results by category or numeric range (`SELECT FACET(...)` and `FACET BY`, with `custom_payload["facets"]` JSON on native protocol v4+ and a `JA` dictionary fast path), supporting multiple facets in one read, an absent-value bucket, count-then-term ordering and more than 1,000 distinct values.
 4. Combine keyword and vector search using reciprocal rank fusion or weighted scores.
 5. Sort by multiple scalar columns (`ORDER BY col1 ASC, col2 DESC`) via filter-then-sort on selective filters or streaming the first column and sorting each tie group with keyset paging.
-6. **Design proposal drafted:** Exact geospatial indexing on `JA` for stored points, lines and polygons (`PointType`, `LineStringType`, `PolygonType`, moving beyond approximate float-precision `vector<float, 2>` `GEO_DISTANCE` thresholds), supporting circle, bounding-box and polygon (with holes) filters, `intersects`/`within` on shapes, exact nearest-first `ORDER BY` with `LIMIT` and paging, distance projection, combined SAI filters, and later map-cell heatmap counts building on facets (§4.3). Format evaluation compares space-filling-curve-sorted `JA` blocks with per-block bounding boxes and upper box levels against a 2-D BKD tree across `ChunkCache` / network storage and local SSD with zero row-proportional heap.
+6. **Design finalized (implementation starting):** Exact geospatial indexing on `JA` for stored points, lines and polygons (`PointType`, `LineStringType`, `PolygonType`, moving beyond approximate float-precision `vector<float, 2>` `GEO_DISTANCE` thresholds). Reuses `JA`'s 1-D numeric dictionary with 8-byte Z-order `(lat, lon)` keys (zero new on-disk format parts, zero row-proportional heap over `ChunkCache` / network storage and local SSD), supporting `GEO_WITHIN`, `GEO_WITHIN_BOX`, later `GEO_INTERSECTS`/`GEO_CONTAINS`, exact nearest-first `ORDER BY GEO_DISTANCE(col, point)` with `LIMIT` and paging, distance projection, combined SAI filters, and later map-cell heatmap counts building on facets (§4.3).
 
 ## Delivery plan
 
@@ -74,9 +74,10 @@ Seven tracks can then proceed as their dependencies are ready. They cover storag
 The interactive roadmap shows the dependencies and 26 delivery items across four phases:
 
 - **Implemented on `poc/sai-ja-format` (`b26bd2b2997`):** Five Tier 1 capabilities (§2.1–§2.5).
-- **Implemented on `cql-roadmap/sai-phrases` (`80fed95f9c2`):** Phrase & Proximity Search (§3.2).
-- **Implemented and in hardening (on `b26bd2b2997`):** Exact Multi-Facet Counts (§4.3), Null Predicates, Sort Null Placement & Negated Analyzed Matching (§3.5), and Analyzed Token Wildcards & Normalized Ranges/Sorts (§3.6).
-- **Design proposal drafted:** Geospatial Indexing (§4.6).
+- **Implemented on `cql-roadmap/sai-phrases` (`80fed95f9c2`):** Phrase & Proximity Search (§3.2; smoke suite 210/210 green).
+- **Implemented on `cql-roadmap/sai-token-patterns` (`9774e3f9f62`):** Analyzed Token Wildcards & Normalized Ranges/Sorts (§3.6; lint, 2,690/2,690 targeted unit + `test-latest` + `cqlsh` tests, and smoke suite 210/210 green).
+- **Implemented and in hardening:** Exact Multi-Facet Counts (§4.3, `cql-roadmap/sai-facets`, 3 commits, smoke suite 210/210 green, final polish) and Null Predicates, Sort Null Placement & Negated Analyzed Matching (§3.5, `cql-roadmap/sai-nulls-not`).
+- **In progress & starting:** Deep Keyset Paging (§2.8, `cql-roadmap/sai-deep-paging`) implementation in progress; Geospatial Indexing (§4.6) design finalized (8-byte Z-order keys in `JA`'s 1-D numeric dictionary, zero new format parts) and implementation starting.
 
 ## Future investigations (after roadmap)
 
