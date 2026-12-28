@@ -71,3 +71,10 @@ First, agree on the `JA` storage layout (including present-row bitsets), how nod
 Seven tracks can then proceed as their dependencies are ready. They cover storage, pattern matching, ranking, phrase search, multi-column indexes, result columns and counts, and combining results across replicas.
 
 The interactive roadmap shows the dependencies and 25 delivery items across four phases.
+
+## Future investigations (after roadmap)
+
+These are post-roadmap research items and are not part of Phase 1–3 delivery commitments.
+
+1. **Deep paging for `ORDER BY ... BM25 OF ...`:** Unlike scalar sorting, BM25 scores depend on query terms and corpus statistics while Cassandra paging stays stateless across coordinators. The leading design freezes page 1's average document length and per-term IDF floats alongside `(lastScore, lastPK)` in the CQL paging state, applying `(lastScore, lastPK)` as an upper-bound ceiling with O(page size) memory and zero server-side state. Open questions include practical depth caps (because Block-Max WAND skips low-scoring blocks rather than blocks strictly above the ceiling) and whether lightweight per-block minimum bounds or segment hints justify extra metadata.
+2. **Deep paging for `ORDER BY ... ANN OF [...]`:** Vector graphs (HNSW and DiskANN) lack a closed-form seek to an arbitrary similarity distance and lose recall at deep offsets. The leading stateless option carries `(lastSimilarity, lastPK)` in the CQL paging state and transitions from graph search on shallow pages to a SIMD scan over compressed vectors (PQ or BQ) on deep pages, reranking full-precision vectors only for that page (with an open question for segments without a separate flat compressed-vector table, such as inline quantized graph edges or uncompressed graphs). A stateful alternative to benchmark against it is a short-lived, TTL-bounded resumable graph cursor cache on replicas, trading lower per-page CPU against server-side state, visited-bitset memory accounting, searcher contention and SSTable reference pinning across compactions.

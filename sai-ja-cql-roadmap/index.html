@@ -604,6 +604,7 @@ svg .dag-edge.edge-dimmed { opacity: 0.08; }
 .feat-card.tier1 { border-top: 3px solid var(--t1); }
 .feat-card.tier2 { border-top: 3px solid var(--t2); }
 .feat-card.tier3 { border-top: 3px solid var(--t3); }
+.feat-card.future { border-top: 3px solid var(--neu); }
 .feat-head {
   display: flex;
   flex-wrap: wrap;
@@ -780,6 +781,12 @@ footer {
   <div class="toc-group">Delivery Plan</div>
   <ol>
     <li><a class="s" href="#delivery">Phased delivery table</a></li>
+  </ol>
+  <div class="toc-group">Post-Roadmap</div>
+  <ol>
+    <li><a class="s" href="#future">Future investigations</a></li>
+    <li><a class="s" href="#future-bm25-paging">BM25 deep paging</a></li>
+    <li><a class="s" href="#future-ann-paging">ANN deep paging</a></li>
   </ol>
 </nav>
 
@@ -1486,7 +1493,7 @@ ORDER BY name ASC;</code></pre>
       <p>Today every SAI <code>ORDER BY</code> query is capped at <code>LIMIT &lt;= 1,000</code> because the coordinator gathers all top candidates in one pass.</p>
       <p>For deterministic value sorting (<code>ORDER BY col ASC/DESC</code>), Cassandra would encode the last returned sort value and primary key inside the standard CQL paging state. On each next-page request, replicas resume directly at that cursor inside the sorted <code>JA</code> dictionary using memory proportional only to the page size. Rows sharing an equal sort value across a page boundary are ordered by primary key, so pages neither duplicate nor skip rows.</p>
       <h4>Limitations</h4>
-      <p>Applies to deterministic value sorting (<code>ORDER BY col ASC/DESC</code>), not relevance-ranked BM25 or vector ANN queries. Concurrent writes that change a row&rsquo;s sort value between pages can move that row across page boundaries, matching Cassandra&rsquo;s existing non-snapshot paging behavior.</p>
+      <p>Applies to deterministic value sorting (<code>ORDER BY col ASC/DESC</code>), not relevance-ranked BM25 or vector ANN queries (see <a href="#future">Future investigations</a> for post-roadmap research on deep BM25 and ANN paging). Concurrent writes that change a row&rsquo;s sort value between pages can move that row across page boundaries, matching Cassandra&rsquo;s existing non-snapshot paging behavior.</p>
       <details class="impl-details">
         <summary>Implementation details</summary>
         <p>Extends <code>PagingState</code> and <code>ReadCommand</code> continuation bounds with <code>(lastSortValue, lastPrimaryKey)</code> for <code>ORDER_BY_ASC</code> and <code>ORDER_BY_DESC</code> reads, lifting the <code>MAX_TOP_K</code> (1,000) ceiling. Replicas seek <code>V10DictionaryReader.orderedPostings</code> directly to <code>lastSortValue</code> and skip rows <code>&lt;= lastPrimaryKey</code> (for <code>ASC</code>) or <code>&gt;= lastPrimaryKey</code> (for <code>DESC</code>) within the equal-value bucket before merging in <code>TopKProcessor</code> with O(page size) memory. Guarded by a peer feature-version check in mixed-version clusters, falling back to the 1,000-row cap until all participating nodes support sorted keyset paging.</p>
@@ -2142,6 +2149,67 @@ ORDER BY department ASC, price DESC;</code></pre>
         </tbody>
       </table>
     </div>
+  </section>
+
+  <!-- SECTION 7: FUTURE INVESTIGATIONS (AFTER ROADMAP) -->
+  <section id="future">
+    <h2>Future investigations (after roadmap)</h2>
+    <div class="callout">
+      <p><strong>Post-roadmap research scope:</strong> The items below are open research directions to investigate after the Phase 1&ndash;3 roadmap. They are not part of the 25 Phase 0&ndash;3 delivery commitments above.</p>
+    </div>
+
+    <article class="feat-card future" id="future-bm25-paging">
+      <div class="feat-head">
+        <h3>Deep paging for <code>ORDER BY ... BM25 OF ...</code></h3>
+        <div class="feat-tags">
+          <span class="pill">Future investigation</span>
+          <span class="pill">Post-roadmap</span>
+        </div>
+      </div>
+      <h4>Why it is harder than scalar <code>ORDER BY</code></h4>
+      <p>Unlike scalar <code>ORDER BY</code> (<a href="#t1-paging">&sect;2.8</a>), which seeks directly into <code>JA</code>&rsquo;s sorted dictionary at <code>(lastValue, lastPK)</code>, BM25 scores depend on the query terms and corpus statistics, and Cassandra paging is stateless across coordinators.</p>
+      <h4>Leading design to investigate: stateless score ceiling with frozen statistics</h4>
+      <ul>
+        <li>Encode <code>(lastScore, lastPK)</code> together with page 1&rsquo;s corpus statistics (average document length and per-term inverse document frequency, only a few floats) in the standard CQL paging state. Freezing those floats prevents score drift across concurrent flushes and compactions so documents do not skip or duplicate at page boundaries.</li>
+        <li>Pass <code>(lastScore, lastPK)</code> as an upper-bound ceiling into the BM25 scorer so it ignores hits <code>&gt;= (lastScore, lastPK)</code> and keeps a bounded <code>pageSize</code> heap strictly below that ceiling, reusing the same coordinator merge as page 1.</li>
+        <li>Memory stays strictly O(page size) with no server-side state and full coordinator failover safety.</li>
+      </ul>
+      <h4>Open questions and limits to evaluate</h4>
+      <p>Block-Max WAND skips blocks whose upper bound is <em>too low</em>, not blocks whose rows are all <em>above</em> the ceiling, so CPU grows roughly linearly with page depth. Evaluation needs to test practical depth caps (for example tens of thousands of rows) and whether lightweight per-block minimum bounds or segment-level hints justify the extra metadata.</p>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Investigates ceiling-filtered scoring in <code>V10Bm25Scorer</code>, continuation plumbing in <code>StorageAttachedIndexQueryPlan</code>, and serializing <code>(lastScore, lastPK)</code> plus frozen <code>avgDocLen</code> and per-term <code>IDF</code> floats in <code>PagingState</code>.</p>
+      </details>
+    </article>
+
+    <article class="feat-card future" id="future-ann-paging">
+      <div class="feat-head">
+        <h3>Deep paging for <code>ORDER BY ... ANN OF [...]</code></h3>
+        <div class="feat-tags">
+          <span class="pill">Future investigation</span>
+          <span class="pill">Post-roadmap</span>
+        </div>
+      </div>
+      <h4>Why it is harder</h4>
+      <p>Vector graphs (HNSW and DiskANN) have no closed-form seek to an arbitrary similarity distance, and greedy beam search loses recall while visiting rapidly growing portions of the graph at deep offsets.</p>
+      <div class="two-col">
+        <div class="mini-card safe-a">
+          <h4>Option A (leading stateless design): distance ceiling with graph-to-scan transition</h4>
+          <p>Carry <code>(lastSimilarity, lastPK)</code> in the standard CQL paging state. For shallow pages, run graph search with a similarity ceiling and scaled rerank budget.</p>
+          <p>Past the depth where graph traversal costs more than scanning or loses recall, transition transparently to a SIMD scan over the segment&rsquo;s compressed vectors (PQ or BQ), keeping only the best <code>rerankK</code> candidates strictly below <code>(lastSimilarity, lastPK)</code>, and rerank full-precision vectors only for that page.</p>
+          <p>This stays completely stateless with O(page size) memory and avoids recall collapse on deep pages. An open question to evaluate is handling segments without a separate flat table of compressed vectors (such as inline quantized graph edges or uncompressed graphs).</p>
+        </div>
+        <div class="mini-card safe-c">
+          <h4>Option B (stateful alternative to benchmark): short-lived resumable graph cursor</h4>
+          <p>JVector already supports resuming a paused graph search from its open candidate queue and visited bitset (already used within a single query for post-filtering).</p>
+          <p>Exposing that cursor across pages via a TTL-bounded replica cache (with stateless fallback on eviction or failover) would lower per-page CPU, yet introduces server-side state, memory accounting for visited bitsets, pooled searcher contention and SSTable reference pinning across compactions.</p>
+        </div>
+      </div>
+      <details class="impl-details">
+        <summary>Implementation details</summary>
+        <p>Evaluates stateless compressed-vector scans via <code>CompressedVectors.precomputedScoreFunctionFor</code> and <code>BruteForceRowIdIterator</code> (including segments built with <code>FeatureId.FUSED_PQ</code> or uncompressed graphs) against stateful continuation over <code>CassandraDiskAnn.search</code>, <code>AutoResumingNodeScoreIterator</code> and <code>GraphSearcher.resume(limit, rerankK)</code>.</p>
+      </details>
+    </article>
   </section>
 
   <footer>
