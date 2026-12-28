@@ -1,5 +1,9 @@
 # JSON document index: comparison and progress of the prototypes
 
+> **This is an older page.** It was written before the choice between the versions and is no longer kept up to date. The version
+> with SAI's own structures goes on, and the Lucene version is paused. For the index as it is now, read
+> [JSON index: architecture and file formats](../json-index/README.md).
+
 Read it as a web page: <https://jeremiahdjordan.github.io/ai-review-guides/json-index-prototypes/>
 
 Patterns, typing errors, ranked text and vector search have [a page of their own](../json-index-search/README.md).
@@ -20,7 +24,7 @@ with 10 TB of data and 11 billion documents. The existing design is made for abo
 faster in 14 of 110 kinds of search and the own structures in 17, without writes. Beside writes the own structures answer 248 to
 274 searches a second and Lucene in SAI 188 to 196. The filters that were slow in the first run are corrected. 
 
-**Decided on 26 December 2026.** Both versions are kept for now. None was chosen and none was ruled out. The shared search is
+**State of 26 December 2026.** Both versions were kept at that time. None was chosen and none was ruled out. The shared search is
 developed in one place, in the version with SAI's own structures. A later choice hangs on whether sorts by nearly any path are
 needed, on how many writes go on beside the searches, and on the users' own documents.
 

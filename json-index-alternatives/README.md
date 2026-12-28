@@ -1,5 +1,9 @@
 # JSON document index: five alternatives to the detached Lucene index
 
+> **This is an older page.** It was written before the choice between the versions and is no longer kept up to date. The version
+> with SAI's own structures goes on, and the Lucene version is paused. For the index as it is now, read
+> [JSON index: architecture and file formats](../json-index/README.md).
+
 Read the comparison as a web page: <https://jeremiahdjordan.github.io/ai-review-guides/json-index-alternatives/>
 
 HCD-740 asks for an index on the content of JSON documents in Cassandra: filters on any path, sorting with deep paging,

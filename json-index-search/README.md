@@ -1,5 +1,9 @@
 # JSON document index: searching
 
+> **This is an older page.** It was written before the choice between the versions and is no longer kept up to date. The version
+> with SAI's own structures goes on, and the Lucene version is paused. For the index as it is now, read
+> [JSON index: architecture and file formats](../json-index/README.md).
+
 Read it as a web page: <https://jeremiahdjordan.github.io/ai-review-guides/json-index-search/>
 
 Searches for the two [prototypes of a JSON index](../json-index-prototypes/README.md) (HCD-740): parts of a string (`$like`),
@@ -7,7 +11,7 @@ typing errors (`$fuzzy`), words (`$match`), ranked text (`$search`), and vectors
 text passages from which an AI model answers, the next one is the site of a shop. AI agents build and measure it, and other
 AI models reviewed the plan. State of 26 December 2026, 23:00, US Central time.
 
-- **Both versions are kept for now.** The owner has chosen neither. The shared search is developed in one place, in the version with
+- **Both versions were kept on 26 December.** The owner had chosen neither. The shared search was developed in one place, in the version with
   SAI's own structures.
 - **Added there on 26 December.** Asking ahead for slow disks, a small head for each segment, rows of a page read together, whole
   racks and another rack when a node is full, and the files as SAI components. 4,155 tests passed. A checksum for each page is in

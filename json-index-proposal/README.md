@@ -1,5 +1,9 @@
 # JSON document index: proposed direction and prototype
 
+> **This is an older page.** It was written before the choice between the versions and is no longer kept up to date. The version
+> with SAI's own structures goes on, and the Lucene version is paused. For the index as it is now, read
+> [JSON index: architecture and file formats](../json-index/README.md).
+
 Read the proposal as a web page: <https://jeremiahdjordan.github.io/ai-review-guides/json-index-proposal/>
 
 It picks one direction for HCD-740 out of the [five alternatives](../json-index-alternatives/README.md) and the
@@ -9,7 +13,7 @@ journal and merges. It is planned for nodes with 5 TB of documents, ideally 10 t
 
 **Note, 26 December 2026.** The [comparison of the prototypes](../json-index-prototypes/README.md) recommends SAI's own
 structures now, with compression. Lucene in SAI, the direction of this proposal, stays a good second choice if a few declared
-sort paths are enough. The owner keeps both versions for now. The proposal stays as it was written.
+sort paths are enough. The owner kept both versions at that time. The proposal stays as it was written.
 
 AI agents wrote it, and other AI models reviewed it. Both prototypes are
 built and measured, see [progress and results](../json-index-prototypes/README.md).

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Cassandra 5.0 JSON index architecture and file formats</title>
-<meta name="description" content="How Cassandra 5.0 indexes JSON fields, finds matching rows, ranks text results, and stores index files and page checksums on disk.">
+<title>Cassandra JSON index: architecture and file formats</title>
+<meta name="description" content="How the JSON index of Cassandra stores the fields of JSON documents, finds and sorts matching rows, ranks text results, and checks its files.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
@@ -830,16 +830,21 @@ footer {
   .wrap { display: block; }
   .mode-pane { display: block !important; }
 }
+pre.cql { margin: 10px 0 0; padding: 12px 14px; overflow-x: auto; background: var(--code-bg); border: 1px solid var(--line); border-radius: 7px; font: 500 12.8px/1.6 var(--font-mono); color: var(--fg); }
+pre.cql code { background: none; border: 0; padding: 0; font: inherit; color: inherit; }
+@media (min-width: 900px) { .tbl td code { white-space: nowrap; } }
+.state { margin: 10px 0 0; font-size: 14px; color: var(--fg-2); }
 </style>
 </head>
 <body>
 <div class="wrap">
 <nav class="toc" aria-label="Contents">
   <a class="home" href="../">&larr; AI review guides</a>
-  <div class="brand"><i class="sw sw-pri"></i>Cassandra 5.0 JSON Index</div>
+  <div class="brand"><i class="sw sw-pri"></i>Cassandra JSON Index</div>
   <div class="toc-group">Overview</div>
   <ol>
     <li><a class="s" href="#overview">Overview</a></li>
+    <li><a class="s" href="#use">Use the index</a></li>
     <li><a class="s" href="#architecture">How the index works</a></li>
     <li><a class="s" href="#dataflow">Follow a write or query</a></li>
   </ol>
@@ -859,8 +864,9 @@ footer {
   </ol>
   <div class="toc-group">Search &amp; Operations</div>
   <ol>
+    <li><a class="s" href="#text-files">Text files</a></li>
     <li><a class="s" href="#window-scorer">Ranked text search</a></li>
-    <li><a class="s" href="#storage-integrity">Remote storage and checksums</a></li>
+    <li><a class="s" href="#storage-integrity">Reading and checking pages</a></li>
     <li><a class="s" href="#compaction-lifecycle">Compaction and failure handling</a></li>
   </ol>
 </nav>
@@ -868,15 +874,29 @@ footer {
 <main>
   <div class="topbar">
     <div class="topbar-badges">
-      <span class="badge badge-pri"><i class="sw sw-pri"></i>Cassandra 5.0</span>
+      <span class="badge badge-pri"><i class="sw sw-pri"></i>JSON index</span>
     </div>
     <button id="theme-toggle" class="theme-btn" type="button" aria-label="Toggle dark and light theme">Toggle dark/light</button>
   </div>
 
   <header id="overview">
-    <h1>Cassandra 5.0 JSON index architecture and file formats</h1>
-    <p class="lead">Cassandra can index every field in a JSON document stored in a <code>text</code> column. Each SSTable has its own index, and each memtable keeps an index in memory. Follow a document from a write through a flush, see how queries find matching rows, or explore the files byte by byte.</p>
+    <h1>Cassandra JSON index: architecture and file formats</h1>
+    <p class="lead">The JSON index of Cassandra covers the fields of JSON documents that are stored in a <code>text</code> column. Each SSTable has its own index, and each memtable keeps an index in memory. Follow a document from a write through a flush, see how queries find matching rows, or explore the files byte by byte.</p>
+    <p class="state">This page describes the code of commit <a href="https://github.com/JeremiahDJordan/cassandra/commit/92c1194d4bc1b92e282a5241c88219b2097ca7f4"><code>92c1194d4bc</code></a> of 28 December 2026, on the public branch <a href="https://github.com/JeremiahDJordan/cassandra/tree/json-search"><code>json-search</code></a>. Page updated on 28 December 2026.</p>
   </header>
+
+  <div class="callout ok" id="use">
+    <p><strong>You want to use the index, not read its design?</strong> Go to the <a href="https://jeremiahdjordan.github.io/json-search-examples/"><strong>user guide for JSON search</strong></a>. It has filters, sorting, text and vector search, with examples to copy.</p>
+    <p style="margin-top:8px;">You store a JSON document in a <code>text</code> column and create one index on that column. Then you can filter and sort by the fields of the documents, including a field that only a later document has. A query is a small JSON object inside <code>expr()</code>.</p>
+<pre class="cql"><code>CREATE TABLE books (id int PRIMARY KEY, doc text);
+CREATE CUSTOM INDEX by_book ON books (doc)
+USING 'org.apache.cassandra.index.sai.json.JsonIndex';
+
+INSERT INTO books (id, doc) VALUES (1, '{"title":"River Trails","price":12,"tags":["walk","river"]}');
+
+SELECT id FROM books
+WHERE expr(by_book, '{"filter":{"tags":"river","price":{"$lt":20}}}');</code></pre>
+  </div>
 
   <div class="kpi-grid">
     <div class="kpi">
@@ -887,7 +907,7 @@ footer {
     <div class="kpi k-ok">
       <div class="kpi-label">Page checksums</div>
       <div class="kpi-val">4 KiB pages</div>
-      <div class="kpi-sub">If a cached read fails verification, Cassandra retries once directly from storage.</div>
+      <div class="kpi-sub">A page is compared with its checksum before a search uses it.</div>
     </div>
     <div class="kpi k-comp">
       <div class="kpi-label">Ranked text search</div>
@@ -902,13 +922,13 @@ footer {
   </div>
 
   <div class="callout">
-    <p>The index covers one regular <code>text</code> column. The table must use <code>Murmur3Partitioner</code> and cannot have static columns.</p>
-    <p style="margin-top:8px;">Each SSTable has one index segment. A segment contains six files, or nine when ranked text search is enabled. The number of JSON paths does not affect the file count.</p>
+    <p>The index covers one regular <code>text</code> column. The table must use <code>Murmur3Partitioner</code> and can't have static columns.</p>
+    <p style="margin-top:8px;">Each SSTable has one index segment. A segment has six files, or nine if some paths are indexed for word search. The number of JSON paths doesn't change that.</p>
     <p style="margin-top:8px;">The same table can also have ordinary SAI indexes and a vector index.</p>
   </div>
 
   <h2 id="architecture">How the index works</h2>
-  <p><strong>Writes.</strong> Cassandra extracts field names, values and searchable words before locking the memtable shard. It then updates the row and its in-memory index together.</p>
+  <p><strong>Writes.</strong> Cassandra normally takes the values and words out of a document before it locks the memtable shard. It then updates the row and its in-memory index together.</p>
   <p><strong>Flushes and compactions.</strong> Cassandra merges existing index entries in one pass. It parses a document again only when the input indexes have no matching entry.</p>
   <p><strong>Reads.</strong> A query takes a snapshot of the SSTable indexes and searches them alongside the active memtables. Cassandra checks candidate rows against the base table before returning them.</p>
 
@@ -931,7 +951,7 @@ footer {
         <rect x="26" y="50" width="272" height="64" rx="7" class="card-pri"/>
         <text x="38" y="70" class="t b">CQL write (JSON text column)</text>
         <text x="38" y="88" class="t mono-sm">Checks size and depth limits</text>
-        <text x="38" y="103" class="t xs">Runs before locking the memtable</text>
+        <text x="38" y="103" class="t xs">Refused if it is over a limit</text>
 
         <rect x="26" y="132" width="272" height="96" rx="7" class="card-neu"/>
         <text x="38" y="152" class="t b">Extract field values and words</text>
@@ -943,7 +963,7 @@ footer {
         <rect x="26" y="248" width="272" height="114" rx="7" class="card-amb"/>
         <text x="38" y="268" class="t b">In-memory index</text>
         <text x="38" y="286" class="t mono-sm">One shard per memtable token range</text>
-        <text x="38" y="302" class="t mono-sm">Tracks words and replaced rows</text>
+        <text x="38" y="302" class="t mono-sm">Keeps words and replaced rows</text>
         <text x="38" y="318" class="t xs">Updated together with the row</text>
         <text x="38" y="336" class="t xs">Flushed into new SSTable files</text>
         <text x="38" y="352" class="t xs">Searched alongside disk indexes</text>
@@ -972,8 +992,8 @@ footer {
 
         <rect x="348" y="296" width="304" height="66" rx="7" class="card-vec"/>
         <text x="360" y="316" class="t b">Read and verify pages</text>
-        <text x="360" y="334" class="t mono-sm">Shared page cache or memory map</text>
-        <text x="360" y="350" class="t xs">Combines nearby reads; 1 retry on error</text>
+        <text x="360" y="334" class="t mono-sm">Memory map or chunk cache</text>
+        <text x="360" y="350" class="t xs">Each page is compared with its checksum</text>
 
         <line x1="500" y1="108" x2="500" y2="121" class="edge-ok" marker-end="url(#ar-ok)"/>
         <line x1="500" y1="280" x2="500" y2="293" class="edge-vec" marker-end="url(#ar-vec)"/>
@@ -984,7 +1004,7 @@ footer {
 
         <rect x="702" y="50" width="272" height="72" rx="7" class="card-comp"/>
         <text x="714" y="70" class="t b">Choose which filters to run first</text>
-        <text x="714" y="88" class="t mono-sm">Estimates match counts on largest file</text>
+        <text x="714" y="88" class="t mono-sm">Estimates matches in largest segment</text>
         <text x="714" y="104" class="t xs">May check costly filters on table rows</text>
 
         <rect x="702" y="138" width="272" height="72" rx="7" class="card-neu"/>
@@ -1016,7 +1036,7 @@ footer {
   </figure>
 
   <h2 id="dataflow">Follow a write or query</h2>
-  <p>Choose a path to see which index files Cassandra reads or writes. Pause the animation or select a step to inspect it. For checksum failures, compare a successful retry with a second failed read.</p>
+  <p>Choose a path to see which index files Cassandra reads or writes. Pause the animation or select a step to inspect it. The last path shows what happens when a checksum doesn't match, with a second read that succeeds or fails.</p>
 
   <div class="flow-shell" id="flow-widget">
     <div class="ctrl-row">
@@ -1025,16 +1045,16 @@ footer {
         <button class="seg-btn" type="button" role="tab" aria-selected="false" data-flow="range">2. Find rows in a range</button>
         <button class="seg-btn" type="button" role="tab" aria-selected="false" data-flow="planner">3. Choose filters</button>
         <button class="seg-btn" type="button" role="tab" aria-selected="false" data-flow="ranked">4. Rank text matches</button>
-        <button class="seg-btn" type="button" role="tab" aria-selected="false" data-flow="integrity">5. Check a page and retry</button>
+        <button class="seg-btn" type="button" role="tab" aria-selected="false" data-flow="integrity">5. Check a page</button>
       </div>
       <div id="integrity-branch-wrap" style="display:none;">
-        <button id="integrity-branch-btn" class="btn" type="button" title="Compare a successful retry with a second failed read">Scenario: Retry succeeds</button>
+        <button id="integrity-branch-btn" class="btn" type="button" title="Compare a second read that succeeds with one that fails">The second read succeeds</button>
       </div>
     </div>
 
     <div class="scroll-cue" aria-hidden="true">&harr; Scroll diagram horizontally to inspect all components</div>
     <div class="flow-svg-box">
-      <svg id="flow-svg" viewBox="0 0 1040 532" role="img" aria-label="Interactive diagram showing how writes, queries and checksum retries move through Cassandra 5.0 JSON index files">
+      <svg id="flow-svg" viewBox="0 0 1040 532" role="img" aria-label="Interactive diagram showing how writes, queries and checksum retries move through the JSON index files">
         <defs>
           <marker id="fm-pri" markerUnits="userSpaceOnUse" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1.2L9 5L0 8.8z" class="mk-pri"/></marker>
           <marker id="fm-amb" markerUnits="userSpaceOnUse" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1.2L9 5L0 8.8z" class="mk-amb"/></marker>
@@ -1082,6 +1102,7 @@ footer {
           <path id="e-merge-keys" class="flow-edge" d="M780,226 L780,246 L605,246 L605,286"/>
           <path id="e-merge-rows" class="flow-edge" d="M876,226 L876,286"/>
           <path id="e-merge-ranks" class="flow-edge" d="M752,226 V262 H359 V452 H348"/>
+          <path id="e-merge-rowkeys" class="flow-edge" d="M764,226 V256 H692 V462 H686"/>
           <path id="e-merge-text" class="flow-edge" d="M980,226 V248 H1026 V458 H1014"/>
           <path id="e-merge-meta" class="flow-edge" d="M748,226 L748,242 L205,242 L205,286"/>
           <path id="e-meta-keys" class="flow-edge" d="M348,338 L370,338"/>
@@ -1135,8 +1156,8 @@ footer {
         <g class="arch-node" id="n-cache">
           <rect x="342" y="158" width="356" height="68" rx="8" class="node-bg"/>
           <text x="354" y="178" class="t b">Verify and cache pages</text>
-          <text x="354" y="195" class="t mono-sm">4 KiB CRC32 check &middot; 1 direct retry</text>
-          <text x="354" y="211" class="t xs">Shared page cache or memory map</text>
+          <text x="354" y="195" class="t mono-sm">CRC32 of each 4 KiB page</text>
+          <text x="354" y="211" class="t xs">Chunk cache or memory map</text>
         </g>
 
         <g class="arch-node" id="n-merge">
@@ -1151,7 +1172,7 @@ footer {
           <rect x="24" y="286" width="324" height="100" rx="8" class="node-bg"/>
           <text x="36" y="306" class="t b">JsonMeta.db</text>
           <text x="246" y="306" class="t mono-sm pri-txt">4 KiB aligned</text>
-          <text x="36" y="325" class="t mono-sm">&bull; Segment header (version 1)</text>
+          <text x="36" y="325" class="t mono-sm">&bull; Segment header</text>
           <text x="36" y="342" class="t mono-sm">&bull; Page checksums (1,023 + self)</text>
           <text x="36" y="359" class="t mono-sm">&bull; Key-block &amp; row-key lookups</text>
           <text x="36" y="376" class="t mono-sm">&bull; Text metadata + file footer</text>
@@ -1162,7 +1183,7 @@ footer {
           <text x="382" y="306" class="t b">Keys.db</text>
           <text x="558" y="306" class="t mono-sm comp-txt">Keys-only zip</text>
           <text x="382" y="325" class="t mono-sm">&bull; Sorted paths and typed values</text>
-          <text x="382" y="342" class="t mono-sm">&bull; Optional LZ4 / Zstd on keys only</text>
+          <text x="382" y="342" class="t mono-sm">&bull; Optional compression, keys only</text>
           <text x="382" y="359" class="t mono-sm">&bull; Uncompressed row references</text>
           <text x="382" y="376" class="t xs">Range scans skip interior key unzip</text>
         </g>
@@ -1189,8 +1210,8 @@ footer {
         <g class="arch-node" id="n-rowkeys">
           <rect x="370" y="410" width="316" height="96" rx="8" class="node-bg"/>
           <text x="382" y="430" class="t b">RowKeys.db</text>
-          <text x="546" y="430" class="t mono-sm ok-txt">Self-CRC / 4K</text>
-          <text x="382" y="449" class="t mono-sm">&bull; 26 B header + page checksum</text>
+          <text x="558" y="430" class="t mono-sm ok-txt">4 KiB pages</text>
+          <text x="382" y="449" class="t mono-sm">&bull; 22 B header, sorted keys</text>
           <text x="382" y="466" class="t mono-sm">&bull; Primary keys, times, 6 B hashes</text>
           <text x="382" y="483" class="t xs">Clustered pages: 16-row restarts</text>
         </g>
@@ -1239,49 +1260,49 @@ footer {
   </div>
 
   <h2 id="shredding">How JSON fields become index keys</h2>
-  <p>Cassandra checks document size and complexity on every write. Builds and compactions allow larger documents because they may encounter data written before the index existed.</p>
-  <p>If Cassandra cannot index an entire document within those limits, it marks the row for a direct read. Queries still check that row so they cannot miss a match.</p>
+  <p>Cassandra checks each document when it is written, and refuses one that isn't valid JSON or is over a limit. The index can also meet documents that were stored before it was created. It takes these as they are, within wider limits.</p>
+  <p>If only a part of such a document could be indexed, the index remembers its row with a <code>NOT_WHOLE</code> entry, and queries test the document itself. A stored text that isn't valid JSON can't be found through the index, so check old documents before you create it.</p>
 
   <h3>Document limits</h3>
   <div class="tbl">
     <table>
       <thead>
-        <tr><th>Limit</th><th>On write</th><th>On build or compaction</th></tr>
+        <tr><th>Limit of a new document</th><th>Value</th></tr>
       </thead>
       <tbody>
-        <tr><td>Document size</td><td>4,000,000 bytes</td><td>4,000,000 bytes</td></tr>
-        <tr><td>Nesting depth</td><td>16 levels</td><td>100 levels</td></tr>
-        <tr><td>Properties per object</td><td>2,000</td><td>2,000</td></tr>
-        <tr><td>Elements per array</td><td>1,000</td><td>1,000</td></tr>
-        <tr><td>JSON path length</td><td>1,000 bytes</td><td>1,000 bytes</td></tr>
-        <tr><td>Number text length</td><td>100 characters</td><td>100 characters</td></tr>
-        <tr><td>Indexed values per document</td><td>10,000</td><td>100,000</td></tr>
-        <tr><td>Parsed values per document</td><td>100,000</td><td>100,000</td></tr>
+        <tr><td>Size</td><td>4,000,000 UTF-8 bytes</td></tr>
+        <tr><td>Nested containers, with the root</td><td>16</td></tr>
+        <tr><td>Object members in the whole document</td><td>2,000</td></tr>
+        <tr><td>Elements in one array</td><td>1,000</td></tr>
+        <tr><td>Length of a path</td><td>1,000 characters</td></tr>
+        <tr><td>Length of a number</td><td>100 characters</td></tr>
+        <tr><td>Indexed values</td><td>10,000</td></tr>
+        <tr><td>Parsed values</td><td>100,000</td></tr>
       </tbody>
     </table>
   </div>
-  <p class="note" style="max-width:none;">When a document exceeds walk limits, Cassandra records a <code>NOT_WHOLE</code> marker for that row. <code>SegmentHead</code> stores up to 64 partially indexed row IDs directly in the segment header.</p>
+  <p class="note" style="max-width:none;">The limits of queries are in the <a href="https://jeremiahdjordan.github.io/json-search-examples/">user guide</a>.</p>
 
   <h3>CQL index options</h3>
   <div class="tbl">
     <table>
       <thead>
-        <tr><th>Option</th><th>Scope</th><th>Effect on index files and queries</th></tr>
+        <tr><th>Option</th><th>Changes</th><th>Effect</th></tr>
       </thead>
       <tbody>
-        <tr><td><code>sort_paths</code></td><td>Query-only</td><td>Optional declaration list stored in schema. Excluded from the index definition digest because any path can be sorted on disk using <code>Keys.db</code> and <code>Ranks.db</code>.</td></tr>
-        <tr><td><code>pattern_paths</code></td><td>On-disk</td><td>Generates 3-character gram keys for strings at listed paths to narrow leading-wildcard <code>$like</code> and <code>$fuzzy</code> filters. Recorded in <code>SegmentHead</code>.</td></tr>
-        <tr><td><code>text_paths</code></td><td>On-disk</td><td>Splits strings at listed paths into searchable words and writes <code>TextWords.db</code>, <code>TextRows.db</code> and <code>TextLengths.db</code>. Up to 64 text fields total, including typing paths.</td></tr>
-        <tr><td><code>typing_paths</code></td><td>On-disk</td><td>Subset of <code>text_paths</code> that adds a prefix field per path for type-ahead searches.</td></tr>
-        <tr><td><code>index_analyzer</code> / <code>query_analyzer</code></td><td>On-disk / Query</td><td>Analyzer JSON configurations applied to <code>text_paths</code>. <code>analysis_version</code> keeps tokenization rules fixed across upgrades.</td></tr>
-        <tr><td><code>compression</code></td><td>On-disk</td><td>Key-only block compression settings for <code>Keys.db</code> (<code>chunk_length_in_kb</code> defaults to 4 KiB, max 32 KiB; <code>min_compress_ratio</code> defaults to a 12.5% saving). Encryption is rejected because uncompressed keys stay plaintext.</td></tr>
-        <tr><td><code>vector_column</code></td><td>Query-only</td><td>Names the sibling <code>vector&lt;float, n&gt;</code> column for <code>$vector</code> sorts when a table has more than one vector column. Excluded from the index definition digest.</td></tr>
+        <tr><td><code>pattern_paths</code></td><td>Files</td><td>Adds a key for each three characters in a row of the strings at these paths. They help <code>$like</code> patterns that begin with a wildcard. <code>$fuzzy</code> doesn't use them. The paths are recorded in <code>SegmentHead</code>.</td></tr>
+        <tr><td><code>text_paths</code></td><td>Files</td><td>Cuts the strings at these paths into words for <code>$match</code> and ranked search, and adds <code>TextWords.db</code>, <code>TextRows.db</code> and <code>TextLengths.db</code>. An index can have 64 text fields, with those for typing.</td></tr>
+        <tr><td><code>typing_paths</code></td><td>Files</td><td>Some of the <code>text_paths</code>. Each gets a second field with the words in lower case and not stemmed, for a search with the start of a word. The <code>standard</code> analyzer needs no second field.</td></tr>
+        <tr><td><code>index_analyzer</code></td><td>Files</td><td>How the texts are cut into words. The default is <code>standard</code>. A segment records a hash of the paths and this analyzer.</td></tr>
+        <tr><td><code>query_analyzer</code></td><td>Queries</td><td>How the words of a query are cut. The default is the index analyzer.</td></tr>
+        <tr><td><code>compression</code></td><td>Files</td><td>Compresses the keys in <code>Keys.db</code>, with the options that a table has. It is off by default. <code>chunk_length_in_kb</code> is 4 unless it is set, and 32 at most. A block whose keys don't get at least about 12.5% smaller stays as it is, unless <code>min_compress_ratio</code> says something else. Encryption is refused, because other files of the index have keys that aren't compressed.</td></tr>
+        <tr><td><code>vector_column</code></td><td>Queries</td><td>Which <code>vector&lt;float, n&gt;</code> column a <code>$vector</code> sort means if the table has several. <code>ORDER BY … ANN OF</code> names the column itself. This option isn't in the digest of the index definition.</td></tr>
       </tbody>
     </table>
   </div>
 
   <h3>Typed key byte encoder</h3>
-  <p>Every key in <code>Keys.db</code> encodes <code>[scope][escaped UTF-8 path][0xFF][kind][typed value]</code> in unsigned big-endian byte order. All entries for one path sit together, ordered by type tag: missing (<code>0x10</code>), null (<code>0x18</code>), numbers (<code>0x20</code>), strings (<code>0x28</code>), objects (<code>0x30</code>), arrays (<code>0x38</code>), booleans (<code>0x40</code>) and dates (<code>0x48</code>). Select a sample below to inspect its exact bytes.</p>
+  <p>Every key in <code>Keys.db</code> has the form <code>[scope][escaped UTF-8 path][0xFF][kind]</code>, and most kinds have a value after that. Keys sort by their bytes, so all entries of a path are together. The values of a path sort by their type tag: null (<code>0x18</code>), numbers (<code>0x20</code>), strings (<code>0x28</code>), objects (<code>0x30</code>), arrays (<code>0x38</code>), booleans (<code>0x40</code>) and dates (<code>0x48</code>). A document that lacks the path has no value key. A sort puts it before all others in ascending order. Select a sample below to see its bytes. If a sample has several keys, each of them has the same start.</p>
 
   <div class="callout" style="border-left-color: var(--pri); background: var(--surface);">
     <div class="seg-bar" id="key-enc-tabs" role="tablist" aria-label="Sample JSON field key encodings">
@@ -1300,16 +1321,16 @@ footer {
 
   <div class="callout ok">
     <p><strong>How numbers sort across types.</strong> Integers and floating-point values sort together. The index uses the same type tag (<code>0x20</code>) for both and writes an eight-byte sortable value.</p>
-    <p style="margin-top:8px;">At magnitudes of <code>2^53</code> and above, adjacent integers can round to the same double. For these integers, the index rounds down and appends the original integer in eight sortable bytes. This preserves their exact order.</p>
+    <p style="margin-top:8px;">At magnitudes of <code>2^53</code> and above, adjacent integers can round to the same double. For these, the key has the largest double that isn't above the integer, and then the integer itself in eight sortable bytes. So they stay in order.</p>
     <p style="margin-top:8px;">Numbers that cannot be represented use <code>0xFFFFFFFFFFFFFFFF</code> and sort after finite numbers.</p>
-    <p class="note" style="margin-top:8px; max-width:none;"><strong>Reference formula:</strong> 8 big-endian bytes of <code>NumericUtils.doubleToSortableLong(floorToDouble(canonical)) ^ Long.MIN_VALUE</code>, plus 8 big-endian bytes of <code>value ^ Long.MIN_VALUE</code> when <code>|n| &ge; 2^53</code>.</p>
+    <p class="note" style="margin-top:8px; max-width:none;"><strong>Reference formula:</strong> 8 big-endian bytes of <code>NumericUtils.doubleToSortableLong(floorToDouble(canonical)) ^ Long.MIN_VALUE</code>, plus 8 big-endian bytes of <code>value ^ Long.MIN_VALUE</code> for a 64-bit integer with <code>|n| &ge; 2^53</code>.</p>
   </div>
 
   <h2 id="planning">How Cassandra chooses which filters to run</h2>
-  <p>Suppose one condition matches five rows and another contains a long <code>$in</code> list. Cassandra may spend less time reading those five rows and checking the list directly.</p>
-  <p>Conditions requiring at most 16 lookups always use the index. For more expensive conditions, the planner estimates the number of matches using the largest SSTable segment or memtable shard.</p>
+  <p>Suppose one condition matches five rows and another one has a long <code>$in</code> list. Then it can take less time to read the five rows and test their documents than to look up the whole list.</p>
+  <p>A condition for which the index needs at most 16 lookups is always looked up. For one that needs more, the planner estimates how many rows match, from the SSTable segment or memtable shard with the most rows.</p>
   <p>It compares the cost of reading those rows with the cost of more index lookups, both with and without cached data. If both estimates favor reading rows, the planner sets a limit on how many it will read.</p>
-  <p>If the limit runs out before the result page is full, Cassandra switches to using every index condition and resumes after the last returned key.</p>
+  <p>If the limit runs out before the result page is full, Cassandra looks up all conditions and goes on after the last row that it has read.</p>
 
   <h3>Supported query operators</h3>
   <div class="tbl">
@@ -1318,11 +1339,11 @@ footer {
         <tr><th>Category</th><th>Operators</th><th>Notes</th></tr>
       </thead>
       <tbody>
-        <tr><td>Boolean logic</td><td><code>$and</code>, <code>$or</code>, <code>$not</code></td><td><code>$not</code> pushes down to leaf operators. Query documents use <code>v: 1</code> up to 65,501 bytes.</td></tr>
-        <tr><td>Comparison and membership</td><td><code>$eq</code>, <code>$ne</code>, <code>$gt</code>, <code>$gte</code>, <code>$lt</code>, <code>$lte</code>, <code>$in</code>, <code>$nin</code></td><td>Evaluate against typed path keys in <code>Keys.db</code>.</td></tr>
-        <tr><td>Arrays and existence</td><td><code>$all</code>, <code>$exists</code>, <code>$size</code></td><td><code>$size</code> reads 4-byte <code>LENGTH</code> keys; <code>$exists: false</code> uses <code>MISSING</code> keys when fewer rows lack the path.</td></tr>
-        <tr><td>Patterns and text</td><td><code>$like</code> (with <code>$escape</code>), <code>$fuzzy</code>, <code>$match</code></td><td><code>pattern_paths</code> adds 3-gram keys for leading-wildcard <code>$like</code> and <code>$fuzzy</code>.</td></tr>
-        <tr><td>Sorting</td><td><code>sort</code> (single field)</td><td>Sorts by any JSON path, full-text <code>$search</code> score, or sibling <code>$vector</code> column.</td></tr>
+        <tr><td>Boolean logic</td><td><code>$and</code>, <code>$or</code>, <code>$not</code></td><td>The parser moves each <code>$not</code> down to the operators.</td></tr>
+        <tr><td>Comparison and membership</td><td><code>$eq</code>, <code>$ne</code>, <code>$gt</code>, <code>$gte</code>, <code>$lt</code>, <code>$lte</code>, <code>$in</code>, <code>$nin</code></td><td>Use the typed values in <code>Keys.db</code>.</td></tr>
+        <tr><td>Arrays and existence</td><td><code>$all</code>, <code>$exists</code>, <code>$size</code></td><td><code>$size</code> uses the <code>LENGTH</code> keys and <code>$exists</code> the <code>PATH</code> entry with all rows that have the path.</td></tr>
+        <tr><td>Patterns and words</td><td><code>$like</code> (with <code>$escape</code>), <code>$fuzzy</code>, <code>$match</code></td><td><code>$like</code> can use the three-character keys of <code>pattern_paths</code>. <code>$match</code> needs <code>text_paths</code>.</td></tr>
+        <tr><td>Order</td><td><code>sort</code> with one entry</td><td>By the value at a path (<code>1</code> or <code>-1</code>), by the score of a text search (<code>$search</code>) or by the similarity to a vector (<code>$vector</code>).</td></tr>
       </tbody>
     </table>
   </div>
@@ -1330,54 +1351,63 @@ footer {
   <div class="two-col">
     <div class="mini-card">
       <h4>Cost calculation</h4>
-      <p>The planner evaluates conditions with more than 16 lookups (<code>MAX_CHEAP_LOOKUPS</code>) against two cost models on the largest segment or memtable shard:</p>
+      <p>For the conditions with more than 16 lookups (<code>MAX_CHEAP_LOOKUPS</code>) the planner compares two costs, counted in steps. A condition is left to the rows only if that is cheaper in both.</p>
       <ul>
-        <li><strong>With cached data:</strong> expected base-row reads &times; <code>MIN_GAIN (2)</code> &le; index lookup step budget.</li>
-        <li><strong>Without cached data:</strong> <code>reads &times; (read.steps + read.pages &times; PAGE_READ)</code> &le; index steps + lookup pages &times; <code>PAGE_READ</code>.</li>
+        <li><strong>As if all pages were in memory:</strong> to read the rows must cost at most half as much as the lookups (<code>MIN_GAIN</code>).</li>
+        <li><strong>As if no page were in memory:</strong> rows &times; (<code>read.steps</code> + <code>read.pages</code> &times; <code>PAGE_READ</code>) must be no more than the steps of the lookups + their pages &times; <code>PAGE_READ</code>.</li>
       </ul>
-      <p>Each base-row read is weighted as <code>(ROW_READ, 1 page)</code> for unordered or sorted queries and <code>(4 &times; ROW_READ, 3 pages)</code> for ranked text. Deferring a condition sets <code>readsLeft = steps / read.steps</code>; hitting zero switches to <code>lookUpAll()</code> from the last returned <code>RowKey</code>.</p>
+      <p>To read a row counts as <code>ROW_READ</code> and one page, and as four times <code>ROW_READ</code> and three pages in a ranked text search. The number of rows that may be read is the cost of the lookups divided by that of a row. When it is used up, <code>lookUpAll()</code> goes on with all conditions after the last row.</p>
     </div>
     <div class="mini-card">
       <h4>Execution strategies</h4>
       <ul>
-        <li><strong>Queries without a sort.</strong> Cassandra merges per-segment cursors in token order, batches lookups across segments when <code>lookups &times; segments &le; 64</code>, fetches missing <code>RowKeys.db</code> pages together, skips rows replaced by newer segments or memtables, and verifies each candidate against the live base row.</li>
-        <li><strong>Queries with a sort.</strong> Cassandra chooses between walking sorted values in <code>Keys.db</code> and collecting filtered rows to look up their ranks in <code>Ranks.db</code>. Strings longer than 128 bytes (<code>MAX_STRING_BYTES</code>) break ties by reading the full document.</li>
-        <li><strong>Pattern matching.</strong> On unordered pages, when 3-gram keys narrow candidates enough, Cassandra can defer full string checks for up to 100 rows (<code>MAX_ROWS_WITHOUT_STRINGS</code>).</li>
+        <li><strong>Queries without a sort.</strong> Cassandra merges the matches of all segments in token order. It looks the keys up in all segments at once if there are few (<code>lookups &times; segments &le; 64</code>), leaves out rows that a newer segment or memtable has replaced, and tests each remaining row against the current table row.</li>
+        <li><strong>Sorts by a path.</strong> There are two ways. Cassandra walks through the values of the path in order and tests their rows, or it collects the matching rows and sorts them by their ranks. If the walk needs many more tests than expected, the second way goes on from there. A key has only the first 128 bytes of a string (<code>MAX_STRING_BYTES</code>). Rows with the same start are read from the table, and a sort compares the first 256 bytes.</li>
+        <li><strong>Patterns.</strong> In a query without a sort, the three-character keys alone can choose the rows. The strings are then compared in the documents. After a certain number of rows Cassandra looks the strings up in the index after all.</li>
       </ul>
     </div>
   </div>
 
   <h2 id="vectors">Clustered tables and vector search</h2>
-  <p>Tables with clustering columns must enable <code>cassandra.index.json.named_partitions</code>. Every query must specify all partition-key columns using <code>=</code> or <code>IN</code>.</p>
-  <p>A <code>$vector</code> sort combines matches from the JSON index with results from a separate vector index. Cassandra joins the results by primary key because the JSON document and its vector may reside in different SSTables.</p>
+  <p>In a table with clustering columns, each row has its own document. Such a table needs the setting <code>-Dcassandra.index.json.named_partitions=true</code> on every node, which is off by default. Every query with the JSON index then has to name its partitions, with <code>=</code> or <code>IN</code> for each column of the partition key.</p>
+  <p>A vector search uses a second index, an ordinary SAI index on a <code>vector</code> column of the same table. The filter goes into <code>expr()</code> and the vector into <code>ORDER BY</code>:</p>
+<pre class="cql"><code>ALTER TABLE books ADD embedding vector&lt;float, 3&gt;;
+CREATE CUSTOM INDEX by_embedding ON books (embedding) USING 'StorageAttachedIndex';
+
+SELECT id, doc FROM books WHERE expr(by_book, ?)
+ORDER BY embedding ANN OF ? LIMIT 10;</code></pre>
+  <p style="margin-top:14px;">The first value is the JSON expression with the filter, or <code>'{}'</code> for all documents. The second value is the vector. A driver can bind both. The expression can also have the vector itself, as <code>"sort": {"$vector": …}</code> with an array of numbers or a <code>$binary</code> value. Both forms run the same search, and a query can only have one of them.</p>
+  <p>The two indexes have only the primary keys in common, because the document and the vector of a row can be in different SSTables. Cassandra therefore joins their results by primary key. The order of the final rows doesn't depend on the scores in the vector index. These only say which row to read next, and Cassandra computes the similarity from the vector in the row.</p>
 
   <div class="two-col">
     <div class="mini-card">
-      <h4>How vector and JSON filters combine</h4>
+      <h4>How the filter and the vectors work together</h4>
       <ul>
-        <li><strong>Few matches.</strong> Calculate the exact distance for each matching vector.</li>
-        <li><strong>Moderate number of matches.</strong> Find matching primary keys first, then restrict the approximate nearest-neighbor search to those keys.</li>
-        <li><strong>Many matches.</strong> Search for nearby vectors first, then discard rows that fail the JSON filter. Switch to filtering first if too many candidates fail.</li>
+        <li><strong>Few keys match.</strong> Cassandra lists them and compares their full vectors.</li>
+        <li><strong>Some more match.</strong> Cassandra lists them, and the vector index searches only among them.</li>
+        <li><strong>Many match.</strong> The vector index searches without the filter, and the JSON index tests the candidates. If too many of them fail, Cassandra tries once more to list the matching keys.</li>
       </ul>
     </div>
     <div class="mini-card">
-      <h4>Thresholds and restrictions</h4>
+      <h4>Where the borders are</h4>
       <ul>
-        <li><strong>Exact distance cutoff:</strong> at most <code>max(1000, 10 &times; limit)</code> filtered keys.</li>
-        <li><strong>Filter-first cutoff:</strong> expected keys fit within <code>maxFilterThenSortKeys()</code> and <code>sqrt(8 &times; window &times; docs)</code>.</li>
-        <li><strong>ANN-first fallback:</strong> switches to filter-first when rejected candidates exceed <code>4&times;</code> (<code>MAX_EXCESS</code>).</li>
-        <li><strong>Result cap and multi-partition:</strong> <code>$vector</code> sorts allow up to <code>LIMIT 1000</code> and run per-partition searches in parallel (<code>NearestInPartitions</code>).</li>
-        <li><strong>Clustered-table restrictions:</strong> <code>$id</code>, clustering slices, <code>DISTINCT</code>, <code>GROUP BY</code> and <code>PER PARTITION LIMIT</code> are not supported on named-partition tables.</li>
+        <li><strong>First choice:</strong> it depends on an estimate of how many keys match. The keys are listed if there are at most <code>max(1000, 10 &times; LIMIT)</code>, or <code>sqrt(8 &times; window &times; documents)</code> if that is more, but never more than <code>maxFilterThenSortKeys()</code>. That number depends on the heap and the reader threads.</li>
+        <li><strong>Exact comparison:</strong> if the list has at most <code>max(1000, 10 &times; LIMIT)</code> keys.</li>
+        <li><strong>Window:</strong> how many near vectors are asked for at first. It is 8 &times; <code>LIMIT</code>, at least 150 and at most 1,000. A search without the filter asks for more if the filter keeps few rows. <code>rerank_k</code> in <code>ann_options</code>, or <code>candidates</code> beside a <code>$vector</code> sort, sets another number from <code>LIMIT</code> to 1,000. Partitions that are searched one by one share this number, but each gets at least <code>LIMIT</code>.</li>
+        <li><strong>Change to the filter:</strong> after more than four times as many candidates as expected, and at least 4,000 (<code>MAX_EXCESS</code>).</li>
+        <li><strong>Several partitions:</strong> if few rows match, their vectors are compared directly. Otherwise each partition is searched by itself, and the best rows are merged (<code>NearestInPartitions</code>).</li>
+        <li><strong>Limits:</strong> a vector query needs a <code>LIMIT</code> of 1 to 1,000 and returns one page.</li>
       </ul>
     </div>
   </div>
+  <p class="note" style="max-width:none;">On a table with clustering columns, a query with the JSON index can't use the path <code>_id</code>, restrict the clustering columns, or have <code>DISTINCT</code>, <code>GROUP BY</code> or <code>PER PARTITION LIMIT</code>.</p>
 
   <h2 id="components">File names and rebuilds</h2>
-  <p>JSON index files follow SAI's naming convention. The filename uses the keyspace's SAI version, <code>ga</code> or <code>ja</code>. The JSON index records its own format version in <code>JsonMeta.db</code>, so ordinary SAI indexes can coexist with it.</p>
-  <p>Flushes and compactions create generation 1. Each rebuild uses a higher generation so readers can finish using the old files without confusing them with the new ones.</p>
-  <p>Cassandra writes <code>ColumnComplete.db</code> last. It contains a digest of the index definition, excluding the query-only options <code>sort_paths</code> and <code>vector_column</code>.</p>
+  <p>JSON index files follow SAI's naming convention. The version in the name is the one that SAI uses for new indexes of the keyspace. The JSON index has a format version of its own, which is in <code>JsonMeta.db</code>.</p>
+  <p>Flushes and compactions create generation 1. Each rebuild uses a higher one. So no two builds have files with the same names, and queries can finish with the old files.</p>
+  <p>Cassandra writes <code>ColumnComplete.db</code> last. It has a digest of the index definition. Only <code>vector_column</code> isn't in the digest, because only queries use it. Files with another digest aren't used.</p>
   <p style="font: 500 13px/1.5 var(--font-mono); background: var(--code-bg); padding: 9px 13px; border-radius: 7px; border: 1px solid var(--line); max-width: none;">&lt;sstable&gt;-SAI+&lt;version&gt;+&lt;generation&gt;+&lt;index&gt;+&lt;component&gt;.db</p>
-  <p class="note" style="max-width:none;"><strong>Format versions and byte order:</strong> segment format version 1 (<code>SegmentHead.VERSION = 1</code>) and text format version 1 (<code>TextFormat.VERSION = 1</code>). Multi-byte headers and counters inside JSON index files use little-endian byte order, while sort keys in <code>Keys.db</code> use unsigned big-endian order.</p>
+  <p class="note" style="max-width:none;"><strong>Byte order:</strong> the fields of the blocks and pages below are little-endian. Big-endian are the body of the segment head, the headers and footers of the files, the sortable values in keys and the blocks of the text files.</p>
 
   <div class="tbl">
     <table>
@@ -1385,34 +1415,34 @@ footer {
         <tr><th>Component</th><th>Filename</th><th>Presence</th><th>Integrity check</th><th>Contents</th></tr>
       </thead>
       <tbody>
-        <tr><td><code>JSON_META</code></td><td><code>JsonMeta.db</code></td><td>Always (written before marker)</td><td>24-byte header CRC32 + self-checked checksum pages + footer CRC32</td><td>Segment settings, page checksums and lookup tables for keys, rows and text.</td></tr>
-        <tr><td><code>JSON_KEYS</code></td><td><code>Keys.db</code></td><td>Always</td><td>4 KiB page checksums + footer CRC32</td><td>Sorted JSON paths and typed values, with references to matching rows. Only the keys may be compressed.</td></tr>
-        <tr><td><code>JSON_ROWS</code></td><td><code>Rows.db</code></td><td>Always</td><td>4 KiB page checksums + footer CRC32</td><td>Longer lists of matching row IDs in 256-byte blocks, the shared document list and optional ranks for sparse paths.</td></tr>
-        <tr><td><code>JSON_RANKS</code></td><td><code>Ranks.db</code></td><td>Always</td><td>4 KiB page checksums + footer CRC32</td><td>Per-row sort ranks for common paths and pointers back to the corresponding values in <code>Keys.db</code>.</td></tr>
-        <tr><td><code>JSON_ROW_KEYS</code></td><td><code>RowKeys.db</code></td><td>Always</td><td>Inline <code>CRC32 ^ (offset / 4096)</code> per 4 KiB page + footer CRC32</td><td>Cassandra primary keys, write timestamps, six-byte document hashes and optional partition deletions.</td></tr>
-        <tr><td><code>JSON_TEXT_WORDS</code></td><td><code>TextWords.db</code></td><td>If <code>text_paths</code> set</td><td>4 KiB page checksums + Lucene footer</td><td>Searchable words, grouped into blocks of 128&ndash;254 terms (<code>text.tim</code>).</td></tr>
-        <tr><td><code>JSON_TEXT_ROWS</code></td><td><code>TextRows.db</code></td><td>If <code>text_paths</code> set</td><td>4 KiB page checksums + Lucene footer</td><td>Matching rows, word frequencies and score bounds that let the scorer skip blocks (<code>text.doc</code>).</td></tr>
-        <tr><td><code>JSON_TEXT_LENGTHS</code></td><td><code>TextLengths.db</code></td><td>If <code>text_paths</code> set</td><td>4 KiB page checksums + Lucene footer</td><td>One byte per indexed field length, used to calculate relevance scores (<code>text.nvd</code>).</td></tr>
-        <tr><td><code>COLUMN_COMPLETION_MARKER</code></td><td><code>ColumnComplete.db</code></td><td>Always (written last)</td><td><code>IndexDefinitionDigest</code></td><td>Written last after <code>JsonMeta.db</code> passes full-file verification and directory fsync.</td></tr>
+        <tr><td><code>JSON_META</code></td><td><code>JsonMeta.db</code></td><td>Always</td><td>CRC32 of the head, checksums of all later pages, CRC32 of the file</td><td>The head of the segment, the page checksums of all files and the small lookup tables. Written after the other files with data.</td></tr>
+        <tr><td><code>JSON_KEYS</code></td><td><code>Keys.db</code></td><td>Always</td><td>Page checksums, CRC32 of the file</td><td>Sorted paths and typed values, with references to the matching rows. Only the keys can be compressed.</td></tr>
+        <tr><td><code>JSON_ROWS</code></td><td><code>Rows.db</code></td><td>Always</td><td>Page checksums, CRC32 of the file</td><td>The longer lists of rows in blocks of 256 bytes, the shared list of all documents, and ranks beside the rows of rarer paths.</td></tr>
+        <tr><td><code>JSON_RANKS</code></td><td><code>Ranks.db</code></td><td>Always</td><td>Page checksums, CRC32 of the file</td><td>For common paths the rank of each row, and the places in <code>Keys.db</code> from which a rank leads back to its value.</td></tr>
+        <tr><td><code>JSON_ROW_KEYS</code></td><td><code>RowKeys.db</code></td><td>Always</td><td>Page checksums, CRC32 of the file</td><td>The primary key of each row, with the write time and a six-byte hash of its document, and deletions.</td></tr>
+        <tr><td><code>JSON_TEXT_WORDS</code></td><td><code>TextWords.db</code></td><td>With <code>text_paths</code></td><td>Page checksums, CRC32 of the file in <code>text.meta</code></td><td>The words, up to 128 in a block, with the rows of rarer words beside them.</td></tr>
+        <tr><td><code>JSON_TEXT_ROWS</code></td><td><code>TextRows.db</code></td><td>With <code>text_paths</code></td><td>Page checksums, CRC32 of the file in <code>text.meta</code></td><td>The rows of the other words and how often a row has the word, with score limits that let a search skip blocks.</td></tr>
+        <tr><td><code>JSON_TEXT_LENGTHS</code></td><td><code>TextLengths.db</code></td><td>With <code>text_paths</code></td><td>Page checksums, CRC32 of the file in <code>text.meta</code></td><td>The lengths of the texts, one byte for each.</td></tr>
+        <tr><td><code>COLUMN_COMPLETION_MARKER</code></td><td><code>ColumnComplete.db</code></td><td>Always</td><td>Digest of the index definition</td><td>Written last, after Cassandra has read <code>JsonMeta.db</code> again and synced the directory. A segment without it isn't used.</td></tr>
       </tbody>
     </table>
   </div>
 
   <h2 id="meta-checksums"><code>JsonMeta.db</code> and page checksums</h2>
-  <p><code>JsonMeta.db</code> collects the segment header, checksums and small lookup tables in one file. Cassandra can open a segment without making a separate network request for each table.</p>
-  <p>The checksums come before the data they protect. Each checksum page has its own checksum, so verifying a page never requires Cassandra to read that same page again.</p>
+  <p><code>JsonMeta.db</code> has the head of the segment, all checksums and the small lookup tables in one file. The head has what Cassandra needs to open the segment, also the lengths of the other files. The lookup tables are read when a query needs them.</p>
+  <p>The checksums of the pages of all files are here, and they come before the other tables. Each page of checksums ends with a checksum of its own. So to check a page Cassandra only ever needs one that comes earlier in this file.</p>
 
   <figure>
     <div class="svg-scroll">
       <svg id="svg-meta" viewBox="0 0 980 286" role="img" aria-label="Interactive byte-level layout of JsonMeta.db and a 4 KiB checksum page">
         <!-- Upper bar: JsonMeta.db whole file -->
-        <text x="12" y="20" class="t h">JsonMeta.db — 4 KiB page-aligned file layout (click any region)</text>
+        <text x="12" y="20" class="t h">JsonMeta.db: each part but the footer starts on a 4 KiB page (click any region)</text>
 
         <g class="reg on" data-exp="meta" data-key="head" tabindex="0" role="button">
           <rect x="12" y="32" width="136" height="74" rx="6" class="panel-pri"/>
           <text x="22" y="54" class="t b pri-txt">SegmentHead</text>
-          <text x="22" y="72" class="t mono-sm">"JSIX" v1 (24 B)</text>
-          <text x="22" y="88" class="t xs">+ vints + 4K pad</text>
+          <text x="22" y="72" class="t mono-sm">24 B, "JSIX" first</text>
+          <text x="22" y="88" class="t xs">+ body, padded</text>
         </g>
 
         <g class="reg" data-exp="meta" data-key="checksums" tabindex="0" role="button">
@@ -1424,9 +1454,9 @@ footer {
 
         <g class="reg" data-exp="meta" data-key="textmeta" tabindex="0" role="button">
           <rect x="336" y="32" width="146" height="74" rx="6" class="panel-comp"/>
-          <text x="346" y="54" class="t b comp-txt">Text small parts</text>
-          <text x="346" y="72" class="t mono-sm">text.meta .tmd .nvm</text>
-          <text x="346" y="88" class="t xs">Each 4 KiB aligned</text>
+          <text x="346" y="54" class="t b comp-txt">text.meta</text>
+          <text x="346" y="72" class="t mono-sm">Counts, places</text>
+          <text x="346" y="88" class="t xs">With text_paths</text>
         </g>
 
         <g class="reg" data-exp="meta" data-key="rkdir" tabindex="0" role="button">
@@ -1436,11 +1466,11 @@ footer {
           <text x="498" y="88" class="t xs">+ opt WholeKeys trie</text>
         </g>
 
-        <g class="reg" data-exp="meta" data-key="texttip" tabindex="0" role="button">
+        <g class="reg" data-exp="meta" data-key="texttree" tabindex="0" role="button">
           <rect x="644" y="32" width="94" height="74" rx="6" class="panel-comp"/>
-          <text x="654" y="54" class="t b comp-txt">text.tip</text>
-          <text x="654" y="72" class="t mono-sm">Word index</text>
-          <text x="654" y="88" class="t xs">Optional</text>
+          <text x="654" y="54" class="t b comp-txt">text.tree</text>
+          <text x="654" y="72" class="t mono-sm">Word trie</text>
+          <text x="654" y="88" class="t xs">text_paths</text>
         </g>
 
         <g class="reg" data-exp="meta" data-key="blocks" tabindex="0" role="button">
@@ -1473,23 +1503,23 @@ footer {
         <g class="reg" data-exp="meta" data-key="pc-files" tabindex="0" role="button">
           <rect x="242" y="152" width="510" height="66" rx="6" class="card-ok"/>
           <text x="254" y="173" class="t b ok-txt">Other segment file pages [m..1022]</text>
-          <text x="254" y="191" class="t mono-sm">Keys.db &rarr; Rows.db &rarr; Ranks.db &rarr; TextRows &rarr; TextWords &rarr; TextLengths</text>
-          <text x="254" y="207" class="t xs">Ordered by header entries (excludes self-checked RowKeys.db); unused tail zero-padded</text>
+          <text x="254" y="191" class="t mono-sm">Keys &rarr; Rows &rarr; Ranks &rarr; RowKeys &rarr; TextRows &rarr; TextWords &rarr; TextLengths</text>
+          <text x="254" y="207" class="t xs">In the order of the entries in the head; the unused rest of the last page is zero</text>
         </g>
 
         <g class="reg" data-exp="meta" data-key="pc-self" tabindex="0" role="button">
           <rect x="758" y="152" width="210" height="66" rx="6" class="panel-ok"/>
           <text x="768" y="173" class="t b ok-txt">Self-CRC32 [4092..4095]</text>
           <text x="768" y="191" class="t mono-sm">CRC32([0..4091] || pageIdx)</text>
-          <text x="768" y="207" class="t xs">Detects swaps &amp; bit flips</text>
+          <text x="768" y="207" class="t xs">Also finds a swapped page</text>
         </g>
 
         <!-- Fixed 24-byte SegmentHead detail strip -->
-        <text x="12" y="242" class="t xs">FIXED 24-BYTE SEGMENTHEAD PREFIX (BYTES 0..23, LITTLE-ENDIAN, STABLE ACROSS VERSIONS):</text>
+        <text x="12" y="242" class="t xs">THE FIRST 24 BYTES OF SEGMENTHEAD (LITTLE-ENDIAN):</text>
         <rect x="12" y="250" width="160" height="28" rx="4" class="panel-pri"/>
         <text x="20" y="268" class="t mono-sm">[0..3] MAGIC "JSIX"</text>
         <rect x="178" y="250" width="142" height="28" rx="4" class="panel-pri"/>
-        <text x="186" y="268" class="t mono-sm">[4..7] VERSION = 1</text>
+        <text x="186" y="268" class="t mono-sm">[4..7] version</text>
         <rect x="326" y="250" width="194" height="28" rx="4" class="panel-pri"/>
         <text x="334" y="268" class="t mono-sm">[8..11] headLen (&le;16 MiB)</text>
         <rect x="526" y="250" width="194" height="28" rx="4" class="panel-ok"/>
@@ -1502,10 +1532,10 @@ footer {
   </figure>
 
   <h2 id="keys-blocks"><code>Keys.db</code> blocks and key-only compression</h2>
-  <p>A range query needs to inspect keys at the start and end of the range. For blocks entirely inside the range, every key already matches. Cassandra can read the row references directly.</p>
+  <p>A query for a range of values needs the keys only where the range starts and ends. In the blocks between, every key matches, so Cassandra can take the row references without looking at the keys.</p>
   <p>Each block therefore has two sections.</p>
   <ol>
-    <li><strong>Keys.</strong> The first key is stored in full. Later keys share their common prefix with the previous key. Optional LZ4 or Zstd compression applies only to this section.</li>
+    <li><strong>Keys.</strong> The first key is stored in full. Later keys share their common prefix with the previous key. If the index has the option <code>compression</code>, only this section is compressed.</li>
     <li><strong>Row references.</strong> Each key points to one row, a short list of up to 16 rows, or a longer list in <code>Rows.db</code>. This section stays uncompressed.</li>
   </ol>
 
@@ -1520,7 +1550,7 @@ footer {
 
     <div class="svg-scroll">
       <svg id="svg-keys-comp" class="mode-pane active" viewBox="0 0 980 218" role="img" aria-label="Interactive byte layout of a key-only compressed Keys.db block">
-        <text x="12" y="20" class="t h comp-txt">Compressed Keys.db chunk — packed back-to-back (no separate chunk table)</text>
+        <text x="12" y="20" class="t h comp-txt">Compressed Keys.db block: one follows right after the other, without a table of the blocks</text>
 
         <g class="reg on" data-exp="keys" data-key="storedlen" tabindex="0" role="button">
           <rect x="12" y="34" width="110" height="84" rx="6" class="panel-amb"/>
@@ -1541,8 +1571,8 @@ footer {
         <g class="reg" data-exp="keys" data-key="keyszip" tabindex="0" role="button">
           <rect x="284" y="34" width="234" height="84" rx="6" class="panel-comp"/>
           <text x="294" y="56" class="t b comp-txt">storedKeysLen + Keys</text>
-          <text x="294" y="74" class="t mono-sm">[vint] + LZ4/Zstd (or raw)</text>
-          <text x="294" y="90" class="t xs">Raw if saving &lt; 12.5%</text>
+          <text x="294" y="74" class="t mono-sm">[vint] + compressed (or raw)</text>
+          <text x="294" y="90" class="t xs">Raw if it saves little</text>
           <text x="294" y="105" class="t xs">Boundary range blocks only</text>
         </g>
 
@@ -1567,14 +1597,14 @@ footer {
         <text x="401" y="160" text-anchor="middle" class="t mono-sm comp-txt">Decompressed on demand</text>
 
         <path d="M524,132 L524,142 L968,142 L968,132" class="edge-ok"/>
-        <text x="746" y="160" text-anchor="middle" class="t mono-sm ok-txt">Read raw — interior range blocks skip key decompression</text>
+        <text x="746" y="160" text-anchor="middle" class="t mono-sm ok-txt">Never compressed: enough for the blocks inside a range</text>
 
         <rect x="12" y="176" width="956" height="32" rx="6" class="panel-neu"/>
-        <text x="24" y="196" class="t mono-sm">Key entry: [vint sharedBytes] [vint restLen] [restBytes...] &nbsp;&bull;&nbsp; Block 0 key[0] stores full key with separator = key[0..shared+1]</text>
+        <text x="24" y="196" class="t mono-sm">Key entry: [vint sharedBytes] [vint restLen] [restBytes...] &nbsp;&bull;&nbsp; The first key of a block is there in full (sharedBytes is only a note there)</text>
       </svg>
 
       <svg id="svg-keys-raw" class="mode-pane" viewBox="0 0 980 218" role="img" aria-label="Interactive byte layout of an uncompressed 4 KiB aligned Keys.db block">
-        <text x="12" y="20" class="t h pri-txt">Uncompressed Keys.db block — aligned to multiples of 4,096 B</text>
+        <text x="12" y="20" class="t h pri-txt">Uncompressed Keys.db block: starts at a multiple of 4,096 bytes</text>
 
         <g class="reg on" data-exp="keys" data-key="header" tabindex="0" role="button">
           <rect x="12" y="34" width="166" height="84" rx="6" class="panel-pri"/>
@@ -1596,7 +1626,7 @@ footer {
           <rect x="438" y="34" width="196" height="84" rx="6" class="panel-ok"/>
           <text x="448" y="56" class="t b ok-txt">BlockRows</text>
           <text x="448" y="74" class="t mono-sm">entries &times; rowBytes LE</text>
-          <text x="448" y="90" class="t xs">1&ndash;4 B fixed width</text>
+          <text x="448" y="90" class="t xs">2&ndash;4 B for each key</text>
           <text x="448" y="105" class="t xs">Direct slot lookup</text>
         </g>
 
@@ -1612,28 +1642,28 @@ footer {
           <rect x="868" y="34" width="100" height="84" rx="6" class="panel-neu"/>
           <text x="878" y="56" class="t b">Zero pad</text>
           <text x="878" y="74" class="t mono-sm">to k &times; 4K</text>
-          <text x="878" y="90" class="t xs">1 page I/O</text>
-          <text x="878" y="105" class="t xs">per block</text>
+          <text x="878" y="90" class="t xs">So a block</text>
+          <text x="878" y="105" class="t xs">is one page</text>
         </g>
 
         <rect x="12" y="140" width="956" height="62" rx="6" class="panel-neu"/>
-        <text x="24" y="162" class="t b">Derived path entries (written once per path):</text>
-        <text x="24" y="182" class="t mono-sm">&bull; PATH (kind=5): count, distinctValues, rankColumnOffset (0 if ranks beside rows), firstBlock, lastBlock, blocksOfRanksOffset, list</text>
-        <text x="24" y="197" class="t mono-sm">&bull; MISSING (kind=6): written when 0 &lt; missing &le; pathCount so $exists:false avoids inverting large lists</text>
+        <text x="24" y="162" class="t b">Entries that the writer adds after the values of a path:</text>
+        <text x="24" y="182" class="t mono-sm">&bull; PATH (kind 5): number of rows and of different values; with &gt;16 rows the places of the rank column (0: beside the rows) and of the value blocks; the rows</text>
+        <text x="24" y="197" class="t mono-sm">&bull; MISSING (kind 6): documents without the path, if more than 16 rows have it and at least as many as lack it. Used by sorts</text>
       </svg>
     </div>
     <div class="inspector" id="ins-keys"></div>
   </figure>
 
   <h2 id="rows-ranks"><code>Rows.db</code> and <code>Ranks.db</code></h2>
-  <p><code>Rows.db</code> stores the matching row IDs for a key. Lists longer than 16 rows use 256-byte blocks, except when the key matches every document and can reuse the shared list.</p>
+  <p><code>Rows.db</code> has the rows of the keys with more than 16 rows, in blocks of 256 bytes. A key that all documents have needs no list of its own, because the list of all documents is there once.</p>
   <p>Each block stores its first row ID and the gaps between subsequent IDs. A small set of bookmarks in <code>Keys.db</code> helps Cassandra find the right block without scanning the whole list.</p>
-  <p>A <strong>rank</strong> is a value's position in the sorted list of distinct values for a path. When a path has multiple values and occurs in more than half the rows, <code>Ranks.db</code> stores a rank for each row. Cassandra can sort matching rows without reading every original value.</p>
+  <p>A <strong>rank</strong> is the position of a value among the different values of a path, in their order. If a path has several values, and more than 16 rows and more than half of all rows have it, <code>Ranks.db</code> has the rank of each row. For a rarer path with more than 16 rows, the ranks are beside the rows in <code>Rows.db</code>. So Cassandra can sort matching rows without reading their values.</p>
 
   <figure>
     <div class="svg-scroll">
       <svg id="svg-rows" viewBox="0 0 980 264" role="img" aria-label="Interactive byte layout of Rows.db 256-byte blocks and Ranks.db packed rank columns">
-        <text x="12" y="20" class="t h amb-txt">Rows.db — 256-byte row-ID block (final block trimmed to payload length)</text>
+        <text x="12" y="20" class="t h amb-txt">Rows.db: block of 256 bytes (the last one of a list can be shorter)</text>
 
         <g class="reg on" data-exp="rows" data-key="rl-hdr" tabindex="0" role="button">
           <rect x="12" y="32" width="218" height="74" rx="6" class="panel-amb"/>
@@ -1664,11 +1694,11 @@ footer {
         </g>
 
         <!-- Lower band: Ranks.db PackedNumbers -->
-        <text x="12" y="138" class="t h pri-txt">Ranks.db — per-row rank columns and value block offsets (LE bit stream)</text>
+        <text x="12" y="138" class="t h pri-txt">Ranks.db: ranks of the rows, and where the blocks with their values are</text>
 
         <g class="reg" data-exp="rows" data-key="rk-col" tabindex="0" role="button">
           <rect x="12" y="150" width="464" height="74" rx="6" class="panel-pri"/>
-          <text x="22" y="171" class="t b pri-txt">Dense rank column (when pathCount &gt; rowCount / 2 &amp; values &gt; 1)</text>
+          <text x="22" y="171" class="t b pri-txt">Rank column (path in &gt;16 rows and &gt;half of all rows, values &gt; 1)</text>
           <text x="22" y="189" class="t mono-sm">rowCount &times; ceil(log2(V + 1)) bits (0 = missing, 1..V)</text>
           <text x="22" y="205" class="t xs">Random read at start + ((row &times; bits) &gt;&gt;&gt; 3); max width 56 bits</text>
         </g>
@@ -1680,15 +1710,15 @@ footer {
           <text x="494" y="205" class="t xs">Jumps near rank R in Keys.db to recover the typed sort value</text>
         </g>
 
-        <text x="12" y="248" class="t xs">BOUNDS CHECK: validates first &lt; rowCount, bits &lt; 32, and 56 + gaps&times;bits + (gaps+1)&times;numberBits &le; 2,048 bits before decoding.</text>
+        <text x="12" y="248" class="t xs">CHECK BEFORE A BLOCK IS READ: first row &lt; rowCount, bits &lt; 32, and 56 + gaps&times;bits + (gaps+1)&times;numberBits &le; 2,048 bits.</text>
       </svg>
     </div>
     <div class="inspector" id="ins-rows"></div>
   </figure>
 
   <h2 id="rowkeys"><code>RowKeys.db</code> and <code>WholeKey</code></h2>
-  <p><code>RowKeys.db</code> maps each internal row ID back to its Cassandra primary key, write timestamp and six-byte document hash. Each page begins on a 4,096-byte boundary (growing larger only if one partition key exceeds half a page) and embeds its own checksum (<code>CRC32 ^ (offset / 4096)</code>) in its first four bytes.</p>
-  <p>A compact directory (<code>PagesOfRowKeys</code>) inside <code>JsonMeta.db</code> stores 16 bytes per page so Cassandra can jump straight to a row ID or token. When a single token spans more than two pages, Cassandra also writes an optional <code>WholeKeys</code> trie so lookups do not have to scan across pages.</p>
+  <p><code>RowKeys.db</code> leads from each row of the segment back to its primary key. It also has the write time of the document and a hash of six bytes. The rows are in pages of 4,096 bytes. Only a page with a very long key is longer, by whole pages. The first page of the file has just the file header.</p>
+  <p>The checksums of the pages are in <code>JsonMeta.db</code>, like those of the other files. The table <code>PagesOfRowKeys</code>, also in <code>JsonMeta.db</code>, has 16 bytes for each page. With it Cassandra finds the page of a row or a token. If more than two pages can have the rows of a token, there is a trie as well (<code>WholeKeys</code>), so that a look-up in a large partition doesn't go through its pages one by one.</p>
 
   <figure>
     <div class="ctrl-row">
@@ -1701,14 +1731,14 @@ footer {
 
     <div class="svg-scroll">
       <svg id="svg-rk-plain" class="mode-pane active" viewBox="0 0 980 218" role="img" aria-label="Plain RowKeys.db 4 KiB page layout and WholeKey encoding">
-        <text x="12" y="20" class="t h ok-txt">RowKeys.db — plain table 4 KiB self-checked page (FLAG_HAS_CLUSTERINGS = 0)</text>
+        <text x="12" y="20" class="t h ok-txt">RowKeys.db: page of a table without clustering columns</text>
 
         <g class="reg on" data-exp="rk" data-key="rk-hdr" tabindex="0" role="button">
           <rect x="12" y="34" width="214" height="84" rx="6" class="panel-ok"/>
-          <text x="22" y="54" class="t b ok-txt">26-byte page header</text>
-          <text x="22" y="72" class="t mono-sm">[0..3] CRC32 ^ pageIdx</text>
-          <text x="22" y="88" class="t mono-sm">[4..15] len, firstRow, r, p</text>
-          <text x="22" y="104" class="t mono-sm">[16..25] minTs, tB, flags</text>
+          <text x="22" y="54" class="t b ok-txt">22-byte page header</text>
+          <text x="22" y="72" class="t mono-sm">[0..7] length, firstRow</text>
+          <text x="22" y="88" class="t mono-sm">[8..11] rows, partitions</text>
+          <text x="22" y="104" class="t mono-sm">[12..21] minTs, tB, flags</text>
         </g>
 
         <g class="reg" data-exp="rk" data-key="rk-plainrows" tabindex="0" role="button">
@@ -1737,20 +1767,20 @@ footer {
 
         <g class="reg" data-exp="rk" data-key="rk-wholekey" tabindex="0" role="button">
           <rect x="12" y="138" width="956" height="64" rx="6" class="panel-neu"/>
-          <text x="24" y="159" class="t b">WholeKey byte-comparable encoding (used for segment bounds and optional WholeKeys trie):</text>
+          <text x="24" y="159" class="t b">WholeKey: the place of a row as bytes that sort like the table (for the bounds of a segment and the WholeKeys trie)</text>
           <text x="24" y="178" class="t mono-sm">[token ^ Long.MIN_VALUE (8 B BE)] [escaped PK: 0x00 &rarr; 0x00 0x01] [terminator 0x00 0x00] [byte-comparable clustering]</text>
-          <text x="24" y="194" class="t xs">End-of-partition sentinel replaces final 0x00 with 0x01 (0x00 0x01), sorting after all clusterings of that partition and before the next partition.</text>
+          <text x="24" y="194" class="t xs">With 0x01 in place of the last 0x00 it is the place after all rows of the partition and before the next one.</text>
         </g>
       </svg>
 
       <svg id="svg-rk-clustered" class="mode-pane" viewBox="0 0 980 218" role="img" aria-label="Clustered RowKeys.db 4 KiB page layout">
-        <text x="12" y="20" class="t h comp-txt">RowKeys.db — clustered table 4 KiB page (FLAG_HAS_CLUSTERINGS = 2, opt FLAG_CONTINUED / FLAG_HAS_DELETIONS)</text>
+        <text x="12" y="20" class="t h comp-txt">RowKeys.db: page of a table with clustering columns</text>
 
         <g class="reg on" data-exp="rk" data-key="rk-hdr" tabindex="0" role="button">
           <rect x="12" y="34" width="166" height="86" rx="6" class="panel-ok"/>
-          <text x="20" y="54" class="t b ok-txt">26 B header</text>
-          <text x="20" y="72" class="t mono-sm">CRC32 ^ pageIdx</text>
-          <text x="20" y="88" class="t mono-sm">len, r, p, minTs</text>
+          <text x="20" y="54" class="t b ok-txt">22 B header</text>
+          <text x="20" y="72" class="t mono-sm">length, firstRow</text>
+          <text x="20" y="88" class="t mono-sm">counts, minTs, tB</text>
           <text x="20" y="104" class="t mono-sm">flags: C | K | D</text>
         </g>
 
@@ -1786,25 +1816,90 @@ footer {
           <text x="734" y="104" class="t xs">Binary search on restart points</text>
         </g>
 
-        <g class="reg" data-exp="rk" data-key="rk-wholekey" tabindex="0" role="button">
+        <g class="reg" data-exp="rk" data-key="rk-check" tabindex="0" role="button">
           <rect x="12" y="138" width="956" height="64" rx="6" class="panel-neu"/>
-          <text x="24" y="159" class="t b">Page verification and single-retry recovery:</text>
-          <text x="24" y="178" class="t mono-sm">Validates offset alignment, length % 4096 == 0, length &le; maxPageBytes, length &le; end - place, and CRC32 ^ pageIdx.</text>
-          <text x="24" y="194" class="t xs">On mismatch, discards the cached chunk and retries once directly from storage before reporting file damage.</text>
+          <text x="24" y="159" class="t b">What Cassandra checks before it uses a page:</text>
+          <text x="24" y="178" class="t mono-sm">The CRC32 from JsonMeta.db. place and length are multiples of 4,096. length &le; maxPageBytes and &le; end - place.</text>
+          <text x="24" y="194" class="t xs">maxPageBytes, the length of the longest page, is in the head. Flags: C continued from the page before, K has clusterings, D has deletions.</text>
         </g>
       </svg>
     </div>
     <div class="inspector" id="ins-rk"></div>
   </figure>
 
-  <h2 id="window-scorer">Ranked text search</h2>
-  <p>With <code>text_paths</code>, Cassandra splits selected strings into searchable words. It records which rows contain each word, how often the word occurs and the length of the field. BM25 uses this information to rank matches.</p>
-  <p>Three files hold the search data. <code>TextWords.db</code> lists the words, <code>TextRows.db</code> identifies matching rows and records word frequencies, and <code>TextLengths.db</code> stores field lengths. The smaller lookup tables live in <code>JsonMeta.db</code>.</p>
-  <p>Cassandra uses Lucene's file formats for these structures and reads them through its own storage and checksum machinery.</p>
+  <h2 id="text-files">Text files</h2>
+  <p>With <code>text_paths</code>, Cassandra cuts the strings at these paths into words. For each word it stores the rows that have it and how often each text has it, and for each text its length. The files hold the words of all text paths together. Each word has the number of its path in front of it.</p>
+  <p>There are three files of their own and two small parts of <code>JsonMeta.db</code>. The blocks of words and the lists of rows are formats of SAI's own code. No file has a format of Lucene. The analyzers that cut a text into words come from there, and so does the way to write a length in one byte. A memtable keeps its words in memory in another form, until a flush writes these files.</p>
 
   <figure>
     <div class="svg-scroll">
-      <svg viewBox="0 0 980 326" role="img" aria-label="How Cassandra fetches missing word data, skips low-scoring blocks in 4,096-row windows, and keeps the top ranked matches">
+      <svg id="svg-text" viewBox="0 0 980 366" role="img" aria-label="Interactive layout of a word block in TextWords.db, a list of rows in TextRows.db, the lengths in TextLengths.db and the text parts of JsonMeta.db">
+        <text x="12" y="20" class="t h comp-txt">TextWords.db: block of up to 128 words, about 4 KiB</text>
+        <g class="reg on" data-exp="text" data-key="tx-hdr" tabindex="0" role="button">
+          <rect x="12" y="32" width="176" height="74" rx="6" class="panel-comp"/>
+          <text x="22" y="53" class="t b comp-txt">8-byte block header</text>
+          <text x="22" y="71" class="t mono-sm">words, flags</text>
+          <text x="22" y="87" class="t mono-sm">2 section lengths</text>
+        </g>
+        <g class="reg" data-exp="text" data-key="tx-words" tabindex="0" role="button">
+          <rect x="194" y="32" width="344" height="74" rx="6" class="panel-pri"/>
+          <text x="204" y="53" class="t b pri-txt">Words</text>
+          <text x="204" y="71" class="t mono-sm">[path number (2 B)] [word], sorted</text>
+          <text x="204" y="87" class="t xs">Shared start left out; every 8th word can be read alone</text>
+        </g>
+        <g class="reg" data-exp="text" data-key="tx-refs" tabindex="0" role="button">
+          <rect x="544" y="32" width="424" height="74" rx="6" class="panel-ok"/>
+          <text x="554" y="53" class="t b ok-txt">Rows of the words</text>
+          <text x="554" y="71" class="t mono-sm">1 row | short list | place in TextRows.db</text>
+          <text x="554" y="87" class="t xs">A short list has up to 128 rows and 256 bytes</text>
+        </g>
+
+        <text x="12" y="134" class="t h amb-txt">TextRows.db: list of rows of one word</text>
+        <g class="reg" data-exp="text" data-key="tx-rows" tabindex="0" role="button">
+          <rect x="12" y="146" width="470" height="74" rx="6" class="panel-amb"/>
+          <text x="22" y="167" class="t b amb-txt">Blocks of 128 rows</text>
+          <text x="22" y="185" class="t mono-sm">row gaps (bit-packed) | frequencies</text>
+          <text x="22" y="201" class="t xs">One byte is enough if the word is once in each text of the block</text>
+        </g>
+        <g class="reg" data-exp="text" data-key="tx-skip" tabindex="0" role="button">
+          <rect x="488" y="146" width="480" height="74" rx="6" class="panel-vec"/>
+          <text x="498" y="167" class="t b vec-txt">Table to skip blocks (if there are 2 or more)</text>
+          <text x="498" y="185" class="t mono-sm">last row, place, up to 3 (frequency, length) pairs</text>
+          <text x="498" y="201" class="t xs">In groups of 8 blocks; from 16 blocks on with coarser levels above</text>
+        </g>
+
+        <text x="12" y="248" class="t h pri-txt">TextLengths.db, and the text parts of JsonMeta.db</text>
+        <g class="reg" data-exp="text" data-key="tx-len" tabindex="0" role="button">
+          <rect x="12" y="260" width="316" height="74" rx="6" class="panel-pri"/>
+          <text x="22" y="281" class="t b pri-txt">TextLengths.db</text>
+          <text x="22" y="299" class="t mono-sm">1 byte for each row and path</text>
+          <text x="22" y="315" class="t xs">Rare paths: only the rows with a text</text>
+        </g>
+        <g class="reg" data-exp="text" data-key="tx-tree" tabindex="0" role="button">
+          <rect x="334" y="260" width="314" height="74" rx="6" class="panel-comp"/>
+          <text x="344" y="281" class="t b comp-txt">text.tree</text>
+          <text x="344" y="299" class="t mono-sm">trie: start of a word &rarr; its block</text>
+          <text x="344" y="315" class="t xs">Not needed if there is only one block</text>
+        </g>
+        <g class="reg" data-exp="text" data-key="tx-meta" tabindex="0" role="button">
+          <rect x="654" y="260" width="314" height="74" rx="6" class="panel-neu"/>
+          <text x="664" y="281" class="t b">text.meta</text>
+          <text x="664" y="299" class="t mono-sm">counts by path, places, CRC32s</text>
+          <text x="664" y="315" class="t xs">Hash of the text paths and index analyzers</text>
+        </g>
+        <text x="12" y="356" class="t xs">EACH OF THE THREE FILES STARTS WITH A 16-BYTE HEADER AND ENDS WITH A 16-BYTE FOOTER.</text>
+      </svg>
+    </div>
+    <div class="inspector" id="ins-text"></div>
+  </figure>
+
+  <h2 id="window-scorer">Ranked text search</h2>
+  <p>A search with <code>$search</code> gives each matching text a score with BM25, the usual formula for ranked text. It depends on how rare a word is, how often the text has it and how long the text is. The score of a row is the sum over the words of the query. If several paths have a word, or it has several forms, the best one counts.</p>
+  <p>Only the best rows are wanted, so Cassandra avoids computing most of the scores. In a segment on disk it normally goes through windows of up to 4,096 rows and skips blocks that can't have a row that is good enough.</p>
+
+  <figure>
+    <div class="svg-scroll">
+      <svg viewBox="0 0 980 326" role="img" aria-label="How Cassandra reads the words, skips blocks with low scores in windows of 4,096 rows, and keeps the best matches">
         <defs>
           <marker id="ws-comp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-comp"/></marker>
           <marker id="ws-pri" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L9 5L0 9z" class="mk-pri"/></marker>
@@ -1816,21 +1911,21 @@ footer {
         <rect x="12" y="14" width="218" height="298" rx="9" class="panel-pri"/>
         <text x="24" y="36" class="t h pri-txt">1. Fetch missing word data</text>
         <rect x="24" y="48" width="194" height="68" rx="6" class="card-pri"/>
-        <text x="34" y="67" class="t b">Check the cache first</text>
-        <text x="34" y="84" class="t mono-sm">Reads cached pages first</text>
-        <text x="34" y="100" class="t xs">Collects misses before I/O</text>
+        <text x="34" y="67" class="t b">Try with what is there</text>
+        <text x="34" y="84" class="t mono-sm">Pages in memory first</text>
+        <text x="34" y="100" class="t xs">Then ask for all that is missing</text>
 
         <rect x="24" y="128" width="194" height="82" rx="6" class="card-neu"/>
         <text x="34" y="147" class="t b">Batch reads across files</text>
         <text x="34" y="164" class="t mono-sm">1. Word blocks (TextWords)</text>
-        <text x="34" y="180" class="t mono-sm">2. Skip tables (TextRows)</text>
-        <text x="34" y="196" class="t mono-sm">3. Row lists &amp; TextLengths</text>
+        <text x="34" y="180" class="t mono-sm">2. Tables to skip blocks</text>
+        <text x="34" y="196" class="t mono-sm">3. Row lists and lengths</text>
 
         <rect x="24" y="222" width="194" height="78" rx="6" class="card-amb"/>
-        <text x="34" y="241" class="t b">When to apply JSON filter</text>
-        <text x="34" y="258" class="t mono-sm">&le;1/64 rows: score directly</text>
-        <text x="34" y="274" class="t mono-sm">&le;1/3 rows: mark window</text>
-        <text x="34" y="290" class="t mono-sm">&gt;1/3 rows: filter at end</text>
+        <text x="34" y="241" class="t b">When to ask the filter</text>
+        <text x="34" y="258" class="t mono-sm">Very cheap: it leads</text>
+        <text x="34" y="274" class="t mono-sm">Cheap: before scoring</text>
+        <text x="34" y="290" class="t mono-sm">Otherwise: at the end</text>
 
         <!-- Stage 2: Skip blocks and score candidates -->
         <rect x="252" y="14" width="466" height="298" rx="9" class="panel-comp"/>
@@ -1838,28 +1933,28 @@ footer {
 
         <rect x="264" y="48" width="442" height="58" rx="6" class="card-comp"/>
         <text x="276" y="67" class="t b">Estimate each word's maximum score</text>
-        <text x="276" y="84" class="t mono-sm">Splits words into leading and secondary groups by score bound</text>
-        <text x="276" y="98" class="t xs">Skips blocks whose combined ceiling cannot beat the current cutoff</text>
+        <text x="276" y="84" class="t mono-sm">Words that together can't reach the cutoff don't lead</text>
+        <text x="276" y="98" class="t xs">Skips blocks that can't have a row above the cutoff</text>
 
         <rect x="264" y="118" width="214" height="94" rx="6" class="card-neu"/>
         <text x="276" y="137" class="t b">Score leading words</text>
-        <text x="276" y="154" class="t mono-sm">Window = 4,096 rows (64 longs)</text>
-        <text x="276" y="170" class="t mono-sm">Checks filter mark before</text>
-        <text x="276" y="185" class="t mono-sm">computing BM25 score</text>
-        <text x="276" y="201" class="t xs">Short lists (&le;128) grouped</text>
+        <text x="276" y="154" class="t mono-sm">Window of 4,096 rows</text>
+        <text x="276" y="170" class="t mono-sm">Tests the filter mark before</text>
+        <text x="276" y="185" class="t mono-sm">it computes a score</text>
+        <text x="276" y="201" class="t xs">Short lists (&le;128) read together</text>
 
         <rect x="492" y="118" width="214" height="94" rx="6" class="card-neu"/>
         <text x="504" y="137" class="t b">Fast BM25 score tables</text>
         <text x="504" y="154" class="t mono-sm">freq &lt; 8 &times; 256 length codes</text>
-        <text x="504" y="170" class="t mono-sm">Precomputed if df &ge; 16,384</text>
+        <text x="504" y="170" class="t mono-sm">For words in &ge; 16,384 rows</text>
         <text x="504" y="185" class="t mono-sm">Reads lengths in 512 B slices</text>
-        <text x="504" y="201" class="t xs">Single-word skips block pass</text>
+        <text x="504" y="201" class="t xs">One word alone: skips whole levels</text>
 
         <rect x="264" y="224" width="442" height="76" rx="6" class="card-ok"/>
         <text x="276" y="243" class="t b ok-txt">Check remaining words only on promising rows</text>
-        <text x="276" y="260" class="t mono-sm">Keeps rows whose score plus remaining bounds exceeds the cutoff</text>
-        <text x="276" y="276" class="t mono-sm">Advances secondary words in descending weight order</text>
-        <text x="276" y="291" class="t xs">Stops scoring a row as soon as its best possible score falls below cutoff</text>
+        <text x="276" y="260" class="t mono-sm">Keeps rows that can still get above the cutoff</text>
+        <text x="276" y="276" class="t mono-sm">Next comes the word that can add the most for its rows</text>
+        <text x="276" y="291" class="t xs">Drops a row as soon as its best possible score is too low</text>
 
         <!-- Stage 3: Keep the best matches -->
         <rect x="740" y="14" width="228" height="298" rx="9" class="panel-ok"/>
@@ -1874,8 +1969,8 @@ footer {
         <rect x="752" y="138" width="204" height="76" rx="6" class="card-neu"/>
         <text x="762" y="157" class="t b">Batch primary-key reads</text>
         <text x="762" y="174" class="t mono-sm">Merges surviving matches</text>
-        <text x="762" y="190" class="t xs">Reads RowKeys.db only for</text>
-        <text x="762" y="204" class="t xs">rows above the final cutoff</text>
+        <text x="762" y="190" class="t xs">Reads the keys only of rows</text>
+        <text x="762" y="204" class="t xs">that reach the cutoff</text>
 
         <rect x="752" y="228" width="204" height="72" rx="6" class="card-pri"/>
         <text x="762" y="247" class="t b">Verify against the table</text>
@@ -1888,33 +1983,37 @@ footer {
         <line x1="718" y1="164" x2="738" y2="164" class="edge-ok" marker-end="url(#ws-ok)"/>
       </svg>
     </div>
-    <figcaption>The scorer processes 4,096 rows at a time and skips blocks whose best possible result cannot beat the current cutoff.</figcaption>
+    <figcaption>The cutoff is the lowest score that is still wanted. It can rise as matches are found, and all segments share it.</figcaption>
   </figure>
 
   <div class="two-col">
     <div class="mini-card">
-      <h4>Codec details and future layout</h4>
-      <p><strong>Current format (text format version 1, <code>TextFormat.VERSION = 1</code>).</strong> Word files use <code>Lucene90PostingsFormat(128, 254)</code> (blocks of 128&ndash;254 words for a compact word index, and 128-row posting lists with multi-level score bounds) and <code>Lucene90NormsFormat</code> (1-byte <code>SmallFloat.intToByte4</code> field lengths, exact up to 40 tokens and rounded down above). Four small metadata tables (<code>text.meta</code>, <code>text.tmd</code>, <code>text.nvm</code>, <code>text.tip</code>) are packed inside <code>JsonMeta.db</code>.</p>
-      <p><strong>Future work.</strong> A proposed unified <code>JA</code> text layout can share page-aligned 4,092-byte CRC32C framing and bit-packed postings across both SAI and JSON word files, distinguished by <code>SegmentHead.textVersion</code>.</p>
+      <h4>When the filter is asked</h4>
+      <ul>
+        <li><strong>The filter leads</strong> if it is cheap. To go through its rows must cost at most 1/64 of the rows of the segment, and at most the rows divided by the number of words that are looked for. Cassandra then only computes scores for the rows of the filter, and there are no windows.</li>
+        <li><strong>The filter goes first</strong> if that costs at most a third of the rows, and no more than there are rows with the words. Its rows are marked in the window before the scores are computed.</li>
+        <li><strong>The filter goes last</strong> in the other cases. Only the rows with a good score are tested.</li>
+      </ul>
     </div>
     <div class="mini-card">
-      <h4>Scoring details</h4>
+      <h4>What can save time in a window</h4>
       <ul>
-        <li><strong>Configuration:</strong> <code>cassandra.index.json.search_in_windows</code> enables the 4,096-row window scorer (<code>WindowScorer</code>).</li>
-        <li><strong>Filter cutoffs:</strong> filters keeping at most 1 in 64 rows score those rows directly; filters keeping more than 1 in 64 and at most 1 in 3 mark matching rows in the window bitset before scoring; wider filters apply after scoring.</li>
-        <li><strong>Fast-path thresholds:</strong> reads field lengths in 512-byte slices (<code>PathLengths</code>), groups short posting lists of at most 128 rows (<code>ShortLists</code>), and precomputes <code>[8 freq][256 length codes]</code> tables for words occurring in at least 16,384 documents.</li>
+        <li><strong>Lengths:</strong> for a word that at least 1 of 32 rows has, the lengths are read 512 at a time, if the path has one for each row.</li>
+        <li><strong>Score tables:</strong> for a word in at least 16,384 rows, the parts of the score are computed once for all 256 lengths and frequencies below 8.</li>
+        <li><strong>Short lists:</strong> if a word has several forms or paths, those in at most 128 rows are read once and put together by their place in the segment, unless the filter goes first.</li>
       </ul>
     </div>
   </div>
 
-  <h2 id="storage-integrity">Remote storage and page checksums</h2>
-  <p>Index files may live on remote storage. Cassandra uses the file lengths recorded in the segment header to avoid a separate request for each file. It combines nearby reads and requests the corresponding checksums at the same time.</p>
-  <p><strong>Cached reads.</strong> Cassandra verifies each 4 KiB page before putting it in the shared cache. If verification fails, it reads directly from storage once more. A second failure reports damage.</p>
-  <p><strong>Memory-mapped reads.</strong> Cassandra verifies each page the first time it is accessed. One bit per page records which pages have passed verification.</p>
-  <p><strong>Pages with their own checksums.</strong> The segment header and <code>RowKeys.db</code> pages carry their checksums directly. On failure, Cassandra discards the suspect cached data and retries once.</p>
+  <h2 id="storage-integrity">Reading and checking pages</h2>
+  <p>Cassandra compares every page of 4 KiB with its CRC32 before a search uses it. How that works depends on how the files are read. The setting <code>cassandra.index.json.mapped</code> decides it for the files without words. The files with the words follow <code>disk_access_mode</code>.</p>
+  <p><strong>Memory-mapped files.</strong> This is the default for the files without words. A page is compared when it is used for the first time after the file was opened. One bit for each page remembers that. If its checksum doesn't match, the file counts as damaged.</p>
+  <p><strong>Files read through the chunk cache.</strong> A page is compared before it goes into the cache, so the cache only has pages with a matching checksum. If the checksum doesn't match, Cassandra reads the page again at once, because the file can be sound and only the read was bad. If the second read doesn't match either, the file counts as damaged.</p>
+  <p><strong>The head of the segment.</strong> It has a checksum of its own and is read without the cache, also up to two times.</p>
 
   <div class="callout">
-    <p><strong>Storage reference.</strong> Every segment file opens through <code>StorageProvider</code>, works through <code>ChunkCache</code> without <code>mmap</code>, and never mutates in place. Nearby cold reads within 32 KiB (<code>MAX_GAP</code>) are combined, with in-flight prefetch bytes capped at <code>ChunkCache.capacity() / 64</code>. Opening a segment invalidates any stale cached pages for its path so a reused generation after a drop cannot serve old bytes. <code>nodetool verify -f</code> verifies the whole-file checksum of every component and validates every word file.</p>
+    <p><strong>Reads ahead.</strong> With the chunk cache, a search asks for the pages that are missing before it needs them, together with their checksums, and in several segments at the same time. Pages of one file that are near each other, with a gap of at most 32 KiB (<code>MAX_GAP</code>), can be read at once. What isn't there in time is read when the search needs it. One search never has more than a 64th of the cache on its way.</p>
+    <p style="margin-top:8px;"><strong>Files never change.</strong> No file of a segment is changed after it was written. <code>nodetool verify -f</code> compares the checksums of whole files, also those with the words. The quick mode leaves that out.</p>
   </div>
 
   <h2 id="compaction-lifecycle">Compaction and failure handling</h2>
@@ -1935,10 +2034,10 @@ footer {
         <text x="24" y="36" class="t h pri-txt">1. Reuse existing entries</text>
         <rect x="24" y="48" width="252" height="46" rx="6" class="card-pri"/>
         <text x="34" y="67" class="t b">Surviving input segments</text>
-        <text x="34" y="84" class="t mono-sm">Matched by key, time and 6 B hash</text>
+        <text x="34" y="84" class="t mono-sm">Same key, write time and hash</text>
         <rect x="24" y="104" width="252" height="46" rx="6" class="card-amb"/>
         <text x="34" y="123" class="t b">Unmatched documents only</text>
-        <text x="34" y="140" class="t mono-sm">Parsed and spilled to temp parts</text>
+        <text x="34" y="140" class="t mono-sm">Parsed, on disk if too many</text>
         <rect x="24" y="160" width="252" height="40" rx="6" class="card-neu"/>
         <text x="34" y="177" class="t b">Input-to-output row map</text>
         <text x="34" y="192" class="t xs">Drops deleted or replaced rows</text>
@@ -1948,24 +2047,24 @@ footer {
         <rect x="328" y="48" width="296" height="68" rx="6" class="card-amb"/>
         <text x="338" y="67" class="t b">Single-pass key merge</text>
         <text x="338" y="84" class="t mono-sm">Tracks shared prefixes across inputs</text>
-        <text x="338" y="100" class="t xs">Splits output across non-overlapping SSTables</text>
+        <text x="338" y="100" class="t xs">Writes the segments of all outputs together</text>
         <rect x="328" y="126" width="296" height="74" rx="6" class="card-neu"/>
-        <text x="338" y="145" class="t b">Word merge and spill limit</text>
+        <text x="338" y="145" class="t b">Words and temporary parts</text>
         <text x="338" y="162" class="t mono-sm">Merges word lists without re-analyzing</text>
-        <text x="338" y="178" class="t mono-sm">Folds temp parts at 256 (MERGED_PARTS)</text>
-        <text x="338" y="193" class="t xs">Damaged input stops merge; rebuilds from table</text>
+        <text x="338" y="178" class="t mono-sm">Merges temporary parts by 256</text>
+        <text x="338" y="193" class="t xs">Damaged input: built again from the table</text>
 
         <rect x="664" y="14" width="304" height="198" rx="8" class="panel-ok"/>
         <text x="676" y="36" class="t h ok-txt">3. Make the new indexes available</text>
         <rect x="676" y="48" width="280" height="68" rx="6" class="card-ok"/>
         <text x="686" y="67" class="t b">Reference-counted snapshot</text>
         <text x="686" y="84" class="t mono-sm">Publishes all output segments together</text>
-        <text x="686" y="100" class="t xs">Precomputes overlapping segment links</text>
+        <text x="686" y="100" class="t xs">Knows which segments overlap</text>
         <rect x="676" y="126" width="280" height="74" rx="6" class="card-neu"/>
-        <text x="686" y="145" class="t b">Old-generation cleanup</text>
-        <text x="686" y="162" class="t mono-sm">Coordinates with streaming and TOC</text>
-        <text x="686" y="178" class="t mono-sm">Old files deleted after last reader ends</text>
-        <text x="686" y="193" class="t xs">Replaced-row bitsets saved alongside</text>
+        <text x="686" y="145" class="t b">Files of the last build</text>
+        <text x="686" y="162" class="t mono-sm">Waits for streams of the SSTable</text>
+        <text x="686" y="178" class="t mono-sm">Deleted when no query uses them</text>
+        <text x="686" y="193" class="t xs">Only after a rebuild</text>
 
         <line x1="288" y1="112" x2="313" y2="112" class="edge-amb" marker-end="url(#cm-amb)"/>
         <line x1="636" y1="112" x2="661" y2="112" class="edge-ok" marker-end="url(#cm-ok)"/>
@@ -1981,18 +2080,18 @@ footer {
         <tr><th>Situation</th><th>Cassandra's response</th></tr>
       </thead>
       <tbody>
-        <tr><td><strong>Invalid length or count in a file</strong></td><td>Readers check stored lengths, offsets and bit counts against file bounds before allocating buffers. <code>SegmentHead</code> bounds header size to <code>24 B .. 16 MiB</code>; <code>Keys.db</code> checks <code>0 &lt; stored &le; maxChunkLength</code> and file end; <code>RowKeys.db</code> checks 4 KiB alignment, <code>&le; maxPageBytes</code> and file end; <code>Rows.db</code> checks <code>bits &lt; 32</code> and <code>&le; 2,048</code> bits per block.</td></tr>
-        <tr><td><strong>Queries running during a rebuild</strong></td><td>Queries hold a reference-counted snapshot of the previous generation and finish reading those files. New queries switch to the higher generation as soon as it is published, and the old files are deleted once the last reader releases them.</td></tr>
-        <tr><td><strong>Damaged input index during compaction</strong></td><td>Every merge scan checks page checksums across <code>Keys.db</code>, <code>Rows.db</code>, <code>JsonMeta.db</code>, word files and <code>RowKeys.db</code>. If an input index is damaged, Cassandra discards the partial output index, lets the SSTable compaction finish and rebuilds the index from the base SSTable data.</td></tr>
-        <tr><td><strong>Disk headroom during a rebuild</strong></td><td>Because a rebuild writes a higher generation while existing readers keep the previous files open, rebuilding an index needs space for both generations until active queries finish (or until compaction when immutable component retention is enabled).</td></tr>
-        <tr><td><strong>Reporting damaged files</strong></td><td>Server logs and <code>CorruptSSTableException</code> record the damaged filename and byte offset for operators. Errors sent to CQL clients (<code>ExpensiveSearch</code>, <code>InvalidRequestException</code>, <code>InvalidExpressionException</code>) omit filenames and storage paths.</td></tr>
-        <tr><td><strong>Newer format version on disk</strong></td><td>If a node sees a higher segment format version (<code>SegmentHead.VERSION</code>) or text format version (<code>TextFormat.VERSION</code>) than it supports, it refuses the segment as coming from a newer release without marking it corrupt or deleting its files.</td></tr>
+        <tr><td><strong>A length or count in a file can't be right</strong></td><td>Cassandra compares lengths, places and numbers of bits with the file before it uses them. The head has at most 16 MiB. A compressed block isn't longer than the longest one that the head names. A page of row keys is a multiple of 4 KiB and ends before the file does.</td></tr>
+        <tr><td><strong>Queries during a rebuild</strong></td><td>A query keeps the segments it started with until it ends. Later queries use the new files. The old ones are deleted when no query uses them.</td></tr>
+        <tr><td><strong>Damaged index found by a query</strong></td><td>The node writes the name of the file to its log and normally builds the segment again in the background. Queries go on if enough other replicas have a sound index for the consistency level. Some queries can fail until the coordinators know of the damage.</td></tr>
+        <tr><td><strong>Damaged index found by a compaction</strong></td><td>The compaction goes on. It parses the documents whose entries it can't use. If the merge can't be finished, the unfinished index files are discarded, and the segments of the new SSTables are built from their documents.</td></tr>
+        <tr><td><strong>Disk space for a rebuild</strong></td><td>The files of the last build stay until the new ones are used and no query needs them. Leave room for both.</td></tr>
+        <tr><td><strong>Who sees the file name</strong></td><td>The log names the damaged file. The error that a client gets doesn't.</td></tr>
       </tbody>
     </table>
   </div>
 
   <footer>
-    Cassandra 5.0 JSON index format reference (segment format version 1, text format version 1). Inline SVG and JavaScript. Optional Google Fonts with system-font fallbacks.
+    JSON index of Cassandra, as in commit 92c1194d4bc of 28 December 2026. For how to use it, see the <a href="https://jeremiahdjordan.github.io/json-search-examples/">user guide</a>. How the design was chosen is on <a href="../#json-index-history">four older pages</a>.
   </footer>
 </main>
 </div>
@@ -2048,7 +2147,7 @@ footer {
       steps: [
         {
           title: 'Step 1: Parse the document',
-          body: 'Extract field values, searchable words and a six-byte hash before locking the memtable.',
+          body: 'Take the values, the words and a six-byte hash out of the document, normally before the memtable is locked.',
           nodes: { 'n-client': 'pri', 'n-planner': 'pri' },
           edges: [{ id: 'e-client-planner', tone: 'pri', label: 'Parsed fields & words' }],
           hud: ['Extract fields & words', 'Write request', 'Size & depth limits']
@@ -2064,30 +2163,30 @@ footer {
           hud: ['Update memtable & flush', 'In-memory index', 'Key, time & hash match']
         },
         {
-          title: 'Step 3: Write the index files',
-          body: 'Merge the in-memory entries into files for keys, matching rows, sort ranks and primary keys.',
+          title: 'Step 3: Write the text files',
+          body: 'Write the words, their rows and the lengths of the texts. A text is only analyzed again if its document has no matching entry. This step is left out without text_paths.',
+          nodes: { 'n-merge': 'comp', 'n-text': 'comp', 'n-meta': 'ok' },
+          edges: [
+            { id: 'e-merge-text', tone: 'comp', label: 'Word & length files' },
+            { id: 'e-merge-meta', tone: 'ok', label: 'text.meta & text.tree' }
+          ],
+          hud: ['Merge word & length files', 'Sequential disk output', '1,023 CRCs + self-CRC']
+        },
+        {
+          title: 'Step 4: Write the other files',
+          body: 'Write the in-memory entries to the files with the keys, their rows, the ranks and the primary keys. Only a document without a matching entry is parsed again. The checksums of all pages go into JsonMeta.db.',
           nodes: { 'n-merge': 'pri', 'n-keys': 'comp', 'n-rows': 'amb', 'n-ranks': 'amb', 'n-rowkeys': 'ok' },
           edges: [
             { id: 'e-merge-keys', tone: 'comp', label: 'Key blocks' },
             { id: 'e-merge-rows', tone: 'amb', label: '256-byte row lists' },
             { id: 'e-merge-ranks', tone: 'amb', label: 'Sort ranks' },
-            { id: 'e-keys-rowkeys', tone: 'ok', label: 'Primary-key pages' }
+            { id: 'e-merge-rowkeys', tone: 'ok', label: 'Primary-key pages' }
           ],
-          hud: ['Single-pass segment write', 'Sequential disk output', '4 KiB page checksums']
-        },
-        {
-          title: 'Step 4: Write the text index',
-          body: 'Merge existing word lists and field lengths without analyzing the documents again. Record page checksums.',
-          nodes: { 'n-merge': 'comp', 'n-text': 'comp', 'n-meta': 'ok' },
-          edges: [
-            { id: 'e-merge-text', tone: 'comp', label: 'Word & length files' },
-            { id: 'e-merge-meta', tone: 'ok', label: 'Page checksums' }
-          ],
-          hud: ['Merge word & length files', 'Sequential disk output', '1,023 CRCs + self-CRC']
+          hud: ['Write the segment once', 'Keys, rows, ranks, row keys', 'CRC32 of each 4 KiB page']
         },
         {
           title: 'Step 5: Publish the index',
-          body: 'Verify JsonMeta.db, sync the directory and write ColumnComplete.db last.',
+          body: 'Read JsonMeta.db once more and compare its checksum, sync the directory and write ColumnComplete.db last.',
           nodes: { 'n-merge': 'ok', 'n-meta': 'ok', 'n-cache': 'ok', 'n-planner': 'ok' },
           edges: [
             { id: 'e-merge-meta', tone: 'ok', label: 'JsonMeta + marker' },
@@ -2100,11 +2199,11 @@ footer {
     },
     range: {
       name: 'Find rows in a range',
-      context: "Example filter: $.a.b = 'x' AND $.n BETWEEN 10 AND 500",
+      context: 'Example: {"filter": {"a.b": "x", "n": {"$gte": 10, "$lte": 500}}}',
       steps: [
         {
           title: 'Step 1: Find the first and last blocks',
-          body: 'Use JsonMeta.db to locate the range in Keys.db. Fetch missing pages together.',
+          body: 'The trie of the blocks in JsonMeta.db tells in which block of Keys.db the range starts and in which it ends. Pages that are missing are asked for together.',
           nodes: { 'n-client': 'pri', 'n-prefetch': 'pri', 'n-meta': 'pri' },
           edges: [
             { id: 'e-client-prefetch', tone: 'pri', label: 'Batch key lookups' },
@@ -2114,13 +2213,13 @@ footer {
         },
         {
           title: 'Step 2: Check the page',
-          body: 'Verify the page checksum and block length before using the data.',
+          body: 'Compare the page with its checksum and check the lengths in the block before the data is used.',
           nodes: { 'n-cache': 'ok', 'n-meta': 'ok', 'n-keys': 'pri' },
           edges: [
             { id: 'e-meta-cache', tone: 'ok', label: 'Expected checksum' },
             { id: 'e-cache-keys', tone: 'pri', label: '4 KiB key page' }
           ],
-          hud: ['Verify key block page', 'Verified page cache', 'CRC32 & length bounds']
+          hud: ['Check the page of the block', 'Memory map or chunk cache', 'CRC32 and lengths']
         },
         {
           title: 'Step 3: Find the exact boundaries',
@@ -2133,7 +2232,7 @@ footer {
         },
         {
           title: 'Step 4: Skip the interior keys',
-          body: 'Every key in these blocks matches, so Cassandra reads the row references without decompressing the keys.',
+          body: 'Every key in these blocks matches, so Cassandra takes the row references and leaves the keys compressed.',
           nodes: { 'n-keys': 'ok', 'n-rows': 'amb' },
           edges: [
             { id: 'e-keys-rows', tone: 'amb', label: 'Uncompressed row refs' }
@@ -2158,7 +2257,7 @@ footer {
       steps: [
         {
           title: 'Step 1: Identify cheap lookups',
-          body: 'Conditions requiring 16 lookups or fewer always use the index. Estimate the cost of the others.',
+          body: 'Conditions with at most 16 lookups are always looked up in the index. The cost of the others is estimated.',
           nodes: { 'n-client': 'pri', 'n-planner': 'amb' },
           edges: [
             { id: 'e-client-planner', tone: 'amb', label: 'Filter conditions' }
@@ -2167,14 +2266,14 @@ footer {
         },
         {
           title: 'Step 2: Estimate the number of matches',
-          body: 'Sample the largest segment or shard. Compare lookup and row-read costs with and without cached data.',
+          body: 'Look into the largest segment or shard. Compare the cost of the lookups with that of reading rows, as if all pages were in memory and as if none were.',
           nodes: { 'n-planner': 'amb', 'n-prefetch': 'pri', 'n-meta': 'pri', 'n-keys': 'pri' },
           edges: [
-            { id: 'e-planner-prefetch', tone: 'pri', label: 'Sample largest file' },
+            { id: 'e-planner-prefetch', tone: 'pri', label: 'Look into the largest segment' },
             { id: 'e-prefetch-meta', tone: 'pri', label: 'Block lookup' },
             { id: 'e-meta-keys', tone: 'pri', label: 'Match estimate' }
           ],
-          hud: ['Estimate match count', 'Largest segment/shard', 'Cached & uncached models']
+          hud: ['Estimate the matches', 'Largest segment or shard', 'Two costs compared']
         },
         {
           title: 'Step 3: Set a row-read limit',
@@ -2189,18 +2288,18 @@ footer {
         },
         {
           title: 'Step 4: Choose how to sort',
-          body: 'Walk values in order or collect the matching rows and look up their ranks.',
+          body: 'Walk through the values in order and test their rows, or collect the matching rows and sort them by their ranks. A walk that takes too long changes to the second way.',
           nodes: { 'n-planner': 'amb', 'n-cache': 'pri', 'n-ranks': 'amb', 'n-keys': 'pri' },
           edges: [
             { id: 'e-planner-cache', tone: 'amb', label: 'Sort plan' },
             { id: 'e-cache-ranks', tone: 'amb', label: 'Per-row ranks' },
             { id: 'e-cache-keys', tone: 'pri', label: 'Sorted values' }
           ],
-          hud: ['Order matching rows', 'Keys.db or Ranks.db', 'Balanced sort work']
+          hud: ['Order the matching rows', 'Keys.db or Ranks.db', 'Tests of the walk counted']
         },
         {
-          title: 'Step 5: Switch back to the index',
-          body: 'If the read limit runs out, apply every index condition and resume after the last returned key.',
+          title: 'Step 5: Ask the index after all',
+          body: 'If the rows that may be read are used up, look up all conditions and go on after the last row that was read.',
           nodes: { 'n-planner': 'bad', 'n-cache': 'bad', 'n-vector': 'ok', 'n-keys': 'pri', 'n-rowkeys': 'ok' },
           edges: [
             { id: 'e-cache-vector', tone: 'ok', label: 'Checked table rows' },
@@ -2217,7 +2316,7 @@ footer {
       steps: [
         {
           title: 'Step 1: Score in-memory matches first',
-          body: 'Use the best in-memory matches to set an initial cutoff. Fetch missing word data across SSTables together.',
+          body: 'The best matches in memory give a first cutoff. What is missing of the words is then asked for in the SSTables together.',
           nodes: { 'n-scorer': 'comp', 'n-prefetch': 'pri', 'n-cache': 'comp', 'n-meta': 'pri', 'n-text': 'comp' },
           edges: [
             { id: 'e-scorer-prefetch', tone: 'pri', label: 'Find missing word pages' },
@@ -2229,7 +2328,7 @@ footer {
         },
         {
           title: 'Step 2: Skip blocks that cannot win',
-          body: 'Estimate the highest possible score in each block. Skip blocks that cannot beat the current cutoff.',
+          body: 'The table behind a list of rows has a limit for the score in each block of 128 rows. Blocks that can\'t get above the cutoff are skipped.',
           nodes: { 'n-scorer': 'comp', 'n-text': 'comp', 'n-cache': 'pri' },
           edges: [
             { id: 'e-text-scorer', tone: 'comp', label: 'Block score bounds' },
@@ -2239,14 +2338,14 @@ footer {
         },
         {
           title: 'Step 3: Apply the filter',
-          body: 'Score up to 4,096 rows at a time. For very selective filters, score matching rows directly.',
+          body: 'Score up to 4,096 rows at a time. If the filter keeps few rows, only the scores of these are computed, without windows.',
           nodes: { 'n-planner': 'amb', 'n-scorer': 'comp', 'n-cache': 'amb', 'n-rows': 'amb' },
           edges: [
             { id: 'e-planner-scorer', tone: 'amb', label: 'Window filter marks' },
             { id: 'e-planner-cache', tone: 'amb', label: 'Filter lookup' },
             { id: 'e-cache-rows', tone: 'amb', label: 'Filtered row list' }
           ],
-          hud: ['Mark filtered window', '4,096-row window', 'Direct if <= 1/64 rows']
+          hud: ['Mark the rows of the filter', 'Window of 4,096 rows', 'Filter first or last']
         },
         {
           title: 'Step 4: Score promising rows',
@@ -2259,7 +2358,7 @@ footer {
         },
         {
           title: 'Step 5: Combine the best matches',
-          body: 'Merge results across segments and fetch primary keys only for the surviving matches. Verify them against the table.',
+          body: 'Merge the results of all segments and read the primary keys only for the matches that are left. Test these rows in the table.',
           nodes: { 'n-scorer': 'ok', 'n-rowkeys': 'ok', 'n-vector': 'ok', 'n-cache': 'ok' },
           edges: [
             { id: 'e-scorer-vector', tone: 'ok', label: 'Surviving top matches' },
@@ -2271,7 +2370,8 @@ footer {
       ]
     },
     integrity: {
-      name: 'Check a page and retry',
+      name: 'Check a page and read it again',
+      context: 'Files read through the chunk cache. A page of a memory-mapped file is compared at its first use and not read again.',
       stepsTransient: [
         {
           title: 'Step 1: Fetch the page and checksum',
@@ -2282,11 +2382,11 @@ footer {
             { id: 'e-prefetch-meta', tone: 'ok', label: 'Checksum page' },
             { id: 'e-cache-keys', tone: 'pri', label: '4 KiB data page' }
           ],
-          hud: ['Fetch page & checksum', 'Remote storage (cached)', 'Known file lengths']
+          hud: ['Read page and checksum', 'Chunk cache', 'Known file lengths']
         },
         {
           title: 'Step 2: Detect a mismatch',
-          body: 'Verify the checksum page first. The data page fails verification, so Cassandra keeps it out of the cache.',
+          body: 'The checksum page is checked first, by its own checksum. The checksum of the data page doesn\'t match, so the page doesn\'t go into the cache.',
           nodes: { 'n-cache': 'bad', 'n-meta': 'ok', 'n-keys': 'bad' },
           edges: [
             { id: 'e-meta-cache', tone: 'ok', label: 'Verified checksum' },
@@ -2295,24 +2395,24 @@ footer {
           hud: ['Reject bad first read', 'Kept out of cache', 'CRC32 mismatch']
         },
         {
-          title: 'Step 3: Read directly from storage',
-          body: 'Retry once, bypassing the cache. A temporary transfer error may have damaged the first read.',
+          title: 'Step 3: Read the page again',
+          body: 'Cassandra reads the page from the file once more, because the file can be sound and only the first read was bad.',
           nodes: { 'n-cache': 'amb', 'n-keys': 'amb' },
           edges: [
-            { id: 'e-cache-keys', tone: 'amb', label: 'Single direct retry' }
+            { id: 'e-cache-keys', tone: 'amb', label: 'Second read' }
           ],
-          hud: ['Single direct retry', 'Direct storage read', 'Cache stays unpolluted']
+          hud: ['Second read', 'File', 'Nothing cached so far']
         },
         {
           title: 'Step 4: Continue the query',
-          body: 'The second read passes the length and checksum checks. Cache the verified page and continue.',
+          body: 'The second read has the right length and checksum. The page goes into the cache, and the query goes on.',
           nodes: { 'n-cache': 'ok', 'n-meta': 'ok', 'n-keys': 'ok', 'n-planner': 'ok' },
           edges: [
             { id: 'e-meta-cache', tone: 'ok', label: 'Checksum matched' },
             { id: 'e-cache-keys', tone: 'ok', label: 'Verified 4 KiB page' },
             { id: 'e-cache-planner', tone: 'ok', label: 'Verified page returned' }
           ],
-          hud: ['Cache verified page', 'Shared page cache', 'Second read passed']
+          hud: ['Cache the page', 'Chunk cache', 'Checksum matches']
         }
       ],
       stepsPersistent: [
@@ -2325,11 +2425,11 @@ footer {
             { id: 'e-prefetch-meta', tone: 'ok', label: 'Checksum page' },
             { id: 'e-cache-keys', tone: 'pri', label: '4 KiB data page' }
           ],
-          hud: ['Fetch page & checksum', 'Remote storage (cached)', 'Known file lengths']
+          hud: ['Read page and checksum', 'Chunk cache', 'Known file lengths']
         },
         {
           title: 'Step 2: Detect a mismatch',
-          body: 'Verify the checksum page first. The data page fails verification, so Cassandra keeps it out of the cache.',
+          body: 'The checksum page is checked first, by its own checksum. The checksum of the data page doesn\'t match, so the page doesn\'t go into the cache.',
           nodes: { 'n-cache': 'bad', 'n-meta': 'ok', 'n-keys': 'bad' },
           edges: [
             { id: 'e-meta-cache', tone: 'ok', label: 'Verified checksum' },
@@ -2338,24 +2438,24 @@ footer {
           hud: ['Reject bad first read', 'Kept out of cache', 'CRC32 mismatch']
         },
         {
-          title: 'Step 3: Confirm the failure',
-          body: 'The direct read also fails verification. Cassandra marks the index segment as damaged.',
+          title: 'Step 3: The second read fails too',
+          body: 'The second read doesn\'t match its checksum either. Cassandra marks the segment as damaged.',
           nodes: { 'n-cache': 'bad', 'n-keys': 'bad' },
           edges: [
             { id: 'e-cache-keys', tone: 'bad', label: 'Second read failed' }
           ],
-          hud: ['Second read failed', 'Direct storage read', 'Segment marked damaged']
+          hud: ['Second read failed', 'File', 'Segment counts as damaged']
         },
         {
-          title: 'Step 4: Report the damage',
-          body: 'Log the filename on the server. Nodes that build indexes schedule a rebuild. Other nodes fail affected reads.',
+          title: 'Step 4: Build the segment again',
+          body: 'The log names the damaged file, and the node builds the segment again in the background. Until then queries go on if enough other replicas have a sound index.',
           nodes: { 'n-cache': 'bad', 'n-planner': 'bad', 'n-merge': 'amb', 'n-keys': 'bad' },
           edges: [
             { id: 'e-cache-keys', tone: 'bad', label: 'Damaged file' },
             { id: 'e-cache-planner', tone: 'bad', label: 'Report file damage' },
-            { id: 'e-planner-merge', tone: 'amb', label: 'Rebuild (higher gen)' }
+            { id: 'e-planner-merge', tone: 'amb', label: 'Build with a new generation' }
           ],
-          hud: ['Log damage & respond', 'Server log names file', 'Rebuild if node builds']
+          hud: ['Log and build again', 'Log names the file', 'Other replicas answer']
         }
       ]
     }
@@ -2581,8 +2681,8 @@ footer {
   branchBtn.addEventListener('click', () => {
     integrityPersistent = !integrityPersistent;
     branchBtn.textContent = integrityPersistent
-      ? 'Scenario: Retry fails'
-      : 'Scenario: Retry succeeds';
+      ? 'The second read fails'
+      : 'The second read succeeds';
     branchBtn.classList.toggle('active-toggle', integrityPersistent);
     curStep = 0;
     stepElapsed = 0;
@@ -2639,7 +2739,7 @@ footer {
         { cls: 'c-comp', lbl: 'Type tag (1 B)', hex: '28', note: 'String' },
         { cls: 'c-vec', lbl: 'UTF-8 bytes', hex: '61 64 61', note: '"ada" (max 128 B)' }
       ],
-      explain: '"ada" is three UTF-8 bytes, well under the 128-byte limit stored in Keys.db. If a string is longer than 128 bytes, Cassandra stores a truncated prefix (marked at 129 bytes) and reads the full document from the base table to break ties in ranges or sorts.'
+      explain: '"ada" has three UTF-8 bytes. A key has at most the first 128 bytes of a string. Longer strings with the same start have the same key, so Cassandra looks at the document in the table to tell them apart.'
     },
     int: {
       json: 'Input JSON: {"age": 42}  \u2192  Path "age", value 42',
@@ -2662,7 +2762,7 @@ footer {
         { cls: 'c-vec', lbl: 'Floored double (8 B BE)', hex: 'C3 40 00 00 00 00 00 00', note: '2^53' },
         { cls: 'c-amb', lbl: 'Integer tie-break (8 B BE)', hex: '80 20 00 00 00 00 00 01', note: 'value ^ Long.MIN_VALUE' }
       ],
-      explain: '9007199254740993 (2^53 + 1) cannot be represented exactly in a 64-bit double. The index writes the rounded-down double (2^53) first, then appends eight sortable bytes for the exact 64-bit integer so adjacent large integers stay in order.'
+      explain: '9007199254740993 (2^53 + 1) has no exact double. The key has the largest double below it (2^53) first and then the integer itself in eight sortable bytes, so that large integers beside each other stay in order.'
     },
     double: {
       json: 'Input JSON: {"temp": -3.5}  \u2192  Path "temp", value -3.5',
@@ -2681,20 +2781,20 @@ footer {
         { cls: 'c-comp', lbl: 'Bool value (2 B)', hex: '40 01', note: 'Boolean + true (1)' },
         { cls: 'c-pri', lbl: 'Date prefix', hex: '01 74 73 FF 01', note: 'Field "ts" VALUE' },
         { cls: 'c-comp', lbl: 'Date tag (1 B)', hex: '48', note: 'Date' },
-        { cls: 'c-vec', lbl: 'Epoch millis (8 B BE)', hex: '80 00 01 9B 77 56 28 00', note: 'millis ^ Long.MIN_VALUE' }
+        { cls: 'c-vec', lbl: 'Epoch millis (8 B BE)', hex: '80 00 01 9B 76 DA A8 00', note: 'millis ^ Long.MIN_VALUE' }
       ],
       explain: 'true is encoded with tag 0x40 followed by 0x01 (false uses 0x00). Extended JSON $date values use tag 0x48 followed by eight sign-flipped big-endian bytes of epoch milliseconds so dates before and after 1970 sort in chronological order.'
     },
     array: {
-      json: 'Input JSON: {"items": [{"id": 1}]}  \u2192  Writes VALUE (array), LENGTH (1) and ELEMENT (object hash)',
+      json: 'Input JSON: {"items": [{"id": 1}]}  \u2192  LENGTH and ELEMENT keys of the array',
       chips: [
         { cls: 'c-pri', lbl: 'Array prefix', hex: '01 69 74 65 6D 73 FF', note: 'Field "items" + FF' },
         { cls: 'c-ok', lbl: 'LENGTH key', hex: '03 00 00 00 01', note: 'LENGTH + 4 B size=1' },
         { cls: 'c-ok', lbl: 'ELEMENT kind', hex: '02', note: 'ELEMENT' },
         { cls: 'c-comp', lbl: 'Container tag', hex: '61', note: 'Object element' },
-        { cls: 'c-vec', lbl: 'SHA-256 prefix (8 B)', hex: 'H0 H1 H2 H3 H4 H5 H6 H7', note: 'First 8 B of hash' }
+        { cls: 'c-vec', lbl: 'SHA-256 prefix (8 B)', hex: 'AF D0 37 03 BF 31 92 68', note: 'First 8 B of hash' }
       ],
-      explain: 'For {"items": [{"id": 1}]}, Cassandra writes a 4-byte length key (1) for $size queries and hashes the nested object {"id": 1} to an 8-byte SHA-256 prefix under kind ELEMENT. That lets $eq, $in and $all array filters discard non-matching rows before reading the base table.'
+      explain: 'The array has a key with its length, for $size, and a key for each element. If an element is an object or an array, its key has the first eight bytes of a SHA-256 hash of the content. So $all can leave out most other rows without a look at their documents. The array also has keys of other kinds, which are not shown here.'
     },
     gram: {
       json: 'Input JSON: {"sku": "box42"} with pattern_paths = "sku"  \u2192  3-character grams',
@@ -2703,9 +2803,10 @@ footer {
         { cls: 'c-amb', lbl: 'Kind (1 B)', hex: '00', note: 'GRAM (before VALUE)' },
         { cls: 'c-vec', lbl: '3-gram #1', hex: '62 6F 78', note: '"box"' },
         { cls: 'c-vec', lbl: '3-gram #2', hex: '6F 78 34', note: '"ox4"' },
-        { cls: 'c-vec', lbl: '3-gram #3', hex: '78 34 32', note: '"x42"' }
+        { cls: 'c-vec', lbl: '3-gram #3', hex: '78 34 32', note: '"x42"' },
+        { cls: 'c-vec', lbl: 'End of the string', hex: '34 32 EF BF BF', note: '"42" + end mark' }
       ],
-      explain: '"box42" splits into the overlapping 3-character grams "box", "ox4" and "x42" because "sku" is listed in pattern_paths. Intersecting those gram lists narrows leading-wildcard $like and $fuzzy searches before checking the actual string.'
+      explain: 'Each three characters in a row have a key of their own, and so do the last two with a mark for the end of the string. The pattern "%x42" needs the rows that have "x42" and also "42" with the end mark. Only the strings of these rows are compared with the pattern.'
     }
   };
 
@@ -2741,60 +2842,61 @@ footer {
       items: {
         head: {
           title: 'SegmentHead (offset 0, padded to 4 KiB)',
-          meta: '24-byte LE prefix ("JSIX", version 1, headLen <= 16 MiB, headCRC32, fileLength) + variable body',
+          meta: '"JSIX", version, length (at most 16 MiB), CRC32 of the head, length of the file (24 B) + body',
           html:
-            '<p>Read first when opening a segment (bypassing the page cache, with one direct retry if verification fails). Its body holds four groups of metadata:</p>' +
+            '<p>Read first, without the cache, and a second time if its checksum doesn\'t match. The body has:</p>' +
             '<ul>' +
-            '<li><strong>File locations:</strong> byte lengths of every external component file and offsets of every packed table inside <code>JsonMeta.db</code>.</li>' +
-            '<li><strong>Document counts:</strong> total rows, indexed documents, key-range bounds, column name, <code>pattern_paths</code> and up to 64 inline <code>notWhole</code> row IDs.</li>' +
-            '<li><strong>Compression settings:</strong> <code>Keys.db</code> block size, key-block trie root, compression options and maximum chunk length.</li>' +
-            '<li><strong>Optional text metadata:</strong> text format version (<code>textVersion</code>) and a hash of configured <code>text_paths</code>.</li>' +
+            '<li><strong>Files:</strong> the length of each file of the segment, and the place and length of each part of <code>JsonMeta.db</code>.</li>' +
+            '<li><strong>Documents:</strong> the number of rows and documents, the place of the list of all documents, the column and the <code>pattern_paths</code>. Also up to 64 rows whose documents aren\'t indexed whole.</li>' +
+            '<li><strong>Keys:</strong> their number, the size of a block, the root of the trie of the blocks, and the compression with the length of the longest block.</li>' +
+            '<li><strong>Row keys:</strong> the first and the last token, a place before the first row and one after the last (up to 100 bytes each), and the checksum of <code>RowKeys.db</code>.</li>' +
+            '<li><strong>Text:</strong> a hash of the text paths and their index analyzers, if there are any.</li>' +
             '</ul>'
         },
         checksums: {
           title: 'PageChecksums region (placed right after SegmentHead)',
           meta: 'N x 4,096 B pages | 1,023 x 4 B LE CRC32 + 4 B self-CRC32 at [4092..4095]',
-          body: 'Stores one 4-byte checksum for every 4 KiB page that follows it in JsonMeta.db and across the other segment files (except RowKeys.db, which checks itself). Placing checksums first means verifying any data page depends only on an earlier offset in JsonMeta.db, never on itself or a later page.'
+          body: 'Has four bytes for each page of the later parts of JsonMeta.db and for each page of the other files with data. The checksums come first, so a page never needs one that is in itself or in a later page.'
         },
         textmeta: {
-          title: 'Packed text metadata (text.meta, text.tmd, text.nvm)',
-          meta: 'Present when text_paths is configured | Each part aligned to 4 KiB',
-          body: 'Holds the small metadata files for ranked text search—the word-dictionary header, field-length header, per-path document counts and total field lengths—inside JsonMeta.db so opening a text-enabled segment does not require extra remote file opens.'
+          title: 'text.meta',
+          meta: 'With text_paths | starts on a 4 KiB page',
+          body: 'Has the number of texts and the sum of their lengths for each path, which BM25 needs. It also tells where the lengths of each path are and how long the text files and text.tree are, with the CRC32 of each.'
         },
         rkdir: {
           title: 'PagesOfRowKeys and optional WholeKeys trie',
-          meta: '16 B LE per RowKeys.db page | WholeKeys trie written only if a token spans > 2 pages',
-          body: 'Finds which 4 KiB page in RowKeys.db holds a given row ID or Murmur3 token. PagesOfRowKeys stores [firstRow, pageOffset / 4096, firstToken] per page and searches by interpolation (up to 4 guesses). When one token spans more than two pages, Cassandra also writes a compact WholeKeys trie here to avoid linear scans.'
+          meta: '16 B LE per RowKeys.db page | WholeKeys trie only if more than 2 pages can have a token',
+          body: 'Tells which page of RowKeys.db has a row or a token. Each entry has the first row of the page, its place and its first token. The trie WholeKeys leads to the page of a row in a large partition.'
         },
-        texttip: {
-          title: 'Packed text.tip (word-block index)',
-          meta: 'Present when text_paths is configured | 4 KiB aligned inside JsonMeta.db',
-          body: 'Finds which block of TextWords.db contains a searched word. Reference: prefetched whole when 512 KiB or smaller (MAX_BYTES_AT_ONCE), or paged on demand through verified 4 KiB reads.'
+        texttree: {
+          title: 'text.tree (trie of the word blocks)',
+          meta: 'With text_paths | starts on a 4 KiB page',
+          body: 'Leads from a word to the block of TextWords.db that can have it. A trie of up to 512 KiB is asked for as a whole when the words are opened (MAX_BYTES_AT_ONCE). It is empty if there is only one block.'
         },
         blocks: {
           title: 'Blocks trie (largest lookup table, placed last)',
           meta: 'Shortest separator keys -> block start offsets in Keys.db',
-          body: 'Finds which block in Keys.db contains a queried JSON path and value by storing the shortest prefix distinguishing each block from the previous one. Reference: prefetched whole when within prefetchSize(), or walked level by level while batching missing trie pages.'
+          body: 'Leads from a path and value to the block of Keys.db that can have them. For each block it has the shortest prefix of its first key that is greater than the last key of the block before.'
         },
         footer: {
           title: 'File footer (final 16 bytes)',
           meta: 'Codec footer magic + algorithm ID + 8-byte whole-file CRC32',
-          body: 'Covers the entire JsonMeta.db file. Cassandra verifies this footer right after writing JsonMeta.db (before creating ColumnComplete.db) and again during nodetool verify -f.'
+          body: 'For the whole file. Cassandra compares it right after it has written JsonMeta.db, before ColumnComplete.db, and again in nodetool verify -f.'
         },
         'pc-meta': {
           title: 'Checksums of later JsonMeta.db pages',
           meta: 'Entries [0 .. m-1] | 4 B LE CRC32 per 4 KiB page after PageChecksums',
-          body: 'Covers every 4 KiB page after the checksum region in JsonMeta.db, including alignment padding between packed tables. When a single multi-page read covers both a checksum page and a data page, Cassandra checks the data directly against the already-read checksum.'
+          body: 'Covers every 4 KiB page after the checksum region in JsonMeta.db, with the zeros between the parts.'
         },
         'pc-files': {
           title: 'Checksums of other segment files',
-          meta: 'Entries [m .. total-1] in SegmentHead.entries order | 4 B LE CRC32 per 4 KiB page',
-          body: 'Covers Keys.db, Rows.db, Ranks.db and (when present) TextRows.db, TextWords.db and TextLengths.db. RowKeys.db is omitted because each RowKeys.db page embeds its own checksum.'
+          meta: 'After those of JsonMeta.db, in the order of the files in the head | 4 B LE CRC32 per 4 KiB page',
+          body: 'Covers Keys.db, Rows.db, Ranks.db, RowKeys.db and, with text_paths, TextRows.db, TextWords.db and TextLengths.db.'
         },
         'pc-self': {
           title: 'Checksum page self-CRC32 ([4092..4095])',
           meta: '4 B LE CRC32 over bytes [0..4091] followed by the 4-byte LE checksum-page index',
-          body: 'Including the page number in the checksum lets Cassandra detect a valid page stored in the wrong position, as well as bit flips within the page, before trusting any checksum entry it holds.'
+          body: 'The number of the page is part of the checksum. So Cassandra also notices a sound page in the wrong place.'
         }
       }
     },
@@ -2804,39 +2906,39 @@ footer {
         storedlen: {
           title: 'Chunk length prefix (compressed mode only)',
           meta: 'Offset 0 of chunk | 4 B LE int | Must satisfy 0 < stored <= maxChunkLength and fit before endOfKeys',
-          body: 'Compressed chunks sit back-to-back with no separate offset table; the Blocks trie points straight to each chunk start. Readers check storedLen against SegmentHead.maxChunkLength and the file end before allocating or reading.'
+          body: 'Compressed blocks follow each other without a gap, and the trie of the blocks has the place of each. Cassandra compares this length with the longest block, which is in the head, and with the end of the file before it reads the rest.'
         },
         header: {
           title: 'BlockHeader (5 unsigned vints)',
           meta: 'keysLength, previousBlockLength, blockFirstRank, blockEntries, othersLength',
-          body: 'Gives the uncompressed key-section length, the previous block length so descending sorts can step backward without another trie lookup, the starting sort rank for Ranks.db lookups, the number of keys in the block and the size of the Others pool.'
+          body: 'The length of the keys without compression, how far back the block before starts (for descending sorts), the rank of the first value, the number of keys, and the size of the last part.'
         },
         keyszip: {
-          title: 'Section 1: Prefix-compressed keys (optionally LZ4 or Zstd)',
-          meta: 'Compressed mode prefixes [vint storedKeysLen] | Stored raw if compression saves < 12.5%',
-          body: 'Key 0 is stored in full; each following key stores how many leading bytes it shares with the previous key plus the differing suffix. If compression saves less than 12.5%, storedKeysLen equals keysLength and keys stay raw. Cassandra decompresses this section only when a query needs to inspect individual keys (such as range boundary blocks).'
+          title: 'Keys (compressed if the index has the option)',
+          meta: 'With compression: [vint storedKeysLen] first | Not compressed if that saves too little (12.5% by default)',
+          body: 'The first key is there in full. Each later key has the number of bytes that it shares with the one before, and the rest. If storedKeysLen is the length from the header, the keys aren\'t compressed. Cassandra uncompresses them only if a query has to look at single keys.'
         },
         blockrows: {
-          title: 'Section 2A: BlockRows slots (always uncompressed)',
-          meta: 'blockEntries x rowBytes LE | rowBytes = ceil(bits(rowCount + blockBytes) / 8), typically 1..4 B',
-          body: 'Maps each key slot directly to its matching rows. Values smaller than rowCount are single row IDs stored inline (the common case for selective fields). Values at or above rowCount encode an offset into the Others pool (value - rowCount).'
+          title: 'One number for each key (never compressed)',
+          meta: 'blockEntries x rowBytes LE | rowBytes = ceil(bits(rowCount + blockBytes) / 8), 2 to 4 B',
+          body: 'A number below rowCount is the only row that has the key. A larger one is a place in the last part of the block, rowCount + place, where the rows of the key are.'
         },
         others: {
-          title: 'Section 2B: Others pool (always uncompressed)',
-          meta: 'Starts with [vint count] | PATH entries precede rows with distinct-value counts and Ranks.db offsets',
+          title: 'Rows of the other keys (never compressed)',
+          meta: 'Each starts with [vint count] | a PATH entry then has the number of different values and the places in Ranks.db',
           html:
-            '<p>Holds row references for keys that match more than one row, using a compact encoding based on the match count:</p>' +
-            '<table class="mini-tbl"><thead><tr><th>Match count</th><th>Encoding in Others</th></tr></thead><tbody>' +
-            '<tr><td>Matches every row or every document</td><td>Count only — reuses the shared document list with no separate row list.</td></tr>' +
-            '<tr><td>2 to 16 rows</td><td>Inline delta-encoded row IDs stored directly in the block.</td></tr>' +
-            '<tr><td>More than 16 rows</td><td>Offset and byte length in <code>Rows.db</code>, plus up to 64 inline 4-byte bookmarks.</td></tr>' +
-            '<tr><td>More than 1,024 rows</td><td>Adds an 8-byte additive hash sum so Cassandra can check two lists for equality without reading <code>Rows.db</code>.</td></tr>' +
+            '<p>For value keys that more than one row has, it depends on the number of rows what is stored. The PATH and MISSING entries are here too, also with a single row.</p>' +
+            '<table class="mini-tbl"><thead><tr><th>Rows with the key</th><th>What is stored</th></tr></thead><tbody>' +
+            '<tr><td>All rows, or all documents if more than 16</td><td>Only the number.</td></tr>' +
+            '<tr><td>2 to 16 rows</td><td>The gaps between the rows, here in the block.</td></tr>' +
+            '<tr><td>More than 16 rows</td><td>The place and length of the list in <code>Rows.db</code>, and up to 64 bookmarks of 4 bytes.</td></tr>' +
+            '<tr><td>More than 1,024 rows</td><td>Also a sum of hashes of the rows (8 bytes), by which two lists can be compared without reading them.</td></tr>' +
             '</tbody></table>'
         },
         pad: {
           title: 'Zero padding to 4 KiB multiple (uncompressed mode only)',
           meta: 'Padded to k x 4,096 B | Aligns each uncompressed block to a page boundary',
-          body: 'Starts every uncompressed block on a 4 KiB boundary so a single-block lookup touches one cached page and block-start alignment can be checked immediately.'
+          body: 'Each uncompressed block starts on a page, so a lookup of a key reads one page. Only a very long key makes a block longer.'
         }
       }
     },
@@ -2846,32 +2948,32 @@ footer {
         'rl-hdr': {
           title: '7-byte block header (every 256-byte block)',
           meta: '[0..3] firstRow (4 B LE) | [4..5] gapCount (2 B LE, 0..65,535) | [6] bitsPerGap (1 B, 0..31)',
-          body: 'Starts each block with its exact first row ID so Cassandra can probe block boundaries by reading four bytes at start + blockIdx * 256. Readers verify firstRow < rowCount, bits < 32 and total bits <= 2,048 before decoding.'
+          body: 'All blocks of a list but the last have 256 bytes, so the start of any block is known. Its first four bytes tell whether a row can be in it.'
         },
         'rl-gaps': {
           title: 'Bit-packed row gaps (little-endian bit stream)',
           meta: 'Up to 1,992 bits per 256 B block | gap[i] = row[i] - row[i-1] - 1',
-          body: 'Every gap in a block uses the minimum bit width needed for that block\'s largest gap. When matching rows are contiguous (every gap is 0), bitsPerGap is 0 and a single 7-byte header covers up to 65,536 consecutive rows.'
+          body: 'Each gap has as many bits as the largest one of the block needs. If the rows follow each other without a gap, no bits are needed, and the header alone stands for up to 65,536 rows.'
         },
         'rl-ranks': {
           title: 'Optional inline sort ranks',
           meta: '(gapCount + 1) x ceil(log2(distinctValues)) bits packed right after gaps',
-          body: 'A rank is a value\'s position in the sorted list of distinct values for a path. For sparse paths occurring in at most half the rows, Cassandra packs each row\'s rank right beside its row ID in Rows.db instead of allocating a full column in Ranks.db.'
+          body: 'For a path that more than 16 but at most half of the rows have. Here the first rank is 0. A path with one value needs no bits.'
         },
         'rl-marks': {
           title: 'Bookmarks and optional 64-bit hash (in Keys.db)',
           meta: '1 bookmark per 64 blocks (16 KiB), capped at 64 | Stored in Keys.db Others',
-          body: 'Because Murmur3 tokens distribute matching rows evenly across a segment, Cassandra binary-searches up to 64 inline bookmarks in Keys.db, estimates the target 256-byte block and doubles the search distance until it brackets the target block—without needing a separate skip-list file.'
+          body: 'Rows are in the order of their tokens, so most lists are spread evenly over the segment. Cassandra guesses the block of a row from its number and then looks at the blocks beside it. In a long list the first rows of some blocks, stored in Keys.db, make the guess better.'
         },
         'rk-col': {
           title: 'Dense rank column in Ranks.db',
-          meta: 'Written when pathCount > rowCount / 2 and values > 1 | Up to 56 bits per row (LE bit stream)',
-          body: 'A rank is a value\'s 1-based position in the sorted list of distinct values for a path (0 means the document lacks the path). Storing one packed rank per row lets Cassandra look up any row\'s sort position in one read at start + ((row * bits) >>> 3).'
+          meta: 'Written when pathCount > 16, pathCount > rowCount / 2 and values > 1 | Up to 56 bits per row (LE bit stream)',
+          body: 'One number for each row of the segment. 0 means that the document lacks the path, and the first value has 1. The place of a row is start + ((row * bits) >>> 3), so one read is enough.'
         },
         'rk-blks': {
           title: 'Value block offsets (1 per 128 ranks)',
           meta: 'RANK_INTERVAL_SHIFT = 7 | Relative (blockPos - firstBlock) in packed bits',
-          body: 'After sorting filtered rows by their numeric ranks, Cassandra uses this table to jump straight to the Keys.db block holding a winning rank (scanning at most 128 values) to recover the actual typed sort key.'
+          body: 'Leads from a rank back to its value. The table has the block of the first value and of every 128th after it, from which Cassandra goes on to the rank that it needs.'
         }
       }
     },
@@ -2879,45 +2981,96 @@ footer {
       el: document.getElementById('ins-rk'),
       items: {
         'rk-hdr': {
-          title: '26-byte page header (little-endian)',
-          meta: '[0..3] CRC32^pageIdx | [4..7] len | [8..11] firstRow | [12..13] rows | [14..15] parts | [16..23] minTs | [24] timeBytes | [25] flags',
-          body: 'Starts every page on a 4 KiB boundary (expanding only when one partition key exceeds 2 KiB). Flags mark whether a partition continues from the previous page (bit 1), whether rows carry clustering keys (bit 2) and whether partition deletions are present (bit 4). Mixing the page index into the CRC32 catches swapped pages as well as bit flips.'
+          title: '22-byte page header (little-endian)',
+          meta: '[0..3] length | [4..7] firstRow | [8..9] rows | [10..11] partitions | [12..19] minTimestamp | [20] timeBytes | [21] flags',
+          body: 'The length is a multiple of 4,096. The flags tell whether the first partition goes on from the page before (1), whether the rows have clusterings (2) and whether there are deletions of partitions (4). The checksum of the page isn\'t here but in JsonMeta.db.'
         },
         'rk-plainrows': {
           title: 'Plain-table fixed-stride row entries',
           meta: 'rows x (8 B token + 0..8 B deltaTs + 6 B hash + 2 or 4 B keyEnd)',
-          body: 'On tables without clustering columns, each row is its own partition. Timestamps are stored relative to minTimestamp (0 bytes when all rows on the page share one timestamp). The six-byte document hash lets compaction reuse unchanged index entries without re-parsing JSON.'
+          body: 'Each row is a partition. A write time is stored as the difference to the smallest one of the page, and needs no bytes if all are the same. A flush or a compaction finds the index entries of a document by the key, the write time and the hash, so it needn\'t parse the document again.'
         },
         'rk-pkeys': {
           title: 'Packed partition keys',
           meta: 'Byte range [startOfKeys .. keyEnd(partitions - 1)]',
-          body: 'Stores raw partition key bytes back-to-back. Cassandra recovers partition p by reading bytes from the previous key\'s end offset through keyEnd(p).'
+          body: 'The bytes of the partition keys, one after the other. A key goes from the end of the one before to its own end.'
         },
         'rk-dir': {
           title: 'PagesOfRowKeys directory (in JsonMeta.db)',
           meta: '16 B LE per page: [0..3] firstRow | [4..7] place (4 KiB units) | [8..15] firstToken',
-          body: 'Finds the right RowKeys.db page for either a row ID or a token range by interpolation search (up to 4 guesses before falling back to binary search).'
+          body: 'The tokens are spread evenly, so Cassandra guesses the entry of a row or a token. After four guesses it goes on with a binary search.'
         },
         'rk-wholekey': {
           title: 'WholeKey encoding and optional WholeKeys trie',
           meta: '[token ^ Long.MIN_VALUE (8 B BE)] [PK with 0x00 -> 0x00 0x01] [0x00 0x00] [clustering]',
-          body: 'Orders (token, partition key, clustering) as plain unsigned bytes so Cassandra can test whether two SSTables overlap using truncated 100-byte bounds in SegmentHead. When one token spans more than two RowKeys.db pages, Cassandra writes a WholeKeys trie in JsonMeta.db so partition lookups skip straight to the right page.'
+          body: 'Token, partition key and clustering as bytes that sort like the rows of the table. The head has such a place before the first and after the last row, up to 100 bytes long. They tell whether two segments can have the same row. The trie WholeKeys has the shortest prefixes of such places that tell the pages apart.'
+        },
+        'rk-check': {
+          title: 'Checks of a page',
+          meta: 'CRC32 from JsonMeta.db | place and length | time bytes 0..8 | clusterings as in the head',
+          body: 'The checksum shows whether the bytes are as they were written. After that Cassandra also checks that the place and the length are possible and that the counts fit into the page. If not, the segment counts as damaged.'
         },
         'rk-partdir': {
           title: 'Clustered-table partition directory',
           meta: 'partitions x (2 B firstRow + 8 B token + optional 8 B deletionTs + 2 or 4 B keyEnd)',
-          body: 'Finds a partition once per page even when it contains hundreds of clustered rows. When a partition deletion timestamp is recorded, Cassandra can skip older superseded rows in other segments without reading the base table.'
+          body: 'Each partition of the page is there once, with its first row. The deletion of a partition is stored too, so that a search can leave out older rows of other segments.'
         },
         'rk-clrows': {
           title: 'Clustered-table row table',
           meta: 'rows x (0..8 B deltaTs + 6 B docHash + 2 or 4 B clusteringEnd)',
-          body: 'Maps each row on the page to its write timestamp delta, six-byte document hash (used by compaction to skip re-parsing unchanged documents) and end offset in the clustering payload.'
+          body: 'For each row the write time of the document, the hash of its text and where its clustering ends.'
         },
         'rk-clusterings': {
           title: 'Prefix-compressed clustering keys (16-row restarts)',
           meta: '[1 B sharedBytes (0..255)] [suffixBytes...] | Full restart every 16 rows',
-          body: 'Reconstructs a row\'s clustering key from the previous row in the same partition by copying sharedBytes and appending the suffix. Storing a full clustering key at every partition start and every 16th row lets Cassandra binary-search restart points and scan at most 15 suffixes.'
+          body: 'Each clustering leaves out the bytes that it shares with the one before, up to 255. The first one of a partition and every 16th row of the page are whole, so that a search needs to read at most 15 others.'
         }
+      }
+    }
+  };
+
+  EXPLORERS.text = {
+    el: document.getElementById('ins-text'),
+    items: {
+      'tx-hdr': {
+        title: 'Header of a word block',
+        meta: '4 numbers of 2 B: words (1..128), flags, length of the words, length of their rows',
+        body: 'A block ends before the next word would make it longer than a page, or after 128 words. The flags tell how the rows are stored and whether the next block starts on the next page.'
+      },
+      'tx-words': {
+        title: 'The words of a block',
+        meta: '[shared start of the block] [place of every 8th word] [shared | rest | bytes] ...',
+        body: 'Words are sorted by the number of their path and then by their bytes. The start that all words of the block share is there once. Each word also leaves out what it shares with the one before, but every 8th word doesn\'t. So Cassandra can do a binary search among these and read at most 7 others.'
+      },
+      'tx-refs': {
+        title: 'Where the rows of a word are',
+        meta: 'one row | short list in the block | place in TextRows.db (28 B)',
+        body: 'Most words of a text are rare. If only one row has a word, and has it once, the block has just the row. A list of up to 128 rows that needs no more than 256 bytes is in the block too, with the frequencies. For a longer list the block has its place in TextRows.db and the number of its rows, which is needed for the score.'
+      },
+      'tx-rows': {
+        title: 'Blocks of 128 rows',
+        meta: 'type | first row, as the distance from the block before | smallest gap | packed gaps | frequencies',
+        body: 'The gaps between the rows are packed with as many bits as most of them need, and the few larger ones are stored beside them. The frequencies are packed the same way. The last block of a list can have fewer rows, and stores them as numbers of variable length.'
+      },
+      'tx-skip': {
+        title: 'Table to skip blocks',
+        meta: 'per block: last row, place, 1 to 3 pairs of frequency and length',
+        body: 'From the pairs Cassandra computes a limit. No row of the block gets a higher score from this word. If the limit is too low, the block isn\'t read. In a list of 16 blocks or more, coarser levels have the same for 8 blocks, 64 blocks and so on, up to four levels.'
+      },
+      'tx-len': {
+        title: 'TextLengths.db',
+        meta: '1 B per text: exact up to 40 words, rounded down above',
+        body: 'BM25 needs the length of each text. A path that most rows have takes one byte for each row of the segment. For a rarer path, only the rows that have a text are stored, with their lengths, if that is smaller. If all texts of a path are equally long, their length can be in text.meta alone.'
+      },
+      'tx-tree': {
+        title: 'text.tree in JsonMeta.db',
+        meta: 'trie from the shortest prefix that tells two blocks apart to the place of the block',
+        body: 'Leads from a word to the block that can have it. So a look-up reads this trie and one block of words.'
+      },
+      'tx-meta': {
+        title: 'text.meta in JsonMeta.db',
+        meta: 'hash of the paths and index analyzers | rows | by path: texts, sum of lengths, where the lengths are | lengths and CRC32s of the files',
+        body: 'The hash tells whether the words were made with the text paths and index analyzers of this index. The CRC32 of each whole text file is here and not at the end of the file, where the other files of the segment have theirs. text.meta ends with a CRC32 of its own.'
       }
     }
   };
@@ -2950,6 +3103,7 @@ footer {
   selectRegion('keys', 'storedlen');
   selectRegion('rows', 'rl-hdr');
   selectRegion('rk', 'rk-hdr');
+  selectRegion('text', 'tx-hdr');
 
   /* Mode toggles for Keys.db and RowKeys.db */
   document.querySelectorAll('#keys-mode-bar [data-kmode]').forEach(btn => {
