@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Python driver review guide &middot; CEP-57 review guide</title>
+<title>Python driver review guide &middot; CEP-57</title>
 <style>
 :root{
   --bg:#fbfaf7;--panel:#ffffff;--ink:#1d1c1a;--muted:#67635c;--line:#e3dfd6;--soft:#f3f0ea;
   --accent:#1d5fbf;--accent-bg:#e8f0fc;
   --trie:#0b6e66;--trie-bg:#dff3ef;--rows:#96590a;--rows-bg:#fbefd8;
-  --del:#b3261e;--del-bg:#fde8e6;--ok:#2c6e2f;--ok-bg:#e3f3e4;
+  --del:#b3261e;--del-bg:#fde8e6;--ok:#2c6e2f;
   --shadow:0 1px 2px rgba(20,18,14,.05),0 4px 14px rgba(20,18,14,.04);
 }
 html[data-theme="dark"]{
   --bg:#111214;--panel:#191b1e;--ink:#e9e6e0;--muted:#a09b91;--line:#2d3035;--soft:#202327;
   --accent:#8db6ff;--accent-bg:#1b2b47;
   --trie:#63d6c6;--trie-bg:#12322e;--rows:#ecbd55;--rows-bg:#3a2d10;
-  --del:#ff9389;--del-bg:#3d1b18;--ok:#8fd193;--ok-bg:#163018;
+  --del:#ff9389;--del-bg:#3d1b18;--ok:#8fd193;
   --shadow:none;
 }
 *{box-sizing:border-box}
@@ -28,27 +28,27 @@ a{color:var(--accent);text-decoration:none}
 a:hover{text-decoration:underline}
 a.src{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84em;white-space:nowrap}
 h1,h2,h3,h4{line-height:1.25;letter-spacing:-.01em}
-h1{font-size:2.05rem;margin:.2em 0 .3em}
-h2{font-size:1.5rem;margin:0 0 .6em;padding-top:.4em}
-h3{font-size:1.14rem;margin:1.9em 0 .5em}
-h4{font-size:1rem;margin:1.3em 0 .4em}
+h1{font-size:2.15rem;margin:.2em 0 .3em}
+h2{font-size:1.55rem;margin:0 0 .6em;padding-top:.4em}
+h3{font-size:1.14rem;margin:2em 0 .5em}
+h4{font-size:1rem;margin:1.4em 0 .4em}
 p{margin:.75em 0}
 ul,ol{padding-left:1.3em}
-li{margin:.32em 0}
+li{margin:.3em 0}
+hr{border:0;border-top:1px solid var(--line);margin:0}
 
 .top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.top-in{max-width:1180px;margin:0 auto;padding:10px 22px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.brand{font-weight:650;font-size:.95rem;display:inline-flex;align-items:center;gap:8px}
-.brand a{color:var(--ink)}
+.top-in{max-width:1180px;margin:0 auto;padding:10px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brand{font-weight:650;font-size:.95rem}
 .brand span{color:var(--muted);font-weight:400}
 .drv-nav{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}
 .drv-nav a{font-size:.84rem;color:var(--muted);padding:3px 9px;border-radius:7px;border:1px solid transparent}
 .drv-nav a:hover{color:var(--ink);background:var(--soft);text-decoration:none}
-.drv-nav a.cur{color:var(--ink);background:var(--panel);border-color:var(--line);font-weight:600}
+.toc-sep{border-top:1px solid var(--line);margin:14px 10px 10px}
 .spacer{flex:1}
 .btn{font:inherit;font-size:.86rem;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 11px;cursor:pointer}
 .btn:hover{border-color:var(--muted)}
-.btn:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn:focus-visible,.seg button:focus-visible,.stage:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 .layout{max-width:1180px;margin:0 auto;padding:0 22px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:48px}
 nav.toc{position:sticky;top:58px;align-self:start;max-height:calc(100vh - 70px);overflow:auto;padding:26px 0 30px;font-size:.9rem}
@@ -58,49 +58,150 @@ nav.toc a{display:block;color:var(--muted);padding:4px 10px;border-left:2px soli
 nav.toc a:hover{color:var(--ink);text-decoration:none}
 nav.toc a.on{color:var(--ink);border-left-color:var(--accent);font-weight:600}
 .toc-title{font-size:.74rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:0 10px 8px}
-.toc-sep{border-top:1px solid var(--line);margin:14px 10px 10px}
 details.toc-m{display:none}
-main{min-width:0;padding:30px 0 90px;max-width:860px}
-section{padding:32px 0 10px;scroll-margin-top:64px}
+main{min-width:0;padding:30px 0 90px;max-width:800px}
+section{padding:34px 0 10px;scroll-margin-top:60px}
 section+section{border-top:1px solid var(--line)}
 .kicker{font-size:.78rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:0}
-.lede{font-size:1.1rem;color:var(--muted);margin:.4em 0 1em}
+.lede{font-size:1.14rem;color:var(--muted);margin:.4em 0 1em}
 .pin{display:inline-flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:.88rem}
 .muted{color:var(--muted)}
 .small{font-size:.9rem}
 
 .note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:10px 16px;margin:1.1em 0;font-size:.95rem}
 .note.warn{border-left-color:var(--rows)}
+.note.bad{border-left-color:var(--del)}
 .note>:first-child{margin-top:.2em}.note>:last-child{margin-bottom:.2em}
 
-.tbl{width:100%;border-collapse:collapse;font-size:.9rem;margin:1em 0}
+.tbl{width:100%;border-collapse:collapse;font-size:.92rem;margin:1em 0}
 .tbl th,.tbl td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--line)}
-.tbl th{font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;white-space:nowrap}
-.tbl td.nowrap{white-space:nowrap}
+.tbl th{font-size:.76rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+.tbl td:first-child{white-space:nowrap}
 .tbl-wrap{overflow-x:auto}
 
-.pill{display:inline-block;font-size:.72rem;font-weight:650;border-radius:20px;padding:1px 8px;letter-spacing:.02em;white-space:nowrap}
+figure.fig{margin:1.6em 0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px 16px;box-shadow:var(--shadow)}
+.fig-h{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.fig-t{font-weight:650;font-size:.98rem}
+.fig-t small{display:block;font-weight:400;color:var(--muted);font-size:.84rem}
+figcaption{color:var(--muted);font-size:.88rem;margin-top:12px}
+.seg{display:inline-flex;flex-wrap:wrap;background:var(--soft);border-radius:9px;padding:3px;gap:2px}
+.seg button{font:inherit;font-size:.84rem;border:0;background:transparent;color:var(--muted);padding:5px 11px;border-radius:7px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--line);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.82rem;color:var(--muted);margin:2px 0 12px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.pill{display:inline-block;font-size:.72rem;font-weight:650;border-radius:20px;padding:1px 8px;letter-spacing:.02em}
 .pill.trie{color:var(--trie);background:var(--trie-bg)}
 .pill.rows{color:var(--rows);background:var(--rows-bg)}
 .pill.same{color:var(--muted);background:var(--soft)}
 .pill.del{color:var(--del);background:var(--del-bg)}
-.pill.ok{color:var(--ok);background:var(--ok-bg)}
 
-.commit-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;box-shadow:var(--shadow)}
-.commit-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;margin-bottom:6px}
-.commit-head .sha{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84rem;font-weight:600}
-.commit-head .subj{font-weight:600;font-size:.97rem}
-.commit-meta{font-size:.84rem;color:var(--muted);margin-bottom:6px}
-.commit-card p{margin:.45em 0;font-size:.94rem}
-.files{font-size:.88rem;line-height:1.9;margin:.5em 0 .2em}
+/* figure 1 */
+.path-label{font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:12px 0 6px}
+.path{display:flex;flex-wrap:wrap;gap:10px 24px}
+.stage{position:relative;flex:1 1 128px;min-width:128px;text-align:left;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 11px 10px;cursor:pointer}
+.stage b{display:block;font-size:.88rem;font-weight:600;margin-bottom:5px}
+.stage:hover{border-color:var(--muted)}
+.stage[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.stage:not(:last-child)::after{content:"\2192";position:absolute;right:-19px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:.95rem}
+.stage-info{margin-top:14px;border-top:1px solid var(--line);padding-top:12px;font-size:.93rem;min-height:132px}
+.stage-info h4{margin:.1em 0 .3em}
+.stage-info p{margin:.4em 0}
+
+/* sequence */
+.sq-head{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:2px}
+.sq-head span{justify-self:center;background:var(--soft);border-radius:8px;padding:3px 10px;font-weight:600;font-size:.82rem;text-align:center}
+.sq{position:relative;padding:6px 0 8px;background:
+  linear-gradient(var(--line),var(--line)) 16.666% 0/1px 100% no-repeat,
+  linear-gradient(var(--line),var(--line)) 50% 0/1px 100% no-repeat,
+  linear-gradient(var(--line),var(--line)) 83.333% 0/1px 100% no-repeat}
+.sq-step{padding:3px 0;transition:opacity .15s}
+.sq-step.future{visibility:hidden}
+.sq-step.past{opacity:.42}
+.sq-msg{position:relative;margin:5px 0 3px calc((var(--a)*2 - 1)/6*100%);width:calc((var(--b) - var(--a))/3*100%);padding-bottom:8px;text-align:center;font-size:.8rem;line-height:1.3}
+.sq-msg span{background:var(--panel);padding:0 5px;position:relative}
+.sq-msg::after{content:"";position:absolute;left:0;right:0;bottom:3px;border-top:1.5px solid var(--ink)}
+.sq-msg::before{content:"";position:absolute;bottom:-.5px;border-top:4px solid transparent;border-bottom:4px solid transparent}
+.sq-msg.ltr::before{right:0;border-left:8px solid var(--ink)}
+.sq-msg.rtl::before{left:0;border-right:8px solid var(--ink)}
+.sq-msg.del::after{border-top-color:var(--del)}
+.sq-msg.del.ltr::before{border-left-color:var(--del)}
+.sq-msg.del.rtl::before{border-right-color:var(--del)}
+.sq-note{position:relative;width:58%;margin:6px 0;background:var(--soft);border-radius:8px;padding:5px 10px;font-size:.8rem;line-height:1.35}
+.sq-note.p1{margin-left:0}.sq-note.p2{margin-left:21%}.sq-note.p3{margin-left:42%}
+.walk-say{margin:10px 0 16px;padding-bottom:12px;border-bottom:1px solid var(--line);min-height:168px}
+.walk-say h4{margin:.1em 0 .3em}
+.walk-say p{margin:.4em 0;font-size:.95rem}
+.walk-ctl{display:flex;align-items:center;gap:10px}
+.walk-ctl .count{color:var(--muted);font-size:.85rem}
+.setup{background:var(--soft);border-radius:10px;padding:10px 14px;font-size:.93rem;margin-bottom:14px}
+.setup p{margin:.3em 0}
+ol.steps{display:none}
+.no-js ol.steps{display:block}
+
+/* lanes */
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.lane{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--bg)}
+.lane h4{margin:0 0 2px;font-size:.95rem}
+.lane .muted{font-size:.84rem}
+.lane ol{list-style:none;padding:0;margin:10px 0 0;counter-reset:s}
+.lane li{counter-increment:s;position:relative;padding:6px 10px 6px 34px;margin:6px 0;border-radius:8px;background:var(--panel);border:1px solid var(--line);font-size:.87rem}
+.lane li::before{content:counter(s);position:absolute;left:10px;top:6px;color:var(--muted);font-weight:600}
+.lane li.ep{border-color:var(--del);background:var(--del-bg)}
+.lane li.skip{border-style:dashed;color:var(--muted);background:transparent;text-decoration:line-through}
+
+/* compaction scenarios */
+.cmp{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:12px;align-items:start}
+.cmp>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)}
+.cmp h5{margin:0 0 6px;font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.blk{display:block;border-radius:7px;padding:5px 9px;margin:5px 0;font-size:.84rem;border:1px solid var(--line);background:var(--panel)}
+.blk.copy{border-color:var(--trie);background:var(--trie-bg)}
+.blk.merge{border-color:var(--rows);background:var(--rows-bg)}
+.blk.gone{border-style:dashed;color:var(--muted)}
+.blk.dele{border-color:var(--del);background:var(--del-bg)}
+.cmp-why{font-size:.93rem;margin-top:12px}
+
+/* native */
+.chat{display:flex;flex-direction:column;gap:8px}
+.chat>div{max-width:82%;border-radius:10px;padding:7px 12px;font-size:.87rem;border:1px solid var(--line);background:var(--bg)}
+.chat .c{align-self:flex-start}
+.chat .s{align-self:flex-end;background:var(--trie-bg);border-color:transparent}
+.chat b{display:block;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+.wire{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.wire span{border:1px solid var(--line);border-radius:7px;padding:4px 9px;font-size:.82rem;background:var(--bg)}
+.wire span.seg-part{border-color:var(--trie);background:var(--trie-bg)}
+.wire span.off{opacity:.33;border-style:dashed;text-decoration:line-through;background:transparent}
+.wire-label{font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-top:12px}
+.order{display:grid;grid-template-columns:1fr auto 1fr;gap:10px 16px;align-items:center;font-size:.86rem;margin-top:8px}
+.order div>span{display:block;border:1px solid var(--line);border-radius:7px;padding:4px 9px;margin:4px 0;background:var(--bg)}
+
+/* stream decision */
+.dec{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center;font-size:.9rem}
+.dec-out{margin-top:14px;border-radius:10px;padding:12px 14px;background:var(--soft);font-size:.95rem}
+.dec-out b{display:block;margin-bottom:2px}
+
+svg{display:block;width:100%;height:auto}
+.svg-scroll{overflow-x:auto}
+.svg-scroll svg{min-width:600px}
+.scroll-hint{display:none;font-size:.8rem;color:var(--muted);margin:0 0 6px}
+svg text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;fill:var(--ink)}
+svg .t-m{fill:var(--muted)}
+svg .box{fill:var(--bg);stroke:var(--line)}
+svg .b-trie{fill:var(--trie-bg);stroke:var(--trie)}
+svg .b-del{fill:var(--del-bg);stroke:var(--del)}
+svg .b-new{fill:var(--rows-bg);stroke:var(--rows)}
+svg .b-faint{fill:none;stroke:var(--line);stroke-dasharray:4 4}
+svg .ptr{fill:none;stroke:var(--ink);stroke-width:1.4}
+svg .ptr-del{fill:none;stroke:var(--del);stroke-width:1.4;stroke-dasharray:5 4}
+svg .brace{fill:none;stroke:var(--muted);stroke-width:1.2}
 
 details.wave{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:10px 0;padding:0 16px}
 details.wave summary{cursor:pointer;padding:13px 0;font-weight:600;list-style:none;display:flex;gap:12px;align-items:baseline}
 details.wave summary::-webkit-details-marker{display:none}
-details.wave summary .n{flex:none;color:var(--muted);font-weight:500;font-size:.86rem;width:62px}
+details.wave summary .n{flex:none;color:var(--muted);font-weight:500;font-size:.86rem;width:54px}
 details.wave summary .risk{margin-left:auto;flex:none}
 details.wave[open] summary{border-bottom:1px solid var(--line)}
 details.wave .body{padding:6px 0 14px;font-size:.94rem}
+details.wave .files{line-height:2}
 .done{display:flex;gap:8px;align-items:center;font-size:.86rem;color:var(--muted);margin-top:8px}
 
 footer{color:var(--muted);font-size:.85rem;padding:26px 0 0}
@@ -115,14 +216,34 @@ footer{color:var(--muted);font-size:.85rem;padding:26px 0 0}
 }
 @media (max-width:640px){
   body{font-size:16px}
-  h1{font-size:1.68rem}
-  h2{font-size:1.32rem}
+  h1{font-size:1.7rem}
+  h2{font-size:1.34rem}
   .top-in,.layout{padding-left:16px;padding-right:16px}
+  figure.fig{padding:14px 13px 13px;border-radius:12px}
+  .lanes,.cmp{grid-template-columns:1fr}
+  .path{flex-direction:column;gap:22px}
+  .stage{flex:none}
+  .stage:not(:last-child)::after{content:"\2193";right:auto;left:50%;top:auto;bottom:-23px;transform:translateX(-50%)}
+  .scroll-hint{display:block}
+  .sq-note{width:74%}
+  .sq-note.p2{margin-left:13%}.sq-note.p3{margin-left:26%}
+  .sq-msg{font-size:.74rem}
+  .chat>div{max-width:94%}
+  .dec{grid-template-columns:1fr}
+  .tbl td:first-child{white-space:normal}
   details.wave summary{flex-wrap:wrap}
-  details.wave summary .risk{margin-left:74px}
+  details.wave summary .risk{margin-left:66px}
 }
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.sq-step{transition:none}}
 
+/* driver pages */
+.brand a{color:var(--ink)}
+.drv-nav a.cur{color:var(--ink);background:var(--panel);border-color:var(--line);font-weight:600}
+.tbl .nowrap{white-space:nowrap}
+svg marker path{fill:var(--ink)}
+ol.read>li{margin:.9em 0;padding-left:.2em}
+ol.read p{margin:.2em 0}
+ol.read a.src{margin-right:.5em}
 </style>
 </head>
 <body class="no-js">
@@ -133,146 +254,127 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 </script>
 
 <header class="top"><div class="top-in">
-  <div class="brand"><a href="../index.html">&larr; CEP-57</a> <span>/ python-driver</span></div>
-  <nav class="drv-nav" aria-label="Driver guides"><a href="../index.html">CEP-57 main</a><a href="java-driver.html">Java</a><a href="scylla-rust-driver.html">Rust</a><a href="python-driver.html" class="cur">Python</a><a href="cassandra-gocql-driver.html">Go</a><a href="cassandra-cpp-driver.html">C++</a></nav>
+  <div class="brand"><a href="../index.html">CEP-57</a> <span>Python driver review guide</span></div>
+  <nav class="drv-nav" aria-label="Driver guides"><a href="../index.html">CEP-57 main</a><a href="java-driver.html">Java</a><a href="scylla-rust-driver.html">Rust</a><a href="python-driver.html" class="cur" aria-current="page">Python</a><a href="cassandra-gocql-driver.html">Go</a><a href="cassandra-cpp-driver.html">C++</a><a href="../benchmarks.html">Benchmarks</a></nav>
   <div class="spacer"></div>
   <button class="btn" id="theme" type="button" aria-label="Switch between light and dark theme">Dark</button>
 </div></header>
 
 <div class="layout">
 <nav class="toc" aria-label="Contents">
-  <div class="toc-title">On this page</div>
+  <div class="toc-title">Contents</div>
   <ol id="toc-list">
-    <li><a href="#overview">1. Overview and branch map</a></li>
-    <li><a href="#branches">2. Branches and open PRs</a></li>
-    <li><a href="#v5-reactors">3. V5 framing, reactors, and decoders</a></li>
-    <li><a href="#correctness">4. Types, retries, paging, and routing</a></li>
-    <li><a href="#checklist">5. Invariants and checklist</a></li>
+<li><a href="#scope">1. Scope</a></li>
+<li><a href="#receive">2. Receiving</a></li>
+<li><a href="#loops">3. Event loops</a></li>
+<li><a href="#future">4. Request state</a></li>
+<li><a href="#rows">5. Types and rows</a></li>
+<li><a href="#reading">6. Reading order</a></li>
+<li><a href="#checks">7. Reviewer checkpoints</a></li>
   </ol>
   <div class="toc-sep"></div>
-  <div class="toc-title">Guides</div>
+  <div class="toc-title">Other guides</div>
   <ol>
-    <li><a href="../index.html">&larr; CEP-57 server guide</a></li>
-    <li><a href="java-driver.html">Java driver</a></li>
-    <li><a href="scylla-rust-driver.html">Rust driver</a></li>
-    <li><a href="python-driver.html" class="on">Python driver</a></li>
-    <li><a href="cassandra-gocql-driver.html">Go driver</a></li>
-    <li><a href="cassandra-cpp-driver.html">C++ driver</a></li>
+<li><a href="../index.html">&larr; CEP-57 server guide</a></li>
+<li><a href="java-driver.html">Java driver</a></li>
+<li><a href="scylla-rust-driver.html">Rust driver</a></li>
+<li><a href="cassandra-gocql-driver.html">Go driver</a></li>
+<li><a href="cassandra-cpp-driver.html">C++ driver</a></li>
   </ol>
 </nav>
 
 <main>
 <details class="toc-m"><summary>Contents</summary><ol id="toc-m-list"></ol></details>
 
-<section id="overview" style="padding-top:8px">
-<p class="kicker">JeremiahDJordan/python-driver · Protocol V5 framing, reactors, decoders &amp; routing</p>
+<section id="scope" style="padding-top:8px">
+<p class="kicker">Apache Cassandra Python driver &middot; Protocol V5 and hot paths</p>
 <h1>Python driver review guide</h1>
-<p class="lede">Protocol V5 segment framing fixes, asyncio/libev event-loop improvements, Cython and pure-Python row decoding fast paths, and request/routing bug fixes across 12 open PRs.</p>
-<p class="pin"><span class="muted">Repository</span> <a href="https://github.com/JeremiahDJordan/python-driver"><code>JeremiahDJordan/python-driver</code></a> &middot; <span class="muted">Base</span> <a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/base-trunk"><code>apache/base-trunk</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/02c5f8baff52c2cbca28fe15867b612d1b89db60">02c5f8baff5</a>)</p>
+<p class="lede">How the driver reads protocol V5 segments, schedules writes and timers, settles each request once, and decodes rows.</p>
+<p class="pin"><span class="muted">Everything here describes</span> <a href="https://github.com/JeremiahDJordan/python-driver/tree/597df82011f88e9a364be2c0587c14a83a6833e4"><code>cep57-perf-fixes</code> at <code>597df82011f</code></a> <span class="muted">against</span> <a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/base-trunk"><code>apache/base-trunk</code></a> <a href="https://github.com/JeremiahDJordan/python-driver/compare/apache/base-trunk...cep57-perf-fixes">Compare: 25 files, +1,367 &minus;220</a></p>
+<h2 style="margin-top:1.4em">1. What the branch does</h2>
 
-<p>The Python driver fork focuses on protocol V5 correctness and performance, event-loop efficiency (asyncio and libev), Cython and pure-Python row decoding, request/paging lifecycle fixes, and replica routing on top of <code>apache/base-trunk</code> (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/02c5f8baff52c2cbca28fe15867b612d1b89db60">02c5f8baff5</a>). It does not implement <code>TRIE_ROWS</code> yet.</p>
-<div class="note warn"><p><strong>Check what is in <code>cep57-perf-fixes</code> versus standalone PRs.</strong> <a href="https://github.com/JeremiahDJordan/python-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a> and <a href="https://github.com/JeremiahDJordan/python-driver/tree/perf-fixes"><code>perf-fixes</code></a> point to the same 20-commit head (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/597df82011f88e9a364be2c0587c14a83a6833e4">597df82011f</a>), containing 11 of the 12 open PRs (#2 through #27). The newest open PR, <a href="https://github.com/JeremiahDJordan/python-driver/pull/29">#29</a> (<a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/issue-28"><code>apache/issue-28</code></a>, enabling <code>TCP_NODELAY</code> by default), sits directly on <code>apache/base-trunk</code> and is not yet folded into <code>cep57-perf-fixes</code>.</p></div>
+<p>The Python driver already supports protocol V5. This branch reworks how it reads V5 segments, how its event loops write and keep time, how it turns bytes into rows, and how a request that ends in two ways at once is settled. It adds no options and no public API.</p>
+<p>It does <strong>not</strong> add <code>TRIE_FORMAT</code>. Against a CEP-57 server this driver receives ordinary <code>ROWS</code> results, which the server can encode straight from the trie, so the branch is useful with or without CEP-57.</p>
+<ul>
+<li><strong>Receiving.</strong> The read buffer moves once per read, and messages that span several segments are assembled without going through a second buffer.</li>
+<li><strong>Event loops.</strong> Writes, timers and wake-ups of the asyncio and libev loops cost less, and an error in one callback no longer affects the others.</li>
+<li><strong>Request state.</strong> <code>ResponseFuture</code> completes once per page. Late responses, retries and speculative executions can't change it afterwards.</li>
+<li><strong>Decoding and routing.</strong> Fewer Python calls per value, user-defined types that keep their identity, and replicas without repeats.</li>
+</ul>
+<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Area</th><th>What changes</th><th>Files</th><th>Lines</th></tr></thead><tbody><tr><td>Protocol V5 receive path</td><td>Segments, frames, checksums, the timer classes</td><td>3</td><td class="nowrap">+154 &minus;103</td></tr><tr><td>Event loops</td><td>asyncio and libev reactors</td><td>2</td><td class="nowrap">+111 &minus;31</td></tr><tr><td>Request state</td><td><code>ResponseFuture</code></td><td>1</td><td class="nowrap">+76 &minus;38</td></tr><tr><td>Types and rows</td><td>Deserializers, type names, row factories</td><td>6</td><td class="nowrap">+57 &minus;30</td></tr><tr><td>Routing</td><td>Replica maps and token-aware plans</td><td>2</td><td class="nowrap">+4 &minus;1</td></tr><tr><td>Tests</td><td>Unit tests</td><td>11</td><td class="nowrap">+965 &minus;17</td></tr><tr><td><strong>Total</strong></td><td></td><td>25</td><td class="nowrap">+1,367 &minus;220</td></tr></tbody></table></div>
+<p>The driver runs with or without its Cython extensions, and several changes exist in both forms. A review of one form doesn't cover the other.</p>
+<div class="note"><p><code>TCP_NODELAY</code> as the default for sockets is on a branch of its own, <a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/issue-28"><code>apache/issue-28</code></a>, and isn't part of this diff.</p></div>
 
 </section>
+<section id="receive">
+<h2>2. Receiving protocol V5</h2>
 
-<section id="branches">
-<h2>2. Branches and open PRs</h2>
-<div class="tbl-wrap"><table class="tbl">
-<thead><tr><th>Branch</th><th>Base</th><th>Head</th><th>Scope</th><th>Diff</th><th>PR</th><th>Status &amp; summary</th></tr></thead>
-<tbody>
-<tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/597df82011f88e9a364be2c0587c14a83a6833e4">597df82011f</a></td><td class='nowrap'>+20 commits, 25 files (+1,367/&minus;220)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/compare/apache/base-trunk...cep57-perf-fixes">compare</a></td><td class='nowrap'>branch only</td><td><span class="pill ok">combined (PRs #2&ndash;#27)</span><br><span class='small muted'>Same head as <code>perf-fixes</code></span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/issue-1"><code>apache/issue-1</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/7ef524c7bcf34fd337703b65d9cce35721ab8d2a">7ef524c7bcf</a></td><td class='nowrap'>+2 commits, 5 files (+397/&minus;101)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/compare/apache/base-trunk...apache/issue-1">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/pull/2">#2</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Partial V5 segments, single-copy buffer, CRC24 table</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/issue-4"><code>apache/issue-4</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/e52dcaf39bb14638bf1da60f51d7f650948bf0fc">e52dcaf39bb</a></td><td class='nowrap'>+4 commits, 6 files (+435/&minus;40)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/compare/apache/base-trunk...apache/issue-4">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/pull/6">#6</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Timer cycles, asyncio queue, libev wake-ups &amp; immediate send</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/issue-3"><code>apache/issue-3</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/f6fc39654932239b867b3d082128d2b5dd733a41">f6fc3965493</a></td><td class='nowrap'>+4 commits, 8 files (+142/&minus;19)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/compare/apache/base-trunk...apache/issue-3">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/pull/8">#8</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Cache namedtuple classes, Cython text/UUID, Python decoder</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/issue-10"><code>apache/issue-10</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/0430c52b9d53a6810f35f4f77a9c616f59a48e58">0430c52b9d5</a></td><td class='nowrap'>+1 commit, 1 file (+1/&minus;1)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/compare/apache/base-trunk...apache/issue-10">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/pull/11">#11</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Increase <code>Connection.out_buffer_size</code> 4 KiB &rarr; 64 KiB</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/issue-12"><code>apache/issue-12</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/9442070d8c9c70246614e98aa046df82468b4078">9442070d8c9</a></td><td class='nowrap'>+1 commit, 2 files (+19/&minus;5)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/compare/apache/base-trunk...apache/issue-12">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/pull/13">#13</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Parse all-digit hex UDT and keyspace names</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/issue-14"><code>apache/issue-14</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/1c8f12c7d42c207d96edcb9eee5dae362a6f4b88">1c8f12c7d42</a></td><td class='nowrap'>+2 commits, 4 files (+43/&minus;4)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/compare/apache/base-trunk...apache/issue-14">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/pull/15">#15</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Remove failing timers; keep timeout on speculative error</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/issue-16"><code>apache/issue-16</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/f494841b82657581b49c76141bdf0441ef545592">f494841b826</a></td><td class='nowrap'>+1 commit, 4 files (+41/&minus;13)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/compare/apache/base-trunk...apache/issue-16">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/pull/17">#17</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Isolate UDT classes from built-in type tables and Cython lookup</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/issue-20"><code>apache/issue-20</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/2ed5c2ad4462836896ba8fd886f2e3054746dc0e">2ed5c2ad446</a></td><td class='nowrap'>+1 commit, 2 files (+159/&minus;30)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/compare/apache/base-trunk...apache/issue-20">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/pull/21">#21</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Ignore late responses to completed requests; isolate callback errors</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/issue-22"><code>apache/issue-22</code></a></td><td class='nowrap'><code>apache/issue-20</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/3f08a0788858e6c19817b831f174f5a2e83b2036">3f08a078885</a></td><td class='nowrap'>+2 commits, 2 files (+98/&minus;7)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/compare/apache/issue-20...apache/issue-22">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/pull/23">#23</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Track request ID on same-host retry; time out later pages</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/issue-24"><code>apache/issue-24</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/757a2633da32bd0dcc9bad33cd7fa9311b57504a">757a2633da3</a></td><td class='nowrap'>+1 commit, 2 files (+21/&minus;0)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/compare/apache/base-trunk...apache/issue-24">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/pull/25">#25</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Shuffle a copy of replicas in <code>TokenAwarePolicy</code></span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/issue-26"><code>apache/issue-26</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/f815efef4d68e650b88488df2b9997a0e3db2e26">f815efef4d6</a></td><td class='nowrap'>+1 commit, 2 files (+15/&minus;1)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/compare/apache/base-trunk...apache/issue-26">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/pull/27">#27</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Avoid duplicate replicas in <code>NetworkTopologyStrategy</code></span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/issue-28"><code>apache/issue-28</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/3e84be711805310ae9463144405665f46b5de8a3">3e84be71180</a></td><td class='nowrap'>+1 commit, 3 files (+33/&minus;3)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/compare/apache/base-trunk...apache/issue-28">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/python-driver/pull/29">#29</a></td><td><span class="pill rows">standalone PR only</span><br><span class='small muted'>Enable <code>TCP_NODELAY</code> by default on IPv4/IPv6 sockets</span></td></tr>
-</tbody></table></div>
+<p>A read from the socket can end anywhere, for example inside a header or in the third of ten segments. The old code rebuilt its buffers after each segment. The new code walks all complete segments of a read, then moves the unread rest to the front once (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/connection.py#L1227">connection.py:1227</a>).</p>
+<figure class="fig"><div class="fig-h"><div class="fig-t">From the socket to a message<small>Bare frames are used by V4 and by the V5 handshake</small></div></div><p class="scroll-hint">Scroll sideways to see the whole figure.</p><div class="svg-scroll"><svg viewBox="0 0 760 320" role="img" aria-label="Receive path of the Python driver"><defs><marker id="ah1" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"></path></marker></defs><rect class="box" x="10" y="20" width="160" height="60" rx="8"></rect><text x="90.0" y="46" text-anchor="middle" font-size="13" font-weight="600">Socket read</text><text class="t-m" x="90.0" y="62" text-anchor="middle" font-size="11.5">appended to buffer</text><rect class="b-trie" x="215" y="20" width="180" height="60" rx="8"></rect><text x="305.0" y="46" text-anchor="middle" font-size="13" font-weight="600">_process_segment_buffer</text><text class="t-m" x="305.0" y="62" text-anchor="middle" font-size="11.5">CRC24, then CRC32</text><rect class="box" x="440" y="20" width="310" height="60" rx="8"></rect><text x="595.0" y="46" text-anchor="middle" font-size="13" font-weight="600">self-contained</text><text class="t-m" x="595.0" y="62" text-anchor="middle" font-size="11.5">payload to the frame buffer, whole messages only</text><rect class="b-new" x="440" y="120" width="310" height="60" rx="8"></rect><text x="595.0" y="146" text-anchor="middle" font-size="13" font-weight="600">_message_parts</text><text class="t-m" x="595.0" y="162" text-anchor="middle" font-size="11.5">payloads of one message, joined when complete</text><rect class="b-trie" x="440" y="230" width="310" height="60" rx="8"></rect><text x="595.0" y="256" text-anchor="middle" font-size="13" font-weight="600">process_msg</text><text class="t-m" x="595.0" y="272" text-anchor="middle" font-size="11.5">decode, then the callback of the stream id</text><rect class="box" x="10" y="120" width="160" height="60" rx="8"></rect><text x="90.0" y="146" text-anchor="middle" font-size="13" font-weight="600">Bare frames</text><text class="t-m" x="90.0" y="162" text-anchor="middle" font-size="11.5">handshake and V4</text><rect class="box" x="10" y="230" width="160" height="60" rx="8"></rect><text x="90.0" y="256" text-anchor="middle" font-size="13" font-weight="600">Frame buffer</text><text class="t-m" x="90.0" y="272" text-anchor="middle" font-size="11.5">parses frames</text><path class="ptr" d="M170 50L215 50" marker-end="url(#ah1)"></path><path class="ptr" d="M395 50L440 50" marker-end="url(#ah1)"></path><path class="ptr" d="M305 80V115H440V150" marker-end="url(#ah1)"></path><path class="ptr" d="M595 180L595 230" marker-end="url(#ah1)"></path><path class="ptr" d="M90 80L90 120" marker-end="url(#ah1)"></path><path class="ptr" d="M90 180L90 230" marker-end="url(#ah1)"></path><path class="ptr" d="M170 260L440 260" marker-end="url(#ah1)"></path></svg></div><figcaption>Self-contained payloads go through the same frame parser as bare frames.</figcaption></figure>
+<h3>Messages over several segments</h3>
+<p>Payloads of a split message are kept in a list. The header is parsed as soon as enough bytes are there, and the body is joined once, when the last part arrives (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/connection.py#L1205">connection.py:1205</a>). The parts have a list of their own because the driver accepts a self-contained segment between them.</p>
+<h3>Switching to segments</h3>
+<p>The connection turns checksums on while it handles the server's answer to <code>STARTUP</code>. Bytes behind that answer already belong to the segment format, so they move to the other buffer. The frame loop notices that its buffer was replaced and stops (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/connection.py#L1174">connection.py:1174</a>), and <code>process_io_buffer</code> then goes on with segments (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/connection.py#L1258">connection.py:1258</a>).</p>
+<h3>Checksums and lengths</h3>
+<p>CRC24 uses a table of 256 entries (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/segment.py#L41">segment.py:41</a>). <code>segment_length</code> tells three cases apart. Without compression the uncompressed length is -1 and the header is short. With compression a length of 0 means a payload stored as it is, and the header is still the long one (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/segment.py#L83">segment.py:83</a>). Integers are read with <code>int.from_bytes</code> after a length check, so a truncated buffer still raises an error.</p>
+<h3>Errors</h3>
+<p>Once a connection is defunct, nothing more in the buffer is processed. If a response can't be decoded on a checksummed connection, the log names the frame and leaves out the bytes.</p>
+
 </section>
+<section id="loops">
+<h2>3. Event loops, writes and timers</h2>
 
-<section id="v5-reactors">
-<h2>3. Protocol V5 framing, reactors, and row decoding</h2>
+<h3>asyncio</h3>
+<p>Each write and timer used to schedule a coroutine on the loop from another thread. Now they are plain function calls in a queue, <code>_LoopCalls</code> (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/io/asyncioreactor.py#L46">asyncioreactor.py:46</a>). Only the first call of a batch wakes the loop, and one drain runs all calls that were queued by then. The flag is cleared before the drain, so a call added during it schedules another.</p>
+<p>A queue drain is one callback for asyncio, so it has to do what asyncio does for separate callbacks. An exception goes to the loop's exception handler and the next call still runs. A timer runs in the context in which it was created (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/io/asyncioreactor.py#L82">asyncioreactor.py:82</a>).</p>
+<h3>libev</h3>
+<p>Before the loop waits, it goes through the connections that have data to send. It used to start a write watcher and wait for it to fire. Now it writes at once, and starts the watcher only if some data is left (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/io/libevreactor.py#L199">libevreactor.py:199</a>). An exception in one connection's write makes that connection defunct and doesn't stop the loop. Subclasses that override <code>handle_write</code> keep the old behaviour.</p>
+<p>Adding a timer wakes the loop only if the timer is due before the loop would wake up anyway (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/io/libevreactor.py#L142">libevreactor.py:142</a>). The loop clears its wake-up time before it services timers, so a timer that is added meanwhile either is seen or sends a wake-up.</p>
+<h3>Timers in general</h3>
+<p>A canceled timer drops its callback. Without that, a completed request stays in memory until its timeout would have passed, because the timer refers to the future (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/connection.py#L1818">connection.py:1818</a>). A callback that raises is removed from the queue, so the timers behind it still run.</p>
+<h3>Requests on the wire</h3>
+<p>Outgoing data is cut into blocks of 64 KiB, up from 4 KiB, which saves system calls and TLS records for large requests (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/connection.py#L663">connection.py:663</a>).</p>
 
-<h3>Protocol V5 segment framing (<a href="https://github.com/JeremiahDJordan/python-driver/pull/2">#2</a>, <a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/issue-1"><code>apache/issue-1</code></a>)</h3>
-<div class="commit-card">
-  <div class="commit-head"><span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/11d5e4daaa9ec8c2052651a4b2d98a2e10bdbb46">11d5e4daaa9</a></span><span class="subj">Keep the start of a protocol V5 segment and move the read buffer once</span></div>
-  <p>Fixes two connection-breaking bugs when a socket read splits a V5 segment header or receives an uncompressed segment on a compressed connection (whose header is longer). Replaces quadratic per-message buffer copies with an offset cursor compacted once per read, joins multi-segment payloads directly into the body, delivers complete segments ahead of an incomplete following segment, handles interleaved self-contained segments, stops processing once defunct, and omits raw read buffers from error logs.</p>
-  <div class="commit-head" style="margin-top:10px"><span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/7ef524c7bcf34fd337703b65d9cce35721ab8d2a">7ef524c7bcf</a></span><span class="subj">Compute the CRC24 of segment headers with a table</span></div>
-  <p>Replaces bit-by-bit CRC24 and per-byte header assembly with a 256-entry lookup table and integer header conversion in <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/segment.py">segment.py</a>.</p>
-  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/connection.py">connection.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/protocol.py">protocol.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/segment.py">segment.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/tests/unit/test_connection.py">test_connection.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/tests/unit/test_segment.py">test_segment.py</a></p>
-</div>
-
-<h3>Event loops, timers, and socket buffering (<a href="https://github.com/JeremiahDJordan/python-driver/pull/6">#6</a>, <a href="https://github.com/JeremiahDJordan/python-driver/pull/11">#11</a>, <a href="https://github.com/JeremiahDJordan/python-driver/pull/29">#29</a>)</h3>
-<div class="commit-card">
-  <div class="commit-head"><span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/eb271988f15f5eae67c6d4279285a6c4a8963c35">eb271988f15</a></span> &middot; <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/e0effe0f1ac24f40bc59938c050c8f67f7d97d7b">e0effe0f1ac</a></span> &middot; <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/81814cd0edabe16892e50b92b21f2192768dc827">81814cd0eda</a></span> &middot; <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/6f3aef9ee81bd18be48be739e69cc1645a4303e6">6f3aef9ee81</a></span></div>
-  <p>Clears the callback on canceled timers to break reference cycles holding completed <code>ResponseFuture</code> objects and rows; batches asyncio writes and <code>call_at</code> timers through one callback queue with coalesced loop wake-ups; skips libev timer wake-ups unless the new timer is earlier than the scheduled expiry; and writes queued libev socket data immediately before enabling a write watcher only for remainder bytes.</p>
-  <p><a href="https://github.com/JeremiahDJordan/python-driver/pull/11">#11</a> (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/039dda5c3c2177f1066a410767a677e09e2e8299">039dda5c3c2</a>) raises <code>Connection.out_buffer_size</code> from 4 KiB to 64 KiB (leaving read buffer size unchanged). Standalone <a href="https://github.com/JeremiahDJordan/python-driver/pull/29">#29</a> (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/3e84be711805310ae9463144405665f46b5de8a3">3e84be71180</a>) enables <code>TCP_NODELAY</code> by default on IPv4/IPv6 sockets prior to applying <code>Cluster.sockopts</code> so callers can still override it.</p>
-  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/io/asyncioreactor.py">asyncioreactor.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/io/libevreactor.py">libevreactor.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/connection.py">connection.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/tests/unit/io/test_asyncioreactor.py">test_asyncioreactor.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/tests/unit/io/test_libevreactor.py">test_libevreactor.py</a></p>
-</div>
-
-<h3>Row factories and Cython / pure-Python deserializers (<a href="https://github.com/JeremiahDJordan/python-driver/pull/8">#8</a>, <a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/issue-3"><code>apache/issue-3</code></a>)</h3>
-<div class="commit-card">
-  <div class="commit-head"><span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/976b3a3bf6e03586818cb419e8ef95b2bab77cfa">976b3a3bf6e</a></span> &middot; <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/cf14e27eb5af33debae5485212e26e623d1064ec">cf14e27eb5a</a></span> &middot; <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/df41b055f3d70982b02eac7533196023576eb313">df41b055f3d</a></span> &middot; <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/e232b74a821c619fa525eba3299f813aa4eab906">e232b74a821</a></span></div>
-  <p>Caches generated <code>named_tuple_factory</code> row classes by <code>(column_names, module)</code> and constructs rows with <code>_make</code>; decodes UTF-8/ASCII text directly from Cython buffers without an intermediate <code>bytes</code> object; builds a flat decoder list once per page in the pure-Python handler when no column encryption policy is active; and constructs <code>UUID</code>/<code>TimeUUID</code> directly in Cython without <code>UUID.__init__</code> overhead.</p>
-  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/query.py">query.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/deserializers.pyx">deserializers.pyx</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/obj_parser.pyx">obj_parser.pyx</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/protocol.py">protocol.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/tests/unit/test_query.py">test_query.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/tests/unit/test_protocol.py">test_protocol.py</a></p>
-</div>
 </section>
+<section id="future">
+<h2>4. One outcome per request</h2>
 
-<section id="correctness">
-<h2>4. Types, retries, paging, and replica routing</h2>
+<p>Several things can end a request, on different threads. A response arrives, the timeout fires, a retry fails, or a speculative execution wins. <code>ResponseFuture</code> now lets the first one win and ignores the rest.</p>
+<figure class="fig"><div class="fig-h"><div class="fig-t">Who completes a page<small>The event is set inside the lock, so there is one winner</small></div></div><p class="scroll-hint">Scroll sideways to see the whole figure.</p><div class="svg-scroll"><svg viewBox="0 0 760 310" role="img" aria-label="Completing a ResponseFuture once"><defs><marker id="ah2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"></path></marker></defs><rect class="box" x="10" y="20" width="165" height="56" rx="8"></rect><text x="92.5" y="44" text-anchor="middle" font-size="13" font-weight="600">Response</text><text class="t-m" x="92.5" y="60" text-anchor="middle" font-size="11.5">of the current page</text><rect class="box" x="10" y="100" width="165" height="56" rx="8"></rect><text x="92.5" y="132" text-anchor="middle" font-size="13" font-weight="600">Timeout</text><rect class="box" x="10" y="180" width="165" height="56" rx="8"></rect><text x="92.5" y="212" text-anchor="middle" font-size="13" font-weight="600">Retry or speculation</text><rect class="b-new" x="270" y="90" width="200" height="76" rx="8"></rect><text x="370.0" y="124" text-anchor="middle" font-size="13" font-weight="600">_callback_lock</text><text class="t-m" x="370.0" y="140" text-anchor="middle" font-size="11.5">is _event already set?</text><rect class="b-trie" x="565" y="40" width="185" height="60" rx="8"></rect><text x="657.5" y="66" text-anchor="middle" font-size="13" font-weight="600">Completes the page</text><text class="t-m" x="657.5" y="82" text-anchor="middle" font-size="11.5">sets _event, runs callbacks</text><rect class="box" x="565" y="160" width="185" height="60" rx="8"></rect><text x="657.5" y="186" text-anchor="middle" font-size="13" font-weight="600">Ignored</text><text class="t-m" x="657.5" y="202" text-anchor="middle" font-size="11.5">stream id is returned</text><rect class="box" x="270" y="240" width="480" height="60" rx="8"></rect><text x="510.0" y="266" text-anchor="middle" font-size="13" font-weight="600">start_fetching_next_page</text><text class="t-m" x="510.0" y="282" text-anchor="middle" font-size="11.5">raises the page number, clears _event, restarts the clock</text><path class="ptr" d="M175 48H222.5V128H270" marker-end="url(#ah2)"></path><path class="ptr" d="M175 128L270 128" marker-end="url(#ah2)"></path><path class="ptr" d="M175 208H222.5V128H270" marker-end="url(#ah2)"></path><path class="ptr" d="M470 128H517.5V70H565" marker-end="url(#ah2)"></path><text class="t-m" x="523.5" y="63" font-size="11.5">first</text><path class="ptr" d="M470 128H517.5V190H565" marker-end="url(#ah2)"></path><text class="t-m" x="523.5" y="183" font-size="11.5">late</text></svg></div><figcaption>A response to an earlier page is dropped before it gets this far. Late responses still return their stream id to the connection.</figcaption></figure>
 <ul>
-  <li><strong>Type parsing and UDT isolation (<a href="https://github.com/JeremiahDJordan/python-driver/pull/13">#13</a>, <a href="https://github.com/JeremiahDJordan/python-driver/pull/17">#17</a>):</strong> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/33de8eb815e341937e765ef1ad7e4d222f5a2cc4">33de8eb815e</a> converts only the second parameter of a <code>vector</code> type string to an integer so hex-encoded UDT names containing only digits (such as <code>"address"</code> or <code>"user"</code>) and numeric keyspaces stay strings. <a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/61f9a93efb3be2b8501672c09132362349db59f7">61f9a93efb3</a> stops registering dynamically created UDT classes in the built-in driver type registries and checks for UDTs first in Cython deserializer dispatch, preventing UDTs named <code>LongType</code> or <code>int</code> from hijacking built-in types.</li>
-  <li><strong>Timer and speculative execution recovery (<a href="https://github.com/JeremiahDJordan/python-driver/pull/15">#15</a>):</strong> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/f41e55e71b1850dcfd5a6fd705b573d36a4cb985">f41e55e71b1</a> preserves the remaining request timeout if a speculative execution policy or load balancing policy raises inside the timer callback; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/edc1e19002d3b7569cac414eed389421c2a4a1f2">edc1e19002d</a> pops a timer from <code>TimerManager</code> before invoking its callback so an exception cannot trap the event loop in an infinite retry loop.</li>
-  <li><strong>Late responses, retries, and paged timeouts (<a href="https://github.com/JeremiahDJordan/python-driver/pull/21">#21</a>, <a href="https://github.com/JeremiahDJordan/python-driver/pull/23">#23</a>):</strong> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/362350bc3ab0a8deda5d1bc2241b75a5b3b751c6">362350bc3ab</a> tags each in-flight request with its page number, completes each request at most once, and isolates callback exceptions. <a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/6aac70765b1276eae07ae49963cf611929733de2">6aac70765b1</a> updates connection and stream ID together on retries to the same host so a timeout cannot evict another request reusing the old ID. <a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/e107a8d312ca5f331fc22f968a04c19cd09752d6">e107a8d312c</a> resets per-page timer and speculative-execution state before requesting subsequent pages so later pages enforce timeouts and speculative execution.</li>
-  <li><strong>Replica routing (<a href="https://github.com/JeremiahDJordan/python-driver/pull/25">#25</a>, <a href="https://github.com/JeremiahDJordan/python-driver/pull/27">#27</a>):</strong> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/5bf4c36ace9b97a087abaade6636bac006069893">5bf4c36ace9</a> copies the token map's replica list before shuffling under <code>TokenAwarePolicy(shuffle_replicas=True)</code> so concurrent query plans cannot mutate each other's lists and repeat hosts. <a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/597df82011f88e9a364be2c0587c14a83a6833e4">597df82011f</a> deduplicates skipped nodes per rack in <code>NetworkTopologyStrategy</code> when vnodes are active and RF exceeds the rack count.</li>
+<li><strong>Completion.</strong> The final result and the final exception check and set the event under the callback lock (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/cluster.py#L4812">cluster.py:4812</a>, <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/cluster.py#L4842">cluster.py:4842</a>). User callbacks run outside the lock, and an exception in one is logged so the others still run.</li>
+<li><strong>Pages.</strong> The future is reused for each page. Each response carries the number of the page it was sent for, and the number goes up before the event is cleared. A late response for page one can't complete page two (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/cluster.py#L4546">cluster.py:4546</a>). Every page also gets a new timeout, where later pages had none.</li>
+<li><strong>Retries.</strong> The connection and stream id are recorded together before the request is sent. A timeout after a retry on the same host then marks the right stream as orphaned (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/cluster.py#L4469">cluster.py:4469</a>).</li>
+<li><strong>Speculative executions.</strong> The first one waits until the current page has been sent. If starting one fails, the ordinary timeout still applies (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/cluster.py#L4397">cluster.py:4397</a>).</li>
 </ul>
-<p class="files"><a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/cluster.py">cluster.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/cqltypes.py">cqltypes.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/metadata.py">metadata.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/policies.py">policies.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/tests/unit/test_response_future.py">test_response_future.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/tests/unit/test_policies.py">test_policies.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/tests/unit/test_metadata.py">test_metadata.py</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/tests/unit/test_types.py">test_types.py</a></p>
+<p>Continuous paging is the exception. Its responses come in many parts for one stream id, so they skip the check.</p>
+
 </section>
+<section id="rows">
+<h2>5. Decoding values and rows</h2>
 
-<section id="checklist">
-<h2>5. Invariants and reviewer checklist</h2>
+<h3>With Cython</h3>
+<p>Text is decoded from the read buffer without an intermediate <code>bytes</code> object. UUIDs are created without <code>UUID.__init__</code>, by setting the two attributes that it would set. Any length other than 16 goes to the normal constructor, which raises the usual error (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/deserializers.pyx#L76">deserializers.pyx:76</a>). The row parser asks for column encryption only if a policy is configured (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/obj_parser.pyx#L72">obj_parser.pyx:72</a>).</p>
+<h3>Without Cython</h3>
+<p>The column decoders are looked up once per result, not once per value, and the loop that reads a row is inlined (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/protocol.py#L767">protocol.py:767</a>, <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/protocol.py#L891">protocol.py:891</a>). On an error the old, slower loop runs again to find the column for the message.</p>
+<h3>Row classes</h3>
+<p><code>named_tuple_factory</code> created a new class for each result page. It now caches up to 1,024 classes by column names and calling module (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/query.py#L73">query.py:73</a>). The module is part of the key because pickling a row looks the class up there.</p>
+<h3>User-defined types</h3>
+<p>A user can name a type <code>TimeUUIDType</code>, or <code>123</code>. The driver used type names as keys in the same table as its own types. A user type now bypasses that registry (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/cqltypes.py#L1001">cqltypes.py:1001</a>), the choice of a deserializer checks for user types first (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/deserializers.pyx#L494">deserializers.pyx:494</a>), and a number in a type string is a size only as the second parameter of a vector (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/cqltypes.py#L231">cqltypes.py:231</a>).</p>
+<h3>Routing</h3>
+<p>With virtual nodes, a host appears many times on the ring. <code>NetworkTopologyStrategy</code> no longer lists one twice among the skipped hosts (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/metadata.py#L642">metadata.py:642</a>). <code>TokenAwarePolicy</code> shuffles a copy of the replicas, because the list belongs to the token map and other threads read it (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/policies.py#L383">policies.py:383</a>).</p>
 
-<details class="wave" open>
-<summary><span class="n">Check 1</span><span>Protocol V5 partial reads, compression, and defunct connections</span></summary>
-<div class="body">
-<ul>
-  <li>Reads ending inside an uncompressed or compressed segment header preserve all partial bytes across subsequent reads without closing the connection.</li>
-  <li>A self-contained segment interleaved with multi-segment message parts is dispatched independently, and a self-contained segment ending mid-message raises a protocol error.</li>
-  <li>Once a connection becomes defunct, no further buffered frames are processed.</li>
-</ul>
-<label class="done"><input type="checkbox" data-check="cep57-drv-py-1"> Checked</label>
-</div></details>
-
-<details class="wave">
-<summary><span class="n">Check 2</span><span>Reactor scheduling, timers, and cancellation</span></summary>
-<div class="body">
-<ul>
-  <li>Canceled timers drop their callback references in both asyncio and libev reactors so <code>ResponseFuture</code> objects are reclaimed without waiting for cyclic GC.</li>
-  <li>An exception raised by a timer callback cannot block the event loop or leave a request without a final timeout timer.</li>
-  <li><code>TCP_NODELAY</code> in <a href="https://github.com/JeremiahDJordan/python-driver/pull/29">#29</a> is applied only to AF_INET/AF_INET6 sockets and before user-supplied <code>Cluster.sockopts</code>.</li>
-</ul>
-<label class="done"><input type="checkbox" data-check="cep57-drv-py-2"> Checked</label>
-</div></details>
-
-<details class="wave">
-<summary><span class="n">Check 3</span><span>Request completion, paging, and replica concurrency</span></summary>
-<div class="body">
-<ul>
-  <li>Late speculative responses from page N cannot complete page N+1, while continuous paging preserves its multi-response behavior.</li>
-  <li>Same-host retries update <code>_current_host</code> / request ID atomically at send time so timeouts cancel only the active stream ID.</li>
-  <li><code>TokenAwarePolicy</code> never mutates the shared token-map replica list in place, and <code>NetworkTopologyStrategy</code> returns distinct replicas matching Cassandra's ring walk.</li>
-</ul>
-<label class="done"><input type="checkbox" data-check="cep57-drv-py-3"> Checked</label>
-</div></details>
-
-<details class="wave">
-<summary><span class="n">Check 4</span><span>Cython and pure-Python codec parity</span></summary>
-<div class="body">
-<ul>
-  <li><code>named_tuple_factory</code> cache key distinguishes column order and module, and <code>_make</code> validates row width.</li>
-  <li>Cython text, UUID, and TimeUUID deserializers match pure-Python behavior on null values, non-ASCII UTF-8, invalid UTF-8 errors, and column encryption policies.</li>
-  <li>UDTs sharing names with built-in classes (<code>int</code>, <code>LongType</code>) neither pollute global type maps nor route through built-in Cython deserializers.</li>
-</ul>
-<label class="done"><input type="checkbox" data-check="cep57-drv-py-4"> Checked</label>
-</div></details>
 </section>
-
+<section id="reading">
+<h2>6. Recommended reading order</h2>
+<ol class="read"><li><p><strong>Segment codec.</strong> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/segment.py#L56">segment.py:56</a> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/segment.py#L198">segment.py:198</a></p><p>Small, and it defines the three meanings of the uncompressed length.</p></li><li><p><strong>Receive path.</strong> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/connection.py#L1258">connection.py:1258</a> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/connection.py#L1227">connection.py:1227</a> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/connection.py#L1205">connection.py:1205</a></p><p>Read it with an input in mind that ends one byte short of a segment. Then read it again with the <code>READY</code> message and the first segment in one read.</p></li><li><p><strong>Timers.</strong> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/connection.py#L1805">connection.py:1805</a> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/connection.py#L1846">connection.py:1846</a></p><p>Shared by all loops except asyncio.</p></li><li><p><strong>Request state.</strong> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/cluster.py#L4451">cluster.py:4451</a> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/cluster.py#L4587">cluster.py:4587</a> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/cluster.py#L4899">cluster.py:4899</a></p><p>The part with the most possible interleavings. Draw the page number and the event as you go.</p></li><li><p><strong>libev loop.</strong> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/io/libevreactor.py#L191">libevreactor.py:191</a> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/io/libevreactor.py#L148">libevreactor.py:148</a></p><p>The driver's first choice whenever its extension can be loaded.</p></li><li><p><strong>asyncio loop.</strong> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/io/asyncioreactor.py#L57">asyncioreactor.py:57</a> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/io/asyncioreactor.py#L251">asyncioreactor.py:251</a></p><p>Check which thread runs each function.</p></li><li><p><strong>Types and rows.</strong> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/deserializers.pyx">deserializers.pyx</a> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/obj_parser.pyx">obj_parser.pyx</a> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/query.py#L96">query.py:96</a></p><p>Independent of the rest, so it can go to another reviewer.</p></li><li><p><strong>Routing.</strong> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/metadata.py#L561">metadata.py:561</a> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/cassandra/policies.py#L320">policies.py:320</a></p><p>Two small changes whose surroundings matter more than the lines themselves.</p></li><li><p><strong>Tests.</strong> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/tests/unit/test_connection.py">test_connection.py</a> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/tests/unit/test_response_future.py">test_response_future.py</a> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/tests/unit/io/test_libevreactor.py">test_libevreactor.py</a> <a class="src" href="https://github.com/JeremiahDJordan/python-driver/blob/597df82011f88e9a364be2c0587c14a83a6833e4/tests/unit/io/test_asyncioreactor.py">test_asyncioreactor.py</a></p><p>The connection tests feed segments in chunks of any size, with and without compression.</p></li></ol>
+</section>
+<section id="checks">
+<h2>7. Reviewer checkpoints and invariants</h2>
+<details class="wave" open><summary><span class="n">Check 1</span><span>Framing</span></summary><div class="body"><ul><li>For any way to cut the same bytes into reads, are the same messages processed, each once?</li><li>Is a payload ever used before its checksum was checked?</li><li>If a segment is damaged, are the messages of earlier segments in the same read delivered, and is nothing after it?</li><li>Does the switch to segments keep all bytes behind the <code>READY</code> or <code>AUTHENTICATE</code> message, and only those?</li><li>The driver accepts a self-contained segment inside a split message. The V5 specification describes parts as consecutive. Do you want to keep the lenient reading?</li></ul><label class="done"><input type="checkbox" data-check="cep57-python-final-1"> Reviewed</label></div></details><details class="wave" open><summary><span class="n">Check 2</span><span>Request completion</span></summary><div class="body"><ul><li>Can a request complete twice, or never? Go through a response, a timeout and a retry that arrive in each order.</li><li>Is every borrowed stream id returned or marked as orphaned exactly once?</li><li>Between raising the page number and clearing the event, can another thread see a state that makes it drop a response it needs?</li><li>Does a failure while the next page is requested reach both the caller and the callbacks?</li><li>Do continuous paging sessions behave as before, including a late first response?</li></ul><label class="done"><input type="checkbox" data-check="cep57-python-final-2"> Reviewed</label></div></details><details class="wave" open><summary><span class="n">Check 3</span><span>Event loops</span></summary><div class="body"><ul><li>Can a wake-up be lost in <code>_LoopCalls</code> or in the libev timer logic? Look at the order of clearing a flag and reading the queue.</li><li>Are all chunks of a message queued together, in order, when several threads send at once?</li><li>A write now happens before libev reports the socket as writable. Is a socket that would block handled as before?</li><li>What happens to timers and writes when the loop is closed or the process forks?</li><li>The wake-up time mixes the wall clock with a monotonic clock. Is a jump of the wall clock harmless?</li></ul><label class="done"><input type="checkbox" data-check="cep57-python-final-3"> Reviewed</label></div></details><details class="wave" open><summary><span class="n">Check 4</span><span>Values</span></summary><div class="body"><ul><li>Do the Cython and the pure Python paths return equal values and raise the same kinds of errors?</li><li>Does a UUID made without its constructor hash, compare, pickle and copy like any other on every supported Python version?</li><li>Are row classes with the same columns from two modules kept apart, and does the cache behave with invalid and repeated column names?</li><li>Are canceled timers and completed futures collected without the cycle collector?</li></ul><label class="done"><input type="checkbox" data-check="cep57-python-final-4"> Reviewed</label></div></details>
+</section>
 <footer>
-<p>Links point to <a href="https://github.com/JeremiahDJordan/python-driver"><code>JeremiahDJordan/python-driver</code></a>. Return to the <a href="../index.html">CEP-57 server review guide</a>.</p>
+<p>Source links point to <a href="https://github.com/JeremiahDJordan/python-driver/tree/597df82011f88e9a364be2c0587c14a83a6833e4"><code>JeremiahDJordan/python-driver</code> at <code>597df82011f88e9a364be2c0587c14a83a6833e4</code></a>. The server side is in the <a href="../index.html">CEP-57 design and review guide</a>.</p>
 </footer>
 </main>
 </div>

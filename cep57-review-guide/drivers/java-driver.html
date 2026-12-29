@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Java driver review guide &middot; CEP-57 review guide</title>
+<title>Java driver review guide &middot; CEP-57</title>
 <style>
 :root{
   --bg:#fbfaf7;--panel:#ffffff;--ink:#1d1c1a;--muted:#67635c;--line:#e3dfd6;--soft:#f3f0ea;
   --accent:#1d5fbf;--accent-bg:#e8f0fc;
   --trie:#0b6e66;--trie-bg:#dff3ef;--rows:#96590a;--rows-bg:#fbefd8;
-  --del:#b3261e;--del-bg:#fde8e6;--ok:#2c6e2f;--ok-bg:#e3f3e4;
+  --del:#b3261e;--del-bg:#fde8e6;--ok:#2c6e2f;
   --shadow:0 1px 2px rgba(20,18,14,.05),0 4px 14px rgba(20,18,14,.04);
 }
 html[data-theme="dark"]{
   --bg:#111214;--panel:#191b1e;--ink:#e9e6e0;--muted:#a09b91;--line:#2d3035;--soft:#202327;
   --accent:#8db6ff;--accent-bg:#1b2b47;
   --trie:#63d6c6;--trie-bg:#12322e;--rows:#ecbd55;--rows-bg:#3a2d10;
-  --del:#ff9389;--del-bg:#3d1b18;--ok:#8fd193;--ok-bg:#163018;
+  --del:#ff9389;--del-bg:#3d1b18;--ok:#8fd193;
   --shadow:none;
 }
 *{box-sizing:border-box}
@@ -28,27 +28,27 @@ a{color:var(--accent);text-decoration:none}
 a:hover{text-decoration:underline}
 a.src{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84em;white-space:nowrap}
 h1,h2,h3,h4{line-height:1.25;letter-spacing:-.01em}
-h1{font-size:2.05rem;margin:.2em 0 .3em}
-h2{font-size:1.5rem;margin:0 0 .6em;padding-top:.4em}
-h3{font-size:1.14rem;margin:1.9em 0 .5em}
-h4{font-size:1rem;margin:1.3em 0 .4em}
+h1{font-size:2.15rem;margin:.2em 0 .3em}
+h2{font-size:1.55rem;margin:0 0 .6em;padding-top:.4em}
+h3{font-size:1.14rem;margin:2em 0 .5em}
+h4{font-size:1rem;margin:1.4em 0 .4em}
 p{margin:.75em 0}
 ul,ol{padding-left:1.3em}
-li{margin:.32em 0}
+li{margin:.3em 0}
+hr{border:0;border-top:1px solid var(--line);margin:0}
 
 .top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.top-in{max-width:1180px;margin:0 auto;padding:10px 22px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.brand{font-weight:650;font-size:.95rem;display:inline-flex;align-items:center;gap:8px}
-.brand a{color:var(--ink)}
+.top-in{max-width:1180px;margin:0 auto;padding:10px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brand{font-weight:650;font-size:.95rem}
 .brand span{color:var(--muted);font-weight:400}
 .drv-nav{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}
 .drv-nav a{font-size:.84rem;color:var(--muted);padding:3px 9px;border-radius:7px;border:1px solid transparent}
 .drv-nav a:hover{color:var(--ink);background:var(--soft);text-decoration:none}
-.drv-nav a.cur{color:var(--ink);background:var(--panel);border-color:var(--line);font-weight:600}
+.toc-sep{border-top:1px solid var(--line);margin:14px 10px 10px}
 .spacer{flex:1}
 .btn{font:inherit;font-size:.86rem;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 11px;cursor:pointer}
 .btn:hover{border-color:var(--muted)}
-.btn:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn:focus-visible,.seg button:focus-visible,.stage:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 .layout{max-width:1180px;margin:0 auto;padding:0 22px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:48px}
 nav.toc{position:sticky;top:58px;align-self:start;max-height:calc(100vh - 70px);overflow:auto;padding:26px 0 30px;font-size:.9rem}
@@ -58,49 +58,150 @@ nav.toc a{display:block;color:var(--muted);padding:4px 10px;border-left:2px soli
 nav.toc a:hover{color:var(--ink);text-decoration:none}
 nav.toc a.on{color:var(--ink);border-left-color:var(--accent);font-weight:600}
 .toc-title{font-size:.74rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:0 10px 8px}
-.toc-sep{border-top:1px solid var(--line);margin:14px 10px 10px}
 details.toc-m{display:none}
-main{min-width:0;padding:30px 0 90px;max-width:860px}
-section{padding:32px 0 10px;scroll-margin-top:64px}
+main{min-width:0;padding:30px 0 90px;max-width:800px}
+section{padding:34px 0 10px;scroll-margin-top:60px}
 section+section{border-top:1px solid var(--line)}
 .kicker{font-size:.78rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:0}
-.lede{font-size:1.1rem;color:var(--muted);margin:.4em 0 1em}
+.lede{font-size:1.14rem;color:var(--muted);margin:.4em 0 1em}
 .pin{display:inline-flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:.88rem}
 .muted{color:var(--muted)}
 .small{font-size:.9rem}
 
 .note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:10px 16px;margin:1.1em 0;font-size:.95rem}
 .note.warn{border-left-color:var(--rows)}
+.note.bad{border-left-color:var(--del)}
 .note>:first-child{margin-top:.2em}.note>:last-child{margin-bottom:.2em}
 
-.tbl{width:100%;border-collapse:collapse;font-size:.9rem;margin:1em 0}
+.tbl{width:100%;border-collapse:collapse;font-size:.92rem;margin:1em 0}
 .tbl th,.tbl td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--line)}
-.tbl th{font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;white-space:nowrap}
-.tbl td.nowrap{white-space:nowrap}
+.tbl th{font-size:.76rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+.tbl td:first-child{white-space:nowrap}
 .tbl-wrap{overflow-x:auto}
 
-.pill{display:inline-block;font-size:.72rem;font-weight:650;border-radius:20px;padding:1px 8px;letter-spacing:.02em;white-space:nowrap}
+figure.fig{margin:1.6em 0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px 16px;box-shadow:var(--shadow)}
+.fig-h{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.fig-t{font-weight:650;font-size:.98rem}
+.fig-t small{display:block;font-weight:400;color:var(--muted);font-size:.84rem}
+figcaption{color:var(--muted);font-size:.88rem;margin-top:12px}
+.seg{display:inline-flex;flex-wrap:wrap;background:var(--soft);border-radius:9px;padding:3px;gap:2px}
+.seg button{font:inherit;font-size:.84rem;border:0;background:transparent;color:var(--muted);padding:5px 11px;border-radius:7px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--line);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.82rem;color:var(--muted);margin:2px 0 12px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.pill{display:inline-block;font-size:.72rem;font-weight:650;border-radius:20px;padding:1px 8px;letter-spacing:.02em}
 .pill.trie{color:var(--trie);background:var(--trie-bg)}
 .pill.rows{color:var(--rows);background:var(--rows-bg)}
 .pill.same{color:var(--muted);background:var(--soft)}
 .pill.del{color:var(--del);background:var(--del-bg)}
-.pill.ok{color:var(--ok);background:var(--ok-bg)}
 
-.commit-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;box-shadow:var(--shadow)}
-.commit-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;margin-bottom:6px}
-.commit-head .sha{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84rem;font-weight:600}
-.commit-head .subj{font-weight:600;font-size:.97rem}
-.commit-meta{font-size:.84rem;color:var(--muted);margin-bottom:6px}
-.commit-card p{margin:.45em 0;font-size:.94rem}
-.files{font-size:.88rem;line-height:1.9;margin:.5em 0 .2em}
+/* figure 1 */
+.path-label{font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:12px 0 6px}
+.path{display:flex;flex-wrap:wrap;gap:10px 24px}
+.stage{position:relative;flex:1 1 128px;min-width:128px;text-align:left;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 11px 10px;cursor:pointer}
+.stage b{display:block;font-size:.88rem;font-weight:600;margin-bottom:5px}
+.stage:hover{border-color:var(--muted)}
+.stage[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.stage:not(:last-child)::after{content:"\2192";position:absolute;right:-19px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:.95rem}
+.stage-info{margin-top:14px;border-top:1px solid var(--line);padding-top:12px;font-size:.93rem;min-height:132px}
+.stage-info h4{margin:.1em 0 .3em}
+.stage-info p{margin:.4em 0}
+
+/* sequence */
+.sq-head{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:2px}
+.sq-head span{justify-self:center;background:var(--soft);border-radius:8px;padding:3px 10px;font-weight:600;font-size:.82rem;text-align:center}
+.sq{position:relative;padding:6px 0 8px;background:
+  linear-gradient(var(--line),var(--line)) 16.666% 0/1px 100% no-repeat,
+  linear-gradient(var(--line),var(--line)) 50% 0/1px 100% no-repeat,
+  linear-gradient(var(--line),var(--line)) 83.333% 0/1px 100% no-repeat}
+.sq-step{padding:3px 0;transition:opacity .15s}
+.sq-step.future{visibility:hidden}
+.sq-step.past{opacity:.42}
+.sq-msg{position:relative;margin:5px 0 3px calc((var(--a)*2 - 1)/6*100%);width:calc((var(--b) - var(--a))/3*100%);padding-bottom:8px;text-align:center;font-size:.8rem;line-height:1.3}
+.sq-msg span{background:var(--panel);padding:0 5px;position:relative}
+.sq-msg::after{content:"";position:absolute;left:0;right:0;bottom:3px;border-top:1.5px solid var(--ink)}
+.sq-msg::before{content:"";position:absolute;bottom:-.5px;border-top:4px solid transparent;border-bottom:4px solid transparent}
+.sq-msg.ltr::before{right:0;border-left:8px solid var(--ink)}
+.sq-msg.rtl::before{left:0;border-right:8px solid var(--ink)}
+.sq-msg.del::after{border-top-color:var(--del)}
+.sq-msg.del.ltr::before{border-left-color:var(--del)}
+.sq-msg.del.rtl::before{border-right-color:var(--del)}
+.sq-note{position:relative;width:58%;margin:6px 0;background:var(--soft);border-radius:8px;padding:5px 10px;font-size:.8rem;line-height:1.35}
+.sq-note.p1{margin-left:0}.sq-note.p2{margin-left:21%}.sq-note.p3{margin-left:42%}
+.walk-say{margin:10px 0 16px;padding-bottom:12px;border-bottom:1px solid var(--line);min-height:168px}
+.walk-say h4{margin:.1em 0 .3em}
+.walk-say p{margin:.4em 0;font-size:.95rem}
+.walk-ctl{display:flex;align-items:center;gap:10px}
+.walk-ctl .count{color:var(--muted);font-size:.85rem}
+.setup{background:var(--soft);border-radius:10px;padding:10px 14px;font-size:.93rem;margin-bottom:14px}
+.setup p{margin:.3em 0}
+ol.steps{display:none}
+.no-js ol.steps{display:block}
+
+/* lanes */
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.lane{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--bg)}
+.lane h4{margin:0 0 2px;font-size:.95rem}
+.lane .muted{font-size:.84rem}
+.lane ol{list-style:none;padding:0;margin:10px 0 0;counter-reset:s}
+.lane li{counter-increment:s;position:relative;padding:6px 10px 6px 34px;margin:6px 0;border-radius:8px;background:var(--panel);border:1px solid var(--line);font-size:.87rem}
+.lane li::before{content:counter(s);position:absolute;left:10px;top:6px;color:var(--muted);font-weight:600}
+.lane li.ep{border-color:var(--del);background:var(--del-bg)}
+.lane li.skip{border-style:dashed;color:var(--muted);background:transparent;text-decoration:line-through}
+
+/* compaction scenarios */
+.cmp{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:12px;align-items:start}
+.cmp>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)}
+.cmp h5{margin:0 0 6px;font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.blk{display:block;border-radius:7px;padding:5px 9px;margin:5px 0;font-size:.84rem;border:1px solid var(--line);background:var(--panel)}
+.blk.copy{border-color:var(--trie);background:var(--trie-bg)}
+.blk.merge{border-color:var(--rows);background:var(--rows-bg)}
+.blk.gone{border-style:dashed;color:var(--muted)}
+.blk.dele{border-color:var(--del);background:var(--del-bg)}
+.cmp-why{font-size:.93rem;margin-top:12px}
+
+/* native */
+.chat{display:flex;flex-direction:column;gap:8px}
+.chat>div{max-width:82%;border-radius:10px;padding:7px 12px;font-size:.87rem;border:1px solid var(--line);background:var(--bg)}
+.chat .c{align-self:flex-start}
+.chat .s{align-self:flex-end;background:var(--trie-bg);border-color:transparent}
+.chat b{display:block;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+.wire{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.wire span{border:1px solid var(--line);border-radius:7px;padding:4px 9px;font-size:.82rem;background:var(--bg)}
+.wire span.seg-part{border-color:var(--trie);background:var(--trie-bg)}
+.wire span.off{opacity:.33;border-style:dashed;text-decoration:line-through;background:transparent}
+.wire-label{font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-top:12px}
+.order{display:grid;grid-template-columns:1fr auto 1fr;gap:10px 16px;align-items:center;font-size:.86rem;margin-top:8px}
+.order div>span{display:block;border:1px solid var(--line);border-radius:7px;padding:4px 9px;margin:4px 0;background:var(--bg)}
+
+/* stream decision */
+.dec{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center;font-size:.9rem}
+.dec-out{margin-top:14px;border-radius:10px;padding:12px 14px;background:var(--soft);font-size:.95rem}
+.dec-out b{display:block;margin-bottom:2px}
+
+svg{display:block;width:100%;height:auto}
+.svg-scroll{overflow-x:auto}
+.svg-scroll svg{min-width:600px}
+.scroll-hint{display:none;font-size:.8rem;color:var(--muted);margin:0 0 6px}
+svg text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;fill:var(--ink)}
+svg .t-m{fill:var(--muted)}
+svg .box{fill:var(--bg);stroke:var(--line)}
+svg .b-trie{fill:var(--trie-bg);stroke:var(--trie)}
+svg .b-del{fill:var(--del-bg);stroke:var(--del)}
+svg .b-new{fill:var(--rows-bg);stroke:var(--rows)}
+svg .b-faint{fill:none;stroke:var(--line);stroke-dasharray:4 4}
+svg .ptr{fill:none;stroke:var(--ink);stroke-width:1.4}
+svg .ptr-del{fill:none;stroke:var(--del);stroke-width:1.4;stroke-dasharray:5 4}
+svg .brace{fill:none;stroke:var(--muted);stroke-width:1.2}
 
 details.wave{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:10px 0;padding:0 16px}
 details.wave summary{cursor:pointer;padding:13px 0;font-weight:600;list-style:none;display:flex;gap:12px;align-items:baseline}
 details.wave summary::-webkit-details-marker{display:none}
-details.wave summary .n{flex:none;color:var(--muted);font-weight:500;font-size:.86rem;width:62px}
+details.wave summary .n{flex:none;color:var(--muted);font-weight:500;font-size:.86rem;width:54px}
 details.wave summary .risk{margin-left:auto;flex:none}
 details.wave[open] summary{border-bottom:1px solid var(--line)}
 details.wave .body{padding:6px 0 14px;font-size:.94rem}
+details.wave .files{line-height:2}
 .done{display:flex;gap:8px;align-items:center;font-size:.86rem;color:var(--muted);margin-top:8px}
 
 footer{color:var(--muted);font-size:.85rem;padding:26px 0 0}
@@ -115,14 +216,34 @@ footer{color:var(--muted);font-size:.85rem;padding:26px 0 0}
 }
 @media (max-width:640px){
   body{font-size:16px}
-  h1{font-size:1.68rem}
-  h2{font-size:1.32rem}
+  h1{font-size:1.7rem}
+  h2{font-size:1.34rem}
   .top-in,.layout{padding-left:16px;padding-right:16px}
+  figure.fig{padding:14px 13px 13px;border-radius:12px}
+  .lanes,.cmp{grid-template-columns:1fr}
+  .path{flex-direction:column;gap:22px}
+  .stage{flex:none}
+  .stage:not(:last-child)::after{content:"\2193";right:auto;left:50%;top:auto;bottom:-23px;transform:translateX(-50%)}
+  .scroll-hint{display:block}
+  .sq-note{width:74%}
+  .sq-note.p2{margin-left:13%}.sq-note.p3{margin-left:26%}
+  .sq-msg{font-size:.74rem}
+  .chat>div{max-width:94%}
+  .dec{grid-template-columns:1fr}
+  .tbl td:first-child{white-space:normal}
   details.wave summary{flex-wrap:wrap}
-  details.wave summary .risk{margin-left:74px}
+  details.wave summary .risk{margin-left:66px}
 }
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.sq-step{transition:none}}
 
+/* driver pages */
+.brand a{color:var(--ink)}
+.drv-nav a.cur{color:var(--ink);background:var(--panel);border-color:var(--line);font-weight:600}
+.tbl .nowrap{white-space:nowrap}
+svg marker path{fill:var(--ink)}
+ol.read>li{margin:.9em 0;padding-left:.2em}
+ol.read p{margin:.2em 0}
+ol.read a.src{margin-right:.5em}
 </style>
 </head>
 <body class="no-js">
@@ -133,220 +254,114 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 </script>
 
 <header class="top"><div class="top-in">
-  <div class="brand"><a href="../index.html">&larr; CEP-57</a> <span>/ java-driver</span></div>
-  <nav class="drv-nav" aria-label="Driver guides"><a href="../index.html">CEP-57 main</a><a href="java-driver.html" class="cur">Java</a><a href="scylla-rust-driver.html">Rust</a><a href="python-driver.html">Python</a><a href="cassandra-gocql-driver.html">Go</a><a href="cassandra-cpp-driver.html">C++</a></nav>
+  <div class="brand"><a href="../index.html">CEP-57</a> <span>Java driver review guide</span></div>
+  <nav class="drv-nav" aria-label="Driver guides"><a href="../index.html">CEP-57 main</a><a href="java-driver.html" class="cur" aria-current="page">Java</a><a href="scylla-rust-driver.html">Rust</a><a href="python-driver.html">Python</a><a href="cassandra-gocql-driver.html">Go</a><a href="cassandra-cpp-driver.html">C++</a><a href="../benchmarks.html">Benchmarks</a></nav>
   <div class="spacer"></div>
   <button class="btn" id="theme" type="button" aria-label="Switch between light and dark theme">Dark</button>
 </div></header>
 
 <div class="layout">
 <nav class="toc" aria-label="Contents">
-  <div class="toc-title">On this page</div>
+  <div class="toc-title">Contents</div>
   <ol id="toc-list">
-    <li><a href="#overview">1. Overview and branch map</a></li>
-    <li><a href="#branches">2. Branches and PRs</a></li>
-    <li><a href="#trie-stack">3. CEP-57 TRIE_ROWS stack</a></li>
-    <li><a href="#perf-branches">4. Protocol V5 and codec fixes</a></li>
-    <li><a href="#checklist">5. Invariants and checklist</a></li>
+<li><a href="#scope">1. Scope</a></li>
+<li><a href="#negotiation">2. Negotiation</a></li>
+<li><a href="#metadata">3. Metadata and layout</a></li>
+<li><a href="#decoding">4. Decoding TRIE_ROWS</a></li>
+<li><a href="#reading">5. Reading order</a></li>
+<li><a href="#checks">6. Reviewer checkpoints</a></li>
   </ol>
   <div class="toc-sep"></div>
-  <div class="toc-title">Guides</div>
+  <div class="toc-title">Other guides</div>
   <ol>
-    <li><a href="../index.html">&larr; CEP-57 server guide</a></li>
-    <li><a href="java-driver.html" class="on">Java driver</a></li>
-    <li><a href="scylla-rust-driver.html">Rust driver</a></li>
-    <li><a href="python-driver.html">Python driver</a></li>
-    <li><a href="cassandra-gocql-driver.html">Go driver</a></li>
-    <li><a href="cassandra-cpp-driver.html">C++ driver</a></li>
+<li><a href="../index.html">&larr; CEP-57 server guide</a></li>
+<li><a href="scylla-rust-driver.html">Rust driver</a></li>
+<li><a href="python-driver.html">Python driver</a></li>
+<li><a href="cassandra-gocql-driver.html">Go driver</a></li>
+<li><a href="cassandra-cpp-driver.html">C++ driver</a></li>
   </ol>
 </nav>
 
 <main>
 <details class="toc-m"><summary>Contents</summary><ol id="toc-m-list"></ol></details>
 
-<section id="overview" style="padding-top:8px">
-<p class="kicker">JeremiahDJordan/java-driver · Native protocol V5 &amp; CEP-57 TRIE_ROWS</p>
+<section id="scope" style="padding-top:8px">
+<p class="kicker">Apache Cassandra Java driver &middot; CEP-57 client support</p>
 <h1>Java driver review guide</h1>
-<p class="lede">Opt-in CEP-57 <code>TRIE_FORMAT=1</code> read support with server-specified row ordering, plus standalone protocol V5 frame reassembly and text codec fast-path fixes.</p>
-<p class="pin"><span class="muted">Repository</span> <a href="https://github.com/JeremiahDJordan/java-driver"><code>JeremiahDJordan/java-driver</code></a> &middot; <span class="muted">Base</span> <code>trunk</code> (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/a97824d08417db2af771456886209c23adcf4105">a97824d0841</a>)</p>
+<p class="lede">How the driver negotiates <code>TRIE_FORMAT=1</code>, keeps the trie layout in step with prepared statement metadata, and turns <code>TRIE_ROWS</code> results into ordinary rows.</p>
+<p class="pin"><span class="muted">Everything here describes</span> <a href="https://github.com/JeremiahDJordan/java-driver/tree/2deda1e0e70f6accc0bceb704149a2b040c46e39"><code>cep57-b4-sai-vector</code> at <code>2deda1e0e70</code></a> <span class="muted">against</span> <a href="https://github.com/JeremiahDJordan/java-driver/tree/trunk"><code>trunk</code></a> <a href="https://github.com/JeremiahDJordan/java-driver/compare/trunk...cep57-b4-sai-vector">Compare: 31 files, +8,180 &minus;21</a></p>
+<h2 style="margin-top:1.4em">1. What the branch does</h2>
 
-<p>The Java driver fork carries two independent lines of work on top of Apache <code>trunk</code> (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/a97824d08417db2af771456886209c23adcf4105">a97824d0841</a>). The first is a clean two-PR review stack (<a href="https://github.com/JeremiahDJordan/java-driver/pull/1">#1</a> and <a href="https://github.com/JeremiahDJordan/java-driver/pull/2">#2</a>) that implements opt-in <code>TRIE_FORMAT=1</code> native protocol read support and server-specified row ordering for SAI <code>ORDER BY</code> queries. The second is two small upstream-targeted PRs (<a href="https://github.com/JeremiahDJordan/java-driver/pull/4">#4</a> and <a href="https://github.com/JeremiahDJordan/java-driver/pull/6">#6</a>) that speed up <code>StringCodec</code> decoding and multi-slice protocol V5 frame reassembly.</p>
-<div class="note"><p><strong>How the combined branches relate to the PRs.</strong> Start code review on <a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-b3"><code>cep57-b3</code></a> (<a href="https://github.com/JeremiahDJordan/java-driver/pull/1">#1</a>), then <a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-b4-sai-vector"><code>cep57-b4-sai-vector</code></a> (<a href="https://github.com/JeremiahDJordan/java-driver/pull/2">#2</a>), and separately <a href="https://github.com/JeremiahDJordan/java-driver/tree/apache/issue-3"><code>apache/issue-3</code></a> (<a href="https://github.com/JeremiahDJordan/java-driver/pull/4">#4</a>) and <a href="https://github.com/JeremiahDJordan/java-driver/tree/apache/issue-5"><code>apache/issue-5</code></a> (<a href="https://github.com/JeremiahDJordan/java-driver/pull/6">#6</a>). <a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a> preserves an earlier 12-commit CEP-57 history together with the two upstream fixes before the clean rewrite on <code>cep57-b3</code>, and <a href="https://github.com/JeremiahDJordan/java-driver/tree/perf-fixes"><code>perf-fixes</code></a> bundles only the two non-CEP-57 fixes.</p></div>
-
-</section>
-
-<section id="branches">
-<h2>2. Branches and PRs</h2>
-<div class="tbl-wrap"><table class="tbl">
-<thead><tr><th>Branch</th><th>Base</th><th>Head</th><th>Scope</th><th>Diff</th><th>PR</th><th>Role</th></tr></thead>
-<tbody>
-<tr>
-  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-b3"><code>cep57-b3</code></a></td>
-  <td class="nowrap"><code>trunk</code></td>
-  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/8d11fc1e4b4a8ca38f59e854fe615a6af366793f">8d11fc1e4b4</a></td>
-  <td class="nowrap">+1 commit, 31 files (+7,705/&minus;21)</td>
-  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/compare/trunk...cep57-b3">compare</a></td>
-  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/pull/1">#1</a></td>
-  <td><span class="pill trie">TRIE_FORMAT=1</span></td>
-</tr>
-<tr>
-  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-b4-sai-vector"><code>cep57-b4-sai-vector</code></a></td>
-  <td class="nowrap"><code>cep57-b3</code></td>
-  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/2deda1e0e70f6accc0bceb704149a2b040c46e39">2deda1e0e70</a></td>
-  <td class="nowrap">+1 commit, 5 files (+498/&minus;23)</td>
-  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/compare/cep57-b3...cep57-b4-sai-vector">compare</a></td>
-  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/pull/2">#2</a></td>
-  <td><span class="pill trie">row order 0x08</span></td>
-</tr>
-<tr>
-  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/tree/apache/issue-3"><code>apache/issue-3</code></a></td>
-  <td class="nowrap"><code>apache/base-trunk</code></td>
-  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/721cb465aa78cea4829dab78a4d67c888424e59a">721cb465aa7</a></td>
-  <td class="nowrap">+1 commit, 2 files (+78/&minus;0)</td>
-  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/compare/apache/base-trunk...apache/issue-3">compare</a></td>
-  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/pull/4">#4</a></td>
-  <td><span class="pill ok">upstream PR</span></td>
-</tr>
-<tr>
-  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/tree/apache/issue-5"><code>apache/issue-5</code></a></td>
-  <td class="nowrap"><code>apache/base-trunk</code></td>
-  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/5ac04bf6abb58a73babe11509cb2ba4738fbc208">5ac04bf6abb</a></td>
-  <td class="nowrap">+1 commit, 2 files (+45/&minus;33)</td>
-  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/compare/apache/base-trunk...apache/issue-5">compare</a></td>
-  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/pull/6">#6</a></td>
-  <td><span class="pill ok">upstream PR</span></td>
-</tr>
-<tr>
-  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/tree/perf-fixes"><code>perf-fixes</code></a></td>
-  <td class="nowrap"><code>trunk</code></td>
-  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/6aa69fde0c08726283b473127a693a04f64f2f39">6aa69fde0c0</a></td>
-  <td class="nowrap">+2 commits, 4 files (+123/&minus;33)</td>
-  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/compare/trunk...perf-fixes">compare</a></td>
-  <td class="nowrap">branch only</td>
-  <td><span class="pill same">combined #4+#6</span></td>
-</tr>
-<tr>
-  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a></td>
-  <td class="nowrap"><code>trunk</code></td>
-  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/b89d583c76d08b05cf50a0a9f330563cdd6e39a1">b89d583c76d</a></td>
-  <td class="nowrap">+14 commits, 29 files (+7,256/&minus;54)</td>
-  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/compare/trunk...cep57-perf-fixes">compare</a></td>
-  <td class="nowrap">branch only</td>
-  <td><span class="pill rows">earlier lineage + #4/#6</span></td>
-</tr>
-</tbody></table></div>
-</section>
-
-<section id="trie-stack">
-<h2>3. CEP-57 <code>TRIE_ROWS</code> stack</h2>
-
-<h3><code>cep57-b3</code> (PR <a href="https://github.com/JeremiahDJordan/java-driver/pull/1">#1</a>)</h3>
-<div class="commit-card">
-  <div class="commit-head">
-    <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/8d11fc1e4b4a8ca38f59e854fe615a6af366793f">8d11fc1e4b4</a></span>
-    <span class="subj">Add CEP-57 TRIE_FORMAT=1 native protocol read support</span>
-  </div>
-  <div class="commit-meta">Base <code>trunk</code> &middot; 31 files (+7,705/&minus;21)</div>
-  <p>Adds opt-in negotiation of <code>TRIE_FORMAT=1</code> on native protocol V5 connections through <code>DefaultDriverOption.PROTOCOL_TRIE_FORMAT_ENABLED</code> (<code>advanced.protocol.trie-format.enabled</code>, default <code>false</code>). When enabled and advertised by the server in <code>SUPPORTED</code>, the driver includes <code>TRIE_FORMAT=1</code> in <code>STARTUP</code> and installs <code>TrieProtocolV5ClientCodecs</code> so the channel can decode <code>RESULT</code> kind <code>0x40</code> (<code>TRIE_ROWS</code>). Writes remain standard <code>EXECUTE</code> and <code>BATCH</code> requests.</p>
-  <p>The new <code>internal.core.trie</code> package decodes on-disk trie payloads directly from the response buffer without materializing intermediate row maps. <code>OnDiskTrieCursor</code> walks trie nodes iteratively in both directions, supporting leaf path suffixes, cells that inherit row times, chain transitions, and sparse child delta offsets. <code>ByteComparableCodec</code> decodes OSS50 byte-comparable partition keys, clustering components, and cell paths. <code>TrieRows</code> iterates rows lazily, reuses shared partition and clustering values across adjacent rows based on cursor ascent depth, and handles both packed collection/UDT payloads and per-element leaf branches.</p>
-  <p><code>DefaultPreparedStatement</code> stores its <code>result_metadata_id</code>, column definitions, and <code>TrieLayoutDescriptor</code> inside one immutable snapshot so a <code>NO_METADATA</code> response is always decoded against the exact metadata snapshot used to build the <code>EXECUTE</code> request. Bound statements request metadata until a layout is cached, and repreparing clears the cached layout. Unknown segment flags, including <code>0x08</code>, are rejected in this commit.</p>
-  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/api/core/config/DefaultDriverOption.java">DefaultDriverOption.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/resources/reference.conf">reference.conf</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/channel/ProtocolInitHandler.java">ProtocolInitHandler.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/cql/DefaultPreparedStatement.java">DefaultPreparedStatement.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/cql/CqlRequestHandler.java">CqlRequestHandler.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/cql/Conversions.java">Conversions.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieProtocolV5ClientCodecs.java">TrieProtocolV5ClientCodecs.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieLayoutDescriptor.java">TrieLayoutDescriptor.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/trie/OnDiskTrieCursor.java">OnDiskTrieCursor.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/trie/ByteComparableCodec.java">ByteComparableCodec.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieRows.java">TrieRows.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/trie/VIntCoding.java">VIntCoding.java</a></p>
-</div>
-
-<h3><code>cep57-b4-sai-vector</code> (PR <a href="https://github.com/JeremiahDJordan/java-driver/pull/2">#2</a>)</h3>
-<div class="commit-card">
-  <div class="commit-head">
-    <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/2deda1e0e70f6accc0bceb704149a2b040c46e39">2deda1e0e70</a></span>
-    <span class="subj">Return TRIE_ROWS in the order given by the server</span>
-  </div>
-  <div class="commit-meta">Base <code>cep57-b3</code> &middot; 5 files (+498/&minus;23)</div>
-  <p>Adds support for <code>SEGMENT_FLAG_HAS_ROW_ORDER</code> (<code>0x08</code>) in <code>TrieRows</code>, raising the accepted segment flag mask to <code>0x1F</code> (single partition <code>0x01</code>, reversed <code>0x02</code>, static row <code>0x04</code>, row order <code>0x08</code>, column remap <code>0x10</code>). When <code>0x08</code> is set, the segment carries <code>segmentRowCount</code> unsigned vints after the trie bytes. The driver decodes the trie rows in key order, validates that the indices form a permutation over <code>[0, segmentRowCount)</code> on a single-segment response, and yields result row <code>i</code> from trie index <code>rowOrder[i]</code>. This supports SAI <code>ORDER BY</code> queries (vector ANN, BM25, and indexed column order).</p>
-  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieRows.java">TrieRows.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/cql/CqlRequestHandlerTest.java">CqlRequestHandlerTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/trie/TrieProtocolCodecAndCursorTest.java">TrieProtocolCodecAndCursorTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/resources/trie/trie-rows-golden-vectors.json">trie-rows-golden-vectors.json</a></p>
-</div>
-</section>
-
-<section id="perf-branches">
-<h2>4. Protocol V5, codec fixes, and <code>cep57-perf-fixes</code></h2>
-
-<h3>Standalone upstream PRs (<a href="https://github.com/JeremiahDJordan/java-driver/pull/4">#4</a>, <a href="https://github.com/JeremiahDJordan/java-driver/pull/6">#6</a>) and <code>perf-fixes</code></h3>
-<div class="commit-card">
-  <div class="commit-head">
-    <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/721cb465aa78cea4829dab78a4d67c888424e59a">721cb465aa7</a></span>
-    <span class="subj">CASSJAVA-XXXXX Decode text values without a CharsetDecoder</span>
-  </div>
-  <div class="commit-meta"><a href="https://github.com/JeremiahDJordan/java-driver/tree/apache/issue-3"><code>apache/issue-3</code></a> &middot; <a href="https://github.com/JeremiahDJordan/java-driver/pull/4">#4</a> &middot; 2 files (+78/&minus;0)</div>
-  <p><code>StringCodec.decode()</code> previously created a <code>CharsetDecoder</code> and intermediate <code>CharBuffer</code> for every text column. For array-backed buffers using UTF-8 or US-ASCII, it now decodes through the <code>String(byte[], int, int, Charset)</code> constructor directly. Because that constructor substitutes <code>U+FFFD</code> for malformed bytes instead of throwing, any decoded string containing <code>U+FFFD</code> falls back to the strict <code>CharsetDecoder</code> path so invalid byte sequences still fail as before.</p>
-  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/721cb465aa78cea4829dab78a4d67c888424e59a/core/src/main/java/com/datastax/oss/driver/internal/core/type/codec/StringCodec.java">StringCodec.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/721cb465aa78cea4829dab78a4d67c888424e59a/core/src/test/java/com/datastax/oss/driver/internal/core/type/codec/TextCodecTest.java">TextCodecTest.java</a></p>
-</div>
-
-<div class="commit-card">
-  <div class="commit-head">
-    <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/5ac04bf6abb58a73babe11509cb2ba4738fbc208">5ac04bf6abb</a></span>
-    <span class="subj">CASSJAVA-XXXXX Copy the slices of a large protocol v5 frame into one buffer</span>
-  </div>
-  <div class="commit-meta"><a href="https://github.com/JeremiahDJordan/java-driver/tree/apache/issue-5"><code>apache/issue-5</code></a> &middot; <a href="https://github.com/JeremiahDJordan/java-driver/pull/6">#6</a> &middot; 2 files (+45/&minus;33)</div>
-  <p>In protocol V5, frames larger than a single segment arrived as slices wrapped in a Netty <code>CompositeByteBuf</code>, which required a component lookup on every primitive read while decoding the response. <code>SegmentToFrameDecoder</code> now allocates a single buffer sized to the full frame length from the first slice header, copies each arriving slice into it, releases the incoming slice immediately, and releases any partial reassembly buffer on channel close.</p>
-  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/5ac04bf6abb58a73babe11509cb2ba4738fbc208/core/src/main/java/com/datastax/oss/driver/internal/core/protocol/SegmentToFrameDecoder.java">SegmentToFrameDecoder.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/5ac04bf6abb58a73babe11509cb2ba4738fbc208/core/src/test/java/com/datastax/oss/driver/internal/core/protocol/SegmentToFrameDecoderTest.java">SegmentToFrameDecoderTest.java</a></p>
-</div>
-
-<h3><code>cep57-perf-fixes</code> (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/b89d583c76d08b05cf50a0a9f330563cdd6e39a1">b89d583c76d</a>)</h3>
-<p>This 14-commit branch records the earlier incremental evolution of CEP-57 support on <code>trunk</code> (from initial <code>TRIE_FORMAT=1</code> + <code>TRIE_MUTATION</code> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/68f1ef0aed9cc64fb00c5ecd7b9cc16670cf3cf9">68f1ef0aed9</a>, temporary <code>TRIE_FORMAT=2</code> negotiation <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/2dfd5b0ff88b14917913559552d197cc37f9d6ee">2dfd5b0ff88</a>, simplification dropping <code>TRIE_MUTATION</code> and moving to result kind <code>0x40</code> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/1139351299573adde274feed2cbf057acf2eaa03">11393512995</a>, atomic snapshot caching <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/773567a2a7fd9a5ac364d25aa30ee1cba7e34c49">773567a2a7f</a> / <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/609d8f04dd3b79717ba4add9172bfdc97a005f19">609d8f04dd3</a>, array-indexed row decoding <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/7ff47a602b68cb66e7b5fa2bbb8ff387a28975b5">7ff47a602b6</a>, smaller initial cursor stacks <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/0fea6a4d8c3a696392b49bfeb2c8bc6f4d9b50f0">0fea6a4d8c3</a>, zero-free byte-comparable bulk copy <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/e9afca131512153b808f31c2804cd045b1c43dde">e9afca13151</a>, and one-byte cell headers <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/83e96eeca664576c9785e4807fbc91ca1ff63e61">83e96eeca66</a>) topped with the two upstream fixes (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/c1265b9bc8b39b29120b9091f8cad878fea160fb">c1265b9bc8b</a> and <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/b89d583c76d08b05cf50a0a9f330563cdd6e39a1">b89d583c76d</a>). For clean code review of the current <code>TRIE_ROWS</code> wire format (including packed collection/UDT cells and server golden vectors), prefer <a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-b3"><code>cep57-b3</code></a> and <a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-b4-sai-vector"><code>cep57-b4-sai-vector</code></a>.</p>
-</section>
-
-<section id="checklist">
-<h2>5. Invariants and reviewer checklist</h2>
-
-<details class="wave" open>
-<summary><span class="n">Check 1</span><span>Negotiation, defaults, and standard-server compatibility</span></summary>
-<div class="body">
+<p>The CEP-57 server can answer a read with the trie bytes it already holds, as a <code>TRIE_ROWS</code> result, instead of building rows for the client. This branch teaches the Java driver to ask for that format, decode it, and hand the application the same <code>Row</code> objects as before. No public query API changes. An application sees one new setting, <code>advanced.protocol.trie-format.enabled</code>, which is off by default.</p>
+<p>The driver already speaks protocol V5, so its segment framing, checksums and LZ4 are untouched. The change sits on top of them in three layers:</p>
 <ul>
-  <li>With <code>advanced.protocol.trie-format.enabled = false</code> (the default), <code>STARTUP</code> never sends <code>TRIE_FORMAT</code> and protocol V5 connections behave identically to upstream <code>trunk</code>.</li>
-  <li>On protocol V4 or earlier, or when the server does not advertise <code>TRIE_FORMAT</code> containing <code>1</code> in <code>SUPPORTED</code>, the driver does not send <code>TRIE_FORMAT=1</code> even if the option is enabled.</li>
-  <li>A <code>TRIE_ROWS</code> frame received on a channel that did not negotiate <code>TRIE_FORMAT</code> fails the request instead of being silently decoded.</li>
+<li><strong>Negotiation.</strong> A V5 connection asks for <code>TRIE_FORMAT=1</code> if the option is on and the server advertises it.</li>
+<li><strong>Metadata.</strong> A prepared statement caches the trie layout next to its result metadata, so later executions can skip both.</li>
+<li><strong>Decoding.</strong> A new package, <code>internal.core.trie</code>, walks the trie and builds rows from it. It reads the server's row order for SAI searches too.</li>
 </ul>
-<label class="done"><input type="checkbox" data-check="cep57-drv-java-1"> Checked</label>
-</div></details>
+<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Area</th><th>What changes</th><th>Files</th><th>Lines</th></tr></thead><tbody><tr><td>Configuration</td><td>The option, its default and the context flag</td><td>6</td><td class="nowrap">+40 &minus;2</td></tr><tr><td>Channel setup</td><td><code>TRIE_FORMAT</code> in <code>STARTUP</code>, and the flag on the channel</td><td>3</td><td class="nowrap">+28 &minus;2</td></tr><tr><td>Statements and results</td><td>Layout caching, skipping metadata, building result sets</td><td>4</td><td class="nowrap">+290 &minus;17</td></tr><tr><td>Trie decoder</td><td>Message codec, trie cursor, key decoding, row iterator</td><td>6</td><td class="nowrap">+3,228 &minus;0</td></tr><tr><td>Tests</td><td>Unit tests and vectors captured from the server</td><td>12</td><td class="nowrap">+4,594 &minus;0</td></tr><tr><td><strong>Total</strong></td><td></td><td>31</td><td class="nowrap">+8,180 &minus;21</td></tr></tbody></table></div>
+<p>The decoder is most of the production code, and the metadata handling is where a mistake would be hardest to notice. Give both more time than their line counts suggest.</p>
+<div class="note"><p>The wire format of <code>TRIE_ROWS</code> is explained with a figure in <a href="../index.html#native">section 9 of the server guide</a>. This page assumes you have read it. A separate branch, <a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a>, has an older copy of this decoder plus two small codec and frame-reassembly changes, and isn't part of this review.</p></div>
 
-<details class="wave">
-<summary><span class="n">Check 2</span><span>Prepared statement metadata snapshot and concurrency</span></summary>
-<div class="body">
-<ul>
-  <li><code>DefaultPreparedStatement</code> holds <code>resultMetadataId</code>, column definitions, and <code>TrieLayoutDescriptor</code> in one immutable object updated via CAS, so concurrent <code>METADATA_CHANGED</code> responses cannot pair a stale layout with new definitions.</li>
-  <li>Repreparing after <code>UNPREPARED</code> clears the cached layout even if a recreated table happens to reuse the same metadata ID.</li>
-  <li>A <code>NO_METADATA</code> <code>TRIE_ROWS</code> response when no layout is cached for that request snapshot fails cleanly with <code>IllegalStateException</code>.</li>
-</ul>
-<label class="done"><input type="checkbox" data-check="cep57-drv-java-2"> Checked</label>
-</div></details>
-
-<details class="wave">
-<summary><span class="n">Check 3</span><span>Trie cursor, byte-comparable codec, and row order bounds</span></summary>
-<div class="body">
-<ul>
-  <li><code>OnDiskTrieCursor</code> validates child offsets against buffer bounds and detects backward/cyclic pointers and depth growth past the initial 16-level stack.</li>
-  <li><code>TrieLayoutDescriptor</code> rejects out-of-range key component indices and unknown complex kinds; segment column remaps reject duplicate result slots and excess entries; <code>totalRowCount</code> checks for integer overflow.</li>
-  <li>Row order (<code>0x08</code>) is accepted only on a single-segment response and rejected if any index is out of <code>[0, segmentRowCount)</code> or duplicated.</li>
-  <li>Reading the same column twice on one row returns <code>ByteBuffer</code> views with independent positions and limits.</li>
-</ul>
-<label class="done"><input type="checkbox" data-check="cep57-drv-java-3"> Checked</label>
-</div></details>
-
-<details class="wave">
-<summary><span class="n">Check 4</span><span><code>StringCodec</code> fast path and V5 buffer lifecycle</span></summary>
-<div class="body">
-<ul>
-  <li>In <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/721cb465aa78cea4829dab78a4d67c888424e59a/core/src/main/java/com/datastax/oss/driver/internal/core/type/codec/StringCodec.java">StringCodec.java</a>, non-UTF-8/non-ASCII custom charsets and non-array-backed buffers stay on the existing <code>CharsetDecoder</code> path, and legitimate <code>U+FFFD</code> inputs round-trip while malformed byte sequences still throw.</li>
-  <li>In <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/5ac04bf6abb58a73babe11509cb2ba4738fbc208/core/src/main/java/com/datastax/oss/driver/internal/core/protocol/SegmentToFrameDecoder.java">SegmentToFrameDecoder.java</a>, every incoming slice is released on copy and any in-progress multi-slice frame buffer is released in <code>handlerRemoved</code> / channel close without leaks or double-release.</li>
-</ul>
-<label class="done"><input type="checkbox" data-check="cep57-drv-java-4"> Checked</label>
-</div></details>
-
-<h3>Key test files</h3>
-<p class="files"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/channel/ProtocolInitHandlerTest.java">ProtocolInitHandlerTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/context/DefaultDriverContextTest.java">DefaultDriverContextTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/cql/DefaultPreparedStatementTest.java">DefaultPreparedStatementTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/cql/CqlRequestHandlerTest.java">CqlRequestHandlerTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/trie/ByteComparableCodecGoldenVectorsTest.java">ByteComparableCodecGoldenVectorsTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/trie/OnDiskTrieCursorTest.java">OnDiskTrieCursorTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/trie/TrieProtocolCodecAndCursorTest.java">TrieProtocolCodecAndCursorTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/trie/TrieRowsPackedCellsTest.java">TrieRowsPackedCellsTest.java</a></p>
-<p class="files"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/6aa69fde0c08726283b473127a693a04f64f2f39/core/src/test/java/com/datastax/oss/driver/internal/core/type/codec/TextCodecTest.java">TextCodecTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/6aa69fde0c08726283b473127a693a04f64f2f39/core/src/test/java/com/datastax/oss/driver/internal/core/protocol/SegmentToFrameDecoderTest.java">SegmentToFrameDecoderTest.java</a></p>
 </section>
+<section id="negotiation">
+<h2>2. Turning the format on</h2>
 
+<p>The option is read once, when the driver context is built, because the frame codec is built once and cannot change with a configuration reload (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/context/DefaultDriverContext.java#L261">DefaultDriverContext.java:261</a>). If it is on, the context registers <code>TrieProtocolV5ClientCodecs</code>, which is the standard V5 codec group with one more result kind, <code>0x40</code> (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieProtocolV5ClientCodecs.java">TrieProtocolV5ClientCodecs.java</a>). This avoids a fork of the <code>native-protocol</code> library. The price is a copy of its codec list that has to be kept in step with it.</p>
+<p>The rest is decided per connection. <code>ProtocolInitHandler</code> adds <code>TRIE_FORMAT=1</code> to <code>STARTUP</code> only if the option is on, the version is exactly V5, and the server's <code>SUPPORTED</code> response lists <code>1</code> (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/channel/ProtocolInitHandler.java#L194">ProtocolInitHandler.java:194</a>). It records the outcome as an attribute of the Netty channel (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/channel/DriverChannel.java#L141">DriverChannel.java:141</a>).</p>
+<figure class="fig"><div class="fig-h"><div class="fig-t">What one connection decides<small>The outcome belongs to the channel, so nodes of a mixed cluster can differ</small></div></div><p class="scroll-hint">Scroll sideways to see the whole figure.</p><div class="svg-scroll"><svg viewBox="0 0 760 330" role="img" aria-label="How a connection negotiates TRIE_FORMAT"><defs><marker id="ah1" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"></path></marker></defs><rect class="box" x="10" y="20" width="170" height="60" rx="8"></rect><text x="95.0" y="46" text-anchor="middle" font-size="13" font-weight="600">OPTIONS</text><text class="t-m" x="95.0" y="62" text-anchor="middle" font-size="11.5">on every channel</text><rect class="box" x="295" y="20" width="170" height="60" rx="8"></rect><text x="380.0" y="46" text-anchor="middle" font-size="13" font-weight="600">SUPPORTED</text><text class="t-m" x="380.0" y="62" text-anchor="middle" font-size="11.5">TRIE_FORMAT has 1?</text><rect class="b-trie" x="580" y="20" width="170" height="60" rx="8"></rect><text x="665.0" y="46" text-anchor="middle" font-size="13" font-weight="600">STARTUP</text><text class="t-m" x="665.0" y="62" text-anchor="middle" font-size="11.5">TRIE_FORMAT=1</text><rect class="box" x="295" y="130" width="170" height="60" rx="8"></rect><text x="380.0" y="156" text-anchor="middle" font-size="13" font-weight="600">STARTUP</text><text class="t-m" x="380.0" y="172" text-anchor="middle" font-size="11.5">as before</text><rect class="b-trie" x="580" y="130" width="170" height="60" rx="8"></rect><text x="665.0" y="156" text-anchor="middle" font-size="13" font-weight="600">Channel flag on</text><text class="t-m" x="665.0" y="172" text-anchor="middle" font-size="11.5">TRIE_ROWS allowed</text><rect class="box" x="10" y="130" width="170" height="60" rx="8"></rect><text x="95.0" y="156" text-anchor="middle" font-size="13" font-weight="600">Channel flag off</text><text class="t-m" x="95.0" y="172" text-anchor="middle" font-size="11.5">ROWS only</text><rect class="b-new" x="295" y="240" width="455" height="70" rx="8"></rect><text x="522.5" y="271" text-anchor="middle" font-size="13" font-weight="600">CqlRequestHandler</text><text class="t-m" x="522.5" y="287" text-anchor="middle" font-size="11.5">fails a TRIE_ROWS response if the flag of its channel is off</text><path class="ptr" d="M180 50L295 50" marker-end="url(#ah1)"></path><path class="ptr" d="M465 50L580 50" marker-end="url(#ah1)"></path><text class="t-m" x="522.5" y="44" text-anchor="middle" font-size="11.5">yes, V5</text><path class="ptr" d="M380 80L380 130" marker-end="url(#ah1)"></path><text class="t-m" x="387" y="109" font-size="11.5">no</text><path class="ptr" d="M665 80L665 130" marker-end="url(#ah1)"></path><path class="ptr" d="M295 160L180 160" marker-end="url(#ah1)"></path><path class="ptr" d="M665 190V215H664.915V240" marker-end="url(#ah1)"></path></svg></div><figcaption>The driver normally sends <code>OPTIONS</code> only until it knows the product type. With the option on, every channel sends it, because every channel needs the answer.</figcaption></figure>
+<p>The extra <code>OPTIONS</code> request is the only cost of the option against a server without the format (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/channel/ChannelFactory.java#L342">ChannelFactory.java:342</a>).</p>
+<p>Control connections negotiate the format too, and their handlers understand only <code>ROWS</code>. That is safe because the server never answers a query on a system or virtual table with <code>TRIE_ROWS</code>. The rule is on the server, in <a class="src" href="https://github.com/JeremiahDJordan/cassandra/blob/e9928a42bfd11b4c4fed42f17f3b18e31016450e/src/java/org/apache/cassandra/service/reads/trie/TrieReadPlan.java#L387">TrieReadPlan.java:387</a>, and nothing in the driver states it.</p>
+
+</section>
+<section id="metadata">
+<h2>3. Caching the layout with the metadata</h2>
+
+<p>A <code>TRIE_ROWS</code> result is useless without its <code>TrieLayoutDescriptor</code>, which names the partitioner, the key types and the source of each selected column. The server sends the layout exactly when it sends result metadata, and leaves both out when the client asks to skip metadata. A client that skips metadata before it has the layout gets bytes it can't read.</p>
+<p>So a bound statement skips metadata on a <code>TRIE_FORMAT</code> channel only once a layout is cached (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/cql/Conversions.java#L259">Conversions.java:259</a>). On any other channel the old rule applies.</p>
+<figure class="fig"><div class="fig-h"><div class="fig-t">The layout of one prepared statement<small>Three things that must always belong together live in one object</small></div></div><p class="scroll-hint">Scroll sideways to see the whole figure.</p><div class="svg-scroll"><svg viewBox="0 0 760 330" role="img" aria-label="Life of the cached layout of a prepared statement"><defs><marker id="ah2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"></path></marker></defs><rect class="box" x="10" y="20" width="215" height="64" rx="8"></rect><text x="117.5" y="40" text-anchor="middle" font-size="13" font-weight="600">Statement prepared</text><text class="t-m" x="117.5" y="56" text-anchor="middle" font-size="11.5">id P, columns</text><text class="t-m" x="117.5" y="72" text-anchor="middle" font-size="11.5">no layout</text><rect class="b-new" x="270" y="20" width="220" height="64" rx="8"></rect><text x="380.0" y="40" text-anchor="middle" font-size="13" font-weight="600">First execution</text><text class="t-m" x="380.0" y="56" text-anchor="middle" font-size="11.5">asks for metadata</text><text class="t-m" x="380.0" y="72" text-anchor="middle" font-size="11.5">keeps snapshot of P</text><rect class="b-trie" x="535" y="20" width="215" height="64" rx="8"></rect><text x="642.5" y="40" text-anchor="middle" font-size="13" font-weight="600">Response with layout</text><text class="t-m" x="642.5" y="56" text-anchor="middle" font-size="11.5">cached if the statement</text><text class="t-m" x="642.5" y="72" text-anchor="middle" font-size="11.5">still has that snapshot</text><rect class="b-trie" x="535" y="130" width="215" height="64" rx="8"></rect><text x="642.5" y="150" text-anchor="middle" font-size="13" font-weight="600">Later executions</text><text class="t-m" x="642.5" y="166" text-anchor="middle" font-size="11.5">skip metadata</text><text class="t-m" x="642.5" y="182" text-anchor="middle" font-size="11.5">decode with the snapshot</text><rect class="box" x="270" y="130" width="220" height="64" rx="8"></rect><text x="380.0" y="150" text-anchor="middle" font-size="13" font-weight="600">Schema changed</text><text class="t-m" x="380.0" y="166" text-anchor="middle" font-size="11.5">new id, columns, layout</text><text class="t-m" x="380.0" y="182" text-anchor="middle" font-size="11.5">replace all three at once</text><rect class="b-del" x="10" y="130" width="215" height="64" rx="8"></rect><text x="117.5" y="150" text-anchor="middle" font-size="13" font-weight="600">Reprepared</text><text class="t-m" x="117.5" y="166" text-anchor="middle" font-size="11.5">drops the layout</text><text class="t-m" x="117.5" y="182" text-anchor="middle" font-size="11.5">asks for metadata again</text><rect class="box" x="10" y="250" width="740" height="60" rx="8"></rect><text x="380.0" y="276" text-anchor="middle" font-size="13" font-weight="600">AtomicReference&lt;ResultMetadata&gt;</text><text class="t-m" x="380.0" y="292" text-anchor="middle" font-size="11.5">one immutable object with the metadata id, the column definitions and the layout</text><path class="ptr" d="M225 52L270 52" marker-end="url(#ah2)"></path><path class="ptr" d="M490 52L535 52" marker-end="url(#ah2)"></path><path class="ptr" d="M642.5 84L642.5 130" marker-end="url(#ah2)"></path><path class="ptr" d="M535 162L490 162" marker-end="url(#ah2)"></path><path class="ptr" d="M270 162L225 162" marker-end="url(#ah2)"></path><path class="ptr" d="M117.5 194V222H117.3V250" marker-end="url(#ah2)"></path><path class="ptr" d="M380 194L380 250" marker-end="url(#ah2)"></path><path class="ptr" d="M642.5 194V222H642.7V250" marker-end="url(#ah2)"></path></svg></div><figcaption>A response updates it with a compare-and-set against the snapshot its request was built from.</figcaption></figure>
+<p>The second problem is concurrency. Requests of one statement run in parallel, and a schema change can arrive in the middle. A response without metadata has to be decoded with what its own request was sent with, not with what the statement holds by the time the response arrives. The request handler therefore takes one snapshot per attempt, builds the message from it, and keeps it in the callback to decode the response (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/cql/CqlRequestHandler.java#L298">CqlRequestHandler.java:298</a>, <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/cql/Conversions.java#L419">Conversions.java:419</a>).</p>
+<p><code>DefaultPreparedStatement</code> has three operations on that state (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/cql/DefaultPreparedStatement.java#L176">DefaultPreparedStatement.java:176</a>):</p>
+<ul>
+<li><code>compareAndSetResultMetadata</code> installs a new id, columns and layout after a schema change, unless another response got there first.</li>
+<li><code>cacheTrieLayout</code> adds a layout to metadata that has none, if the metadata is still the one the request used.</li>
+<li><code>clearTrieLayout</code> runs after a statement is prepared again on the fly. A dropped and recreated table can have the same result metadata id with another layout, so the old layout can't be trusted.</li>
+</ul>
+
+</section>
+<section id="decoding">
+<h2>4. From trie bytes to rows</h2>
+
+<figure class="fig"><div class="fig-h"><div class="fig-t">One response through the decoder<small>Rows are built as the application iterates, except with a row order</small></div></div><p class="scroll-hint">Scroll sideways to see the whole figure.</p><div class="svg-scroll"><svg viewBox="0 0 760 230" role="img" aria-label="Decoding a TRIE_ROWS response"><defs><marker id="ah3" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"></path></marker></defs><rect class="box" x="10" y="20" width="170" height="70" rx="8"></rect><text x="95.0" y="43" text-anchor="middle" font-size="13" font-weight="600">TrieRows.SubCodec</text><text class="t-m" x="95.0" y="59" text-anchor="middle" font-size="11.5">checks counts and flags</text><text class="t-m" x="95.0" y="75" text-anchor="middle" font-size="11.5">copies each trie once</text><rect class="b-trie" x="205" y="20" width="160" height="70" rx="8"></rect><text x="285.0" y="43" text-anchor="middle" font-size="13" font-weight="600">OnDiskTrieCursor</text><text class="t-m" x="285.0" y="59" text-anchor="middle" font-size="11.5">next payload, its path</text><text class="t-m" x="285.0" y="75" text-anchor="middle" font-size="11.5">and what is shared</text><rect class="box" x="390" y="20" width="170" height="70" rx="8"></rect><text x="475.0" y="43" text-anchor="middle" font-size="13" font-weight="600">TrieRowIterator</text><text class="t-m" x="475.0" y="59" text-anchor="middle" font-size="11.5">markers, liveness, cells</text><text class="t-m" x="475.0" y="75" text-anchor="middle" font-size="11.5">to rows, one at a time</text><rect class="box" x="585" y="20" width="165" height="70" rx="8"></rect><text x="667.5" y="43" text-anchor="middle" font-size="13" font-weight="600">DefaultRow</text><text class="t-m" x="667.5" y="59" text-anchor="middle" font-size="11.5">values are read-only</text><text class="t-m" x="667.5" y="75" text-anchor="middle" font-size="11.5">slices of the trie</text><rect class="b-new" x="205" y="140" width="160" height="70" rx="8"></rect><text x="285.0" y="163" text-anchor="middle" font-size="13" font-weight="600">ByteComparableCodec</text><text class="t-m" x="285.0" y="179" text-anchor="middle" font-size="11.5">paths to key values</text><text class="t-m" x="285.0" y="195" text-anchor="middle" font-size="11.5">and collection paths</text><rect class="b-new" x="390" y="140" width="170" height="70" rx="8"></rect><text x="475.0" y="163" text-anchor="middle" font-size="13" font-weight="600">PackedCells</text><text class="t-m" x="475.0" y="179" text-anchor="middle" font-size="11.5">whole collections</text><text class="t-m" x="475.0" y="195" text-anchor="middle" font-size="11.5">in one payload</text><rect class="box" x="585" y="140" width="165" height="70" rx="8"></rect><text x="667.5" y="163" text-anchor="middle" font-size="13" font-weight="600">Row order</text><text class="t-m" x="667.5" y="179" text-anchor="middle" font-size="11.5">decodes the segment,</text><text class="t-m" x="667.5" y="195" text-anchor="middle" font-size="11.5">then picks by index</text><path class="ptr" d="M180 55L205 55" marker-end="url(#ah3)"></path><path class="ptr" d="M365 55L390 55" marker-end="url(#ah3)"></path><path class="ptr" d="M560 55L585 55" marker-end="url(#ah3)"></path><path class="ptr" d="M285 90L285 140" marker-end="url(#ah3)"></path><path class="ptr" d="M475 90L475 140" marker-end="url(#ah3)"></path><path class="ptr" d="M667.5 140L667.5 90" marker-end="url(#ah3)"></path></svg></div><figcaption>A segment with a row order is decoded whole, because the first row to return can be the last one in the trie.</figcaption></figure>
+<h3>The message</h3>
+<p><code>TrieRows.SubCodec.decode</code> reads the metadata, the layout if there is one, and the segments (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieRows.java#L377">TrieRows.java:377</a>). It rejects unknown segment flags, a row order in a response with several segments, column maps that name a slot twice or out of range, and counts that exceed the bytes that are left. The checks come before the arrays that the counts size.</p>
+<h3>The cursor</h3>
+<p>A trie is written children first, so its root is at the end and the cursor reads backwards. The last byte of a node says what precedes it, and <code>OnDiskTrieCursor</code> lists the node codes in its javadoc (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/OnDiskTrieCursor.java#L41">OnDiskTrieCursor.java:41</a>). The cursor is iterative, with its backtracking state in parallel <code>int</code> arrays, so a deep key does not grow the Java stack.</p>
+<p>It tells the caller how much of the path is unchanged since the last payload (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/OnDiskTrieCursor.java#L185">OnDiskTrieCursor.java:185</a>). The iterator uses this twice. A row's cells are the payloads whose path still shares the row's prefix, and leading clustering components that didn't change aren't decoded again.</p>
+<p>A step budget proportional to the size of the trie bounds the walk, so damaged pointers end in an exception and not in a loop (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/OnDiskTrieCursor.java#L438">OnDiskTrieCursor.java:438</a>).</p>
+<h3>Keys</h3>
+<p>Key values exist only in byte-comparable form, as path bytes. <code>ByteComparableCodec</code> turns them back into the serialized form that the driver's type codecs expect (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/ByteComparableCodec.java#L241">ByteComparableCodec.java:241</a>). Components in descending order are read through a reader that inverts each byte. Decimals come back equal but can have another scale, because the encoding doesn't keep it.</p>
+<h3>Rows</h3>
+<p><code>TrieRowIterator</code> turns payloads into rows (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieRows.java#L1024">TrieRows.java:1024</a>). Three cases need care:</p>
+<ul>
+<li><strong>Static columns.</strong> A partition with static values and no rows still returns one row. In a reversed partition the static row comes last in the walk, although every row needs its values, so a second, forward cursor reads it first (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieRows.java#L918">TrieRows.java:918</a>).</li>
+<li><strong>Collections.</strong> The elements of a collection or user-defined type are either on branches of their own or packed in one payload. Both are reassembled into the serialized collection that a <code>ROWS</code> result would have had (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieRows.java#L1241">TrieRows.java:1241</a>, <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieRows.java#L558">TrieRows.java:558</a>).</li>
+<li><strong>Row order.</strong> An SAI <code>ORDER BY</code> result holds its rows in key order with a permutation next to them. The iterator decodes the segment and returns rows through that permutation (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieRows.java#L847">TrieRows.java:847</a>).</li>
+</ul>
+<h3>Memory</h3>
+<p>The codec copies each trie out of the Netty buffer into a heap array. From there on, simple values are read-only slices of that array, created when the application reads the column (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieRows.java#L743">TrieRows.java:743</a>). Nothing refers to the Netty buffer after decoding. The other side of this is that a <code>Row</code> an application keeps holds the whole trie of its segment.</p>
+
+</section>
+<section id="reading">
+<h2>5. Recommended reading order</h2>
+<ol class="read"><li><p><strong>The option.</strong> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/resources/reference.conf#L1146">reference.conf:1146</a> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/context/DefaultDriverContext.java#L462">DefaultDriverContext.java:462</a></p><p>Two minutes that settle what is on by default and why a reload can't change it.</p></li><li><p><strong>Negotiation.</strong> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/channel/ProtocolInitHandler.java#L194">ProtocolInitHandler.java:194</a> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/channel/ChannelFactory.java#L342">ChannelFactory.java:342</a></p><p>The conditions for asking, and the extra request they cost.</p></li><li><p><strong>The layout.</strong> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieLayoutDescriptor.java#L141">TrieLayoutDescriptor.java:141</a></p><p>The vocabulary of the rest of the review, in particular the six kinds of projection slot.</p></li><li><p><strong>Metadata state.</strong> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/cql/DefaultPreparedStatement.java#L154">DefaultPreparedStatement.java:154</a> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/cql/Conversions.java#L458">Conversions.java:458</a> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/cql/CqlRequestHandler.java#L718">CqlRequestHandler.java:718</a></p><p>Read these three together, then follow one request from its snapshot to its result set. This is the part with real concurrency.</p></li><li><p><strong>The message.</strong> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieRows.java#L97">TrieRows.java:97</a> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieRows.java#L377">TrieRows.java:377</a></p><p>Compare field by field with the server's <code>ResultMessage.TrieRows</code>.</p></li><li><p><strong>The cursor.</strong> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/OnDiskTrieCursor.java#L254">OnDiskTrieCursor.java:254</a> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/OnDiskTrieCursor.java#L444">OnDiskTrieCursor.java:444</a></p><p>Keep the server's <code>OnDiskTrie.md</code> open next to it. Forward first, then what <code>reverse</code> changes.</p></li><li><p><strong>Key decoding.</strong> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/ByteComparableCodec.java#L197">ByteComparableCodec.java:197</a> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/ByteComparableCodec.java#L660">ByteComparableCodec.java:660</a></p><p>Escaped zeros and separators first, since every variable-length type depends on them.</p></li><li><p><strong>The iterator.</strong> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieRows.java#L663">TrieRows.java:663</a></p><p>By now each call it makes is familiar. Watch the state that is shared between rows of a partition.</p></li><li><p><strong>Tests.</strong> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/trie/TrieProtocolCodecAndCursorTest.java">TrieProtocolCodecAndCursorTest.java</a> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/trie/TrieRowsPackedCellsTest.java">TrieRowsPackedCellsTest.java</a> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/trie/ByteComparableCodecGoldenVectorsTest.java">ByteComparableCodecGoldenVectorsTest.java</a> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/cql/CqlRequestHandlerTest.java#L306">CqlRequestHandlerTest.java:306</a></p><p>The golden vectors come from a server, so they are the evidence that the two sides agree. The request handler tests cover the metadata cases of section 3.</p></li></ol>
+</section>
+<section id="checks">
+<h2>6. Reviewer checkpoints and invariants</h2>
+<details class="wave" open><summary><span class="n">Check 1</span><span>Wire compatibility and fallback</span></summary><div class="body"><ul><li>With the option off, are the codec group, the <code>STARTUP</code> options and the number of requests during connection setup the same as before?</li><li>Does the V5 codec list in <code>TrieProtocolV5ClientCodecs</code> match the one in the version of <code>native-protocol</code> the driver depends on, entry by entry?</li><li>A cluster can have nodes with and without the format. Does every decision use the channel's flag, and never the driver-wide option, once the channel is open?</li><li>The server may answer any query on a negotiated channel with <code>ROWS</code>. Does a statement with a cached layout still decode a <code>ROWS</code> response without metadata?</li></ul><label class="done"><input type="checkbox" data-check="cep57-java-final-1"> Reviewed</label></div></details><details class="wave" open><summary><span class="n">Check 2</span><span>Metadata and layout</span></summary><div class="body"><ul><li>Can a response ever be decoded with columns from one snapshot and a layout from another?</li><li>Is there a path on which metadata is skipped although no layout is cached for that metadata id? Consider retries, speculative executions on another node, and statements built from a custom <code>PreparedStatement</code>.</li><li>After a compare-and-set fails, is the loser's response still decoded correctly?</li><li>Look for other code that sends bound statements on these channels without passing the channel to <code>Conversions.toMessage</code>.</li></ul><label class="done"><input type="checkbox" data-check="cep57-java-final-2"> Reviewed</label></div></details><details class="wave" open><summary><span class="n">Check 3</span><span>The trie walk</span></summary><div class="body"><ul><li>Does every length and pointer read from the bytes get a bounds check before it is used as an index or an array size?</li><li>Does the cursor visit the same payloads in reverse as forward, with a parent's payload before its children in both directions?</li><li>A leaf can leave out its first payload byte and the end of its path. Are both put back before anyone reads them?</li><li>Is the step budget large enough for every valid trie, including one made of long relay chains?</li></ul><label class="done"><input type="checkbox" data-check="cep57-java-final-3"> Reviewed</label></div></details><details class="wave" open><summary><span class="n">Check 4</span><span>Values</span></summary><div class="body"><ul><li>Do all types a server can send as a key decode to a value equal to the one in a <code>ROWS</code> response, including empty values, nulls in clusterings, and descending components?</li><li>Is a clustering component reused only if the separator after it is unchanged as well? A zero byte in a longer value looks like the end of a shorter one.</li><li>Are lists, sets, maps and user-defined types in ascending order after a reversed read?</li><li>Is the count of rows checked against the segment's declared count in every way an iteration can end?</li><li>Does the driver reject or silently skip payload types it doesn't know? Decide whether you agree with each case.</li></ul><label class="done"><input type="checkbox" data-check="cep57-java-final-4"> Reviewed</label></div></details><details class="wave" open><summary><span class="n">Check 5</span><span>Memory</span></summary><div class="body"><ul><li>Can a row change after it was returned, for example through an array that the iterator reuses for the next row?</li><li>A kept <code>Row</code> holds its segment's bytes. Is that acceptable for applications that cache rows, and is it documented where they would look?</li></ul><label class="done"><input type="checkbox" data-check="cep57-java-final-5"> Reviewed</label></div></details>
+</section>
 <footer>
-<p>Links point to <a href="https://github.com/JeremiahDJordan/java-driver"><code>JeremiahDJordan/java-driver</code></a>. Return to the <a href="../index.html">CEP-57 server review guide</a>.</p>
+<p>Source links point to <a href="https://github.com/JeremiahDJordan/java-driver/tree/2deda1e0e70f6accc0bceb704149a2b040c46e39"><code>JeremiahDJordan/java-driver</code> at <code>2deda1e0e70f6accc0bceb704149a2b040c46e39</code></a>. The server side is in the <a href="../index.html">CEP-57 design and review guide</a>.</p>
 </footer>
 </main>
 </div>

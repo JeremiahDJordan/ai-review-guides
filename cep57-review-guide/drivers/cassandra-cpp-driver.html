@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>C/C++ driver review guide &middot; CEP-57 review guide</title>
+<title>C++ driver review guide &middot; CEP-57</title>
 <style>
 :root{
   --bg:#fbfaf7;--panel:#ffffff;--ink:#1d1c1a;--muted:#67635c;--line:#e3dfd6;--soft:#f3f0ea;
   --accent:#1d5fbf;--accent-bg:#e8f0fc;
   --trie:#0b6e66;--trie-bg:#dff3ef;--rows:#96590a;--rows-bg:#fbefd8;
-  --del:#b3261e;--del-bg:#fde8e6;--ok:#2c6e2f;--ok-bg:#e3f3e4;
+  --del:#b3261e;--del-bg:#fde8e6;--ok:#2c6e2f;
   --shadow:0 1px 2px rgba(20,18,14,.05),0 4px 14px rgba(20,18,14,.04);
 }
 html[data-theme="dark"]{
   --bg:#111214;--panel:#191b1e;--ink:#e9e6e0;--muted:#a09b91;--line:#2d3035;--soft:#202327;
   --accent:#8db6ff;--accent-bg:#1b2b47;
   --trie:#63d6c6;--trie-bg:#12322e;--rows:#ecbd55;--rows-bg:#3a2d10;
-  --del:#ff9389;--del-bg:#3d1b18;--ok:#8fd193;--ok-bg:#163018;
+  --del:#ff9389;--del-bg:#3d1b18;--ok:#8fd193;
   --shadow:none;
 }
 *{box-sizing:border-box}
@@ -28,27 +28,27 @@ a{color:var(--accent);text-decoration:none}
 a:hover{text-decoration:underline}
 a.src{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84em;white-space:nowrap}
 h1,h2,h3,h4{line-height:1.25;letter-spacing:-.01em}
-h1{font-size:2.05rem;margin:.2em 0 .3em}
-h2{font-size:1.5rem;margin:0 0 .6em;padding-top:.4em}
-h3{font-size:1.14rem;margin:1.9em 0 .5em}
-h4{font-size:1rem;margin:1.3em 0 .4em}
+h1{font-size:2.15rem;margin:.2em 0 .3em}
+h2{font-size:1.55rem;margin:0 0 .6em;padding-top:.4em}
+h3{font-size:1.14rem;margin:2em 0 .5em}
+h4{font-size:1rem;margin:1.4em 0 .4em}
 p{margin:.75em 0}
 ul,ol{padding-left:1.3em}
-li{margin:.32em 0}
+li{margin:.3em 0}
+hr{border:0;border-top:1px solid var(--line);margin:0}
 
 .top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.top-in{max-width:1180px;margin:0 auto;padding:10px 22px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.brand{font-weight:650;font-size:.95rem;display:inline-flex;align-items:center;gap:8px}
-.brand a{color:var(--ink)}
+.top-in{max-width:1180px;margin:0 auto;padding:10px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brand{font-weight:650;font-size:.95rem}
 .brand span{color:var(--muted);font-weight:400}
 .drv-nav{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}
 .drv-nav a{font-size:.84rem;color:var(--muted);padding:3px 9px;border-radius:7px;border:1px solid transparent}
 .drv-nav a:hover{color:var(--ink);background:var(--soft);text-decoration:none}
-.drv-nav a.cur{color:var(--ink);background:var(--panel);border-color:var(--line);font-weight:600}
+.toc-sep{border-top:1px solid var(--line);margin:14px 10px 10px}
 .spacer{flex:1}
 .btn{font:inherit;font-size:.86rem;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 11px;cursor:pointer}
 .btn:hover{border-color:var(--muted)}
-.btn:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn:focus-visible,.seg button:focus-visible,.stage:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 .layout{max-width:1180px;margin:0 auto;padding:0 22px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:48px}
 nav.toc{position:sticky;top:58px;align-self:start;max-height:calc(100vh - 70px);overflow:auto;padding:26px 0 30px;font-size:.9rem}
@@ -58,49 +58,150 @@ nav.toc a{display:block;color:var(--muted);padding:4px 10px;border-left:2px soli
 nav.toc a:hover{color:var(--ink);text-decoration:none}
 nav.toc a.on{color:var(--ink);border-left-color:var(--accent);font-weight:600}
 .toc-title{font-size:.74rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:0 10px 8px}
-.toc-sep{border-top:1px solid var(--line);margin:14px 10px 10px}
 details.toc-m{display:none}
-main{min-width:0;padding:30px 0 90px;max-width:860px}
-section{padding:32px 0 10px;scroll-margin-top:64px}
+main{min-width:0;padding:30px 0 90px;max-width:800px}
+section{padding:34px 0 10px;scroll-margin-top:60px}
 section+section{border-top:1px solid var(--line)}
 .kicker{font-size:.78rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:0}
-.lede{font-size:1.1rem;color:var(--muted);margin:.4em 0 1em}
+.lede{font-size:1.14rem;color:var(--muted);margin:.4em 0 1em}
 .pin{display:inline-flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:.88rem}
 .muted{color:var(--muted)}
 .small{font-size:.9rem}
 
 .note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:10px 16px;margin:1.1em 0;font-size:.95rem}
 .note.warn{border-left-color:var(--rows)}
+.note.bad{border-left-color:var(--del)}
 .note>:first-child{margin-top:.2em}.note>:last-child{margin-bottom:.2em}
 
-.tbl{width:100%;border-collapse:collapse;font-size:.9rem;margin:1em 0}
+.tbl{width:100%;border-collapse:collapse;font-size:.92rem;margin:1em 0}
 .tbl th,.tbl td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--line)}
-.tbl th{font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;white-space:nowrap}
-.tbl td.nowrap{white-space:nowrap}
+.tbl th{font-size:.76rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+.tbl td:first-child{white-space:nowrap}
 .tbl-wrap{overflow-x:auto}
 
-.pill{display:inline-block;font-size:.72rem;font-weight:650;border-radius:20px;padding:1px 8px;letter-spacing:.02em;white-space:nowrap}
+figure.fig{margin:1.6em 0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px 16px;box-shadow:var(--shadow)}
+.fig-h{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.fig-t{font-weight:650;font-size:.98rem}
+.fig-t small{display:block;font-weight:400;color:var(--muted);font-size:.84rem}
+figcaption{color:var(--muted);font-size:.88rem;margin-top:12px}
+.seg{display:inline-flex;flex-wrap:wrap;background:var(--soft);border-radius:9px;padding:3px;gap:2px}
+.seg button{font:inherit;font-size:.84rem;border:0;background:transparent;color:var(--muted);padding:5px 11px;border-radius:7px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--line);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.82rem;color:var(--muted);margin:2px 0 12px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.pill{display:inline-block;font-size:.72rem;font-weight:650;border-radius:20px;padding:1px 8px;letter-spacing:.02em}
 .pill.trie{color:var(--trie);background:var(--trie-bg)}
 .pill.rows{color:var(--rows);background:var(--rows-bg)}
 .pill.same{color:var(--muted);background:var(--soft)}
 .pill.del{color:var(--del);background:var(--del-bg)}
-.pill.ok{color:var(--ok);background:var(--ok-bg)}
 
-.commit-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;box-shadow:var(--shadow)}
-.commit-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;margin-bottom:6px}
-.commit-head .sha{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84rem;font-weight:600}
-.commit-head .subj{font-weight:600;font-size:.97rem}
-.commit-meta{font-size:.84rem;color:var(--muted);margin-bottom:6px}
-.commit-card p{margin:.45em 0;font-size:.94rem}
-.files{font-size:.88rem;line-height:1.9;margin:.5em 0 .2em}
+/* figure 1 */
+.path-label{font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:12px 0 6px}
+.path{display:flex;flex-wrap:wrap;gap:10px 24px}
+.stage{position:relative;flex:1 1 128px;min-width:128px;text-align:left;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 11px 10px;cursor:pointer}
+.stage b{display:block;font-size:.88rem;font-weight:600;margin-bottom:5px}
+.stage:hover{border-color:var(--muted)}
+.stage[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.stage:not(:last-child)::after{content:"\2192";position:absolute;right:-19px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:.95rem}
+.stage-info{margin-top:14px;border-top:1px solid var(--line);padding-top:12px;font-size:.93rem;min-height:132px}
+.stage-info h4{margin:.1em 0 .3em}
+.stage-info p{margin:.4em 0}
+
+/* sequence */
+.sq-head{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:2px}
+.sq-head span{justify-self:center;background:var(--soft);border-radius:8px;padding:3px 10px;font-weight:600;font-size:.82rem;text-align:center}
+.sq{position:relative;padding:6px 0 8px;background:
+  linear-gradient(var(--line),var(--line)) 16.666% 0/1px 100% no-repeat,
+  linear-gradient(var(--line),var(--line)) 50% 0/1px 100% no-repeat,
+  linear-gradient(var(--line),var(--line)) 83.333% 0/1px 100% no-repeat}
+.sq-step{padding:3px 0;transition:opacity .15s}
+.sq-step.future{visibility:hidden}
+.sq-step.past{opacity:.42}
+.sq-msg{position:relative;margin:5px 0 3px calc((var(--a)*2 - 1)/6*100%);width:calc((var(--b) - var(--a))/3*100%);padding-bottom:8px;text-align:center;font-size:.8rem;line-height:1.3}
+.sq-msg span{background:var(--panel);padding:0 5px;position:relative}
+.sq-msg::after{content:"";position:absolute;left:0;right:0;bottom:3px;border-top:1.5px solid var(--ink)}
+.sq-msg::before{content:"";position:absolute;bottom:-.5px;border-top:4px solid transparent;border-bottom:4px solid transparent}
+.sq-msg.ltr::before{right:0;border-left:8px solid var(--ink)}
+.sq-msg.rtl::before{left:0;border-right:8px solid var(--ink)}
+.sq-msg.del::after{border-top-color:var(--del)}
+.sq-msg.del.ltr::before{border-left-color:var(--del)}
+.sq-msg.del.rtl::before{border-right-color:var(--del)}
+.sq-note{position:relative;width:58%;margin:6px 0;background:var(--soft);border-radius:8px;padding:5px 10px;font-size:.8rem;line-height:1.35}
+.sq-note.p1{margin-left:0}.sq-note.p2{margin-left:21%}.sq-note.p3{margin-left:42%}
+.walk-say{margin:10px 0 16px;padding-bottom:12px;border-bottom:1px solid var(--line);min-height:168px}
+.walk-say h4{margin:.1em 0 .3em}
+.walk-say p{margin:.4em 0;font-size:.95rem}
+.walk-ctl{display:flex;align-items:center;gap:10px}
+.walk-ctl .count{color:var(--muted);font-size:.85rem}
+.setup{background:var(--soft);border-radius:10px;padding:10px 14px;font-size:.93rem;margin-bottom:14px}
+.setup p{margin:.3em 0}
+ol.steps{display:none}
+.no-js ol.steps{display:block}
+
+/* lanes */
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.lane{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--bg)}
+.lane h4{margin:0 0 2px;font-size:.95rem}
+.lane .muted{font-size:.84rem}
+.lane ol{list-style:none;padding:0;margin:10px 0 0;counter-reset:s}
+.lane li{counter-increment:s;position:relative;padding:6px 10px 6px 34px;margin:6px 0;border-radius:8px;background:var(--panel);border:1px solid var(--line);font-size:.87rem}
+.lane li::before{content:counter(s);position:absolute;left:10px;top:6px;color:var(--muted);font-weight:600}
+.lane li.ep{border-color:var(--del);background:var(--del-bg)}
+.lane li.skip{border-style:dashed;color:var(--muted);background:transparent;text-decoration:line-through}
+
+/* compaction scenarios */
+.cmp{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:12px;align-items:start}
+.cmp>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)}
+.cmp h5{margin:0 0 6px;font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.blk{display:block;border-radius:7px;padding:5px 9px;margin:5px 0;font-size:.84rem;border:1px solid var(--line);background:var(--panel)}
+.blk.copy{border-color:var(--trie);background:var(--trie-bg)}
+.blk.merge{border-color:var(--rows);background:var(--rows-bg)}
+.blk.gone{border-style:dashed;color:var(--muted)}
+.blk.dele{border-color:var(--del);background:var(--del-bg)}
+.cmp-why{font-size:.93rem;margin-top:12px}
+
+/* native */
+.chat{display:flex;flex-direction:column;gap:8px}
+.chat>div{max-width:82%;border-radius:10px;padding:7px 12px;font-size:.87rem;border:1px solid var(--line);background:var(--bg)}
+.chat .c{align-self:flex-start}
+.chat .s{align-self:flex-end;background:var(--trie-bg);border-color:transparent}
+.chat b{display:block;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+.wire{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.wire span{border:1px solid var(--line);border-radius:7px;padding:4px 9px;font-size:.82rem;background:var(--bg)}
+.wire span.seg-part{border-color:var(--trie);background:var(--trie-bg)}
+.wire span.off{opacity:.33;border-style:dashed;text-decoration:line-through;background:transparent}
+.wire-label{font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-top:12px}
+.order{display:grid;grid-template-columns:1fr auto 1fr;gap:10px 16px;align-items:center;font-size:.86rem;margin-top:8px}
+.order div>span{display:block;border:1px solid var(--line);border-radius:7px;padding:4px 9px;margin:4px 0;background:var(--bg)}
+
+/* stream decision */
+.dec{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center;font-size:.9rem}
+.dec-out{margin-top:14px;border-radius:10px;padding:12px 14px;background:var(--soft);font-size:.95rem}
+.dec-out b{display:block;margin-bottom:2px}
+
+svg{display:block;width:100%;height:auto}
+.svg-scroll{overflow-x:auto}
+.svg-scroll svg{min-width:600px}
+.scroll-hint{display:none;font-size:.8rem;color:var(--muted);margin:0 0 6px}
+svg text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;fill:var(--ink)}
+svg .t-m{fill:var(--muted)}
+svg .box{fill:var(--bg);stroke:var(--line)}
+svg .b-trie{fill:var(--trie-bg);stroke:var(--trie)}
+svg .b-del{fill:var(--del-bg);stroke:var(--del)}
+svg .b-new{fill:var(--rows-bg);stroke:var(--rows)}
+svg .b-faint{fill:none;stroke:var(--line);stroke-dasharray:4 4}
+svg .ptr{fill:none;stroke:var(--ink);stroke-width:1.4}
+svg .ptr-del{fill:none;stroke:var(--del);stroke-width:1.4;stroke-dasharray:5 4}
+svg .brace{fill:none;stroke:var(--muted);stroke-width:1.2}
 
 details.wave{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:10px 0;padding:0 16px}
 details.wave summary{cursor:pointer;padding:13px 0;font-weight:600;list-style:none;display:flex;gap:12px;align-items:baseline}
 details.wave summary::-webkit-details-marker{display:none}
-details.wave summary .n{flex:none;color:var(--muted);font-weight:500;font-size:.86rem;width:62px}
+details.wave summary .n{flex:none;color:var(--muted);font-weight:500;font-size:.86rem;width:54px}
 details.wave summary .risk{margin-left:auto;flex:none}
 details.wave[open] summary{border-bottom:1px solid var(--line)}
 details.wave .body{padding:6px 0 14px;font-size:.94rem}
+details.wave .files{line-height:2}
 .done{display:flex;gap:8px;align-items:center;font-size:.86rem;color:var(--muted);margin-top:8px}
 
 footer{color:var(--muted);font-size:.85rem;padding:26px 0 0}
@@ -115,14 +216,34 @@ footer{color:var(--muted);font-size:.85rem;padding:26px 0 0}
 }
 @media (max-width:640px){
   body{font-size:16px}
-  h1{font-size:1.68rem}
-  h2{font-size:1.32rem}
+  h1{font-size:1.7rem}
+  h2{font-size:1.34rem}
   .top-in,.layout{padding-left:16px;padding-right:16px}
+  figure.fig{padding:14px 13px 13px;border-radius:12px}
+  .lanes,.cmp{grid-template-columns:1fr}
+  .path{flex-direction:column;gap:22px}
+  .stage{flex:none}
+  .stage:not(:last-child)::after{content:"\2193";right:auto;left:50%;top:auto;bottom:-23px;transform:translateX(-50%)}
+  .scroll-hint{display:block}
+  .sq-note{width:74%}
+  .sq-note.p2{margin-left:13%}.sq-note.p3{margin-left:26%}
+  .sq-msg{font-size:.74rem}
+  .chat>div{max-width:94%}
+  .dec{grid-template-columns:1fr}
+  .tbl td:first-child{white-space:normal}
   details.wave summary{flex-wrap:wrap}
-  details.wave summary .risk{margin-left:74px}
+  details.wave summary .risk{margin-left:66px}
 }
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.sq-step{transition:none}}
 
+/* driver pages */
+.brand a{color:var(--ink)}
+.drv-nav a.cur{color:var(--ink);background:var(--panel);border-color:var(--line);font-weight:600}
+.tbl .nowrap{white-space:nowrap}
+svg marker path{fill:var(--ink)}
+ol.read>li{margin:.9em 0;padding-left:.2em}
+ol.read p{margin:.2em 0}
+ol.read a.src{margin-right:.5em}
 </style>
 </head>
 <body class="no-js">
@@ -133,130 +254,148 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 </script>
 
 <header class="top"><div class="top-in">
-  <div class="brand"><a href="../index.html">&larr; CEP-57</a> <span>/ cassandra-cpp-driver</span></div>
-  <nav class="drv-nav" aria-label="Driver guides"><a href="../index.html">CEP-57 main</a><a href="java-driver.html">Java</a><a href="scylla-rust-driver.html">Rust</a><a href="python-driver.html">Python</a><a href="cassandra-gocql-driver.html">Go</a><a href="cassandra-cpp-driver.html" class="cur">C++</a></nav>
+  <div class="brand"><a href="../index.html">CEP-57</a> <span>C++ driver review guide</span></div>
+  <nav class="drv-nav" aria-label="Driver guides"><a href="../index.html">CEP-57 main</a><a href="java-driver.html">Java</a><a href="scylla-rust-driver.html">Rust</a><a href="python-driver.html">Python</a><a href="cassandra-gocql-driver.html">Go</a><a href="cassandra-cpp-driver.html" class="cur" aria-current="page">C++</a><a href="../benchmarks.html">Benchmarks</a></nav>
   <div class="spacer"></div>
   <button class="btn" id="theme" type="button" aria-label="Switch between light and dark theme">Dark</button>
 </div></header>
 
 <div class="layout">
 <nav class="toc" aria-label="Contents">
-  <div class="toc-title">On this page</div>
+  <div class="toc-title">Contents</div>
   <ol id="toc-list">
-    <li><a href="#overview">1. Overview and branch map</a></li>
-    <li><a href="#branches">2. Branches and all 24 open PRs</a></li>
-    <li><a href="#protocol-v5">3. Native protocol V5 stack (PR #59)</a></li>
-    <li><a href="#decoding">4. Bounds checks, in-place decode, and TLS/LZ4</a></li>
-    <li><a href="#lifecycle">5. Routing, session lifecycle, and build fixes</a></li>
-    <li><a href="#checklist">6. Invariants and checklist</a></li>
+<li><a href="#scope">1. Scope</a></li>
+<li><a href="#protocol">2. Protocol V5</a></li>
+<li><a href="#buffers">3. Buffers and I/O</a></li>
+<li><a href="#decoding">4. Decoding</a></li>
+<li><a href="#prepared">5. Prepared statements</a></li>
+<li><a href="#lifecycle">6. Requests and sessions</a></li>
+<li><a href="#reading">7. Reading order</a></li>
+<li><a href="#checks">8. Reviewer checkpoints</a></li>
   </ol>
   <div class="toc-sep"></div>
-  <div class="toc-title">Guides</div>
+  <div class="toc-title">Other guides</div>
   <ol>
-    <li><a href="../index.html">&larr; CEP-57 server guide</a></li>
-    <li><a href="java-driver.html">Java driver</a></li>
-    <li><a href="scylla-rust-driver.html">Rust driver</a></li>
-    <li><a href="python-driver.html">Python driver</a></li>
-    <li><a href="cassandra-gocql-driver.html">Go driver</a></li>
-    <li><a href="cassandra-cpp-driver.html" class="on">C++ driver</a></li>
+<li><a href="../index.html">&larr; CEP-57 server guide</a></li>
+<li><a href="java-driver.html">Java driver</a></li>
+<li><a href="scylla-rust-driver.html">Rust driver</a></li>
+<li><a href="python-driver.html">Python driver</a></li>
+<li><a href="cassandra-gocql-driver.html">Go driver</a></li>
   </ol>
 </nav>
 
 <main>
 <details class="toc-m"><summary>Contents</summary><ol id="toc-m-list"></ol></details>
 
-<section id="overview" style="padding-top:8px">
-<p class="kicker">JeremiahDJordan/cassandra-cpp-driver · Protocol V5, LZ4, TLS, bounds &amp; lifecycle fixes</p>
-<h1>C/C++ driver review guide</h1>
-<p class="lede">Released native protocol V5 with CLMUL CRC32 and LZ4 segments, V4 LZ4 compression, 64 KiB TLS reads, response bounds validation, in-place decoding, and 24 open PRs merged in <code>cep57-perf-fixes</code>.</p>
-<p class="pin"><span class="muted">Repository</span> <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver"><code>JeremiahDJordan/cassandra-cpp-driver</code></a> &middot; <span class="muted">Base</span> <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/base-trunk"><code>apache/base-trunk</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/c7dd42216ede6519867497807b56fd5bc15a9951">c7dd42216ed</a>)</p>
+<section id="scope" style="padding-top:8px">
+<p class="kicker">Apache Cassandra C++ driver &middot; Protocol V5, LZ4 and correctness</p>
+<h1>C++ driver review guide</h1>
+<p class="lede">How the driver implements released protocol V5 and LZ4, reads large responses into place, checks what it decodes, and handles requests, hosts and sessions that end at any time.</p>
+<p class="pin"><span class="muted">Everything here describes</span> <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/263ab529e16f3f6bf60ab68f820d087c29a9b218"><code>cep57-perf-fixes</code> at <code>263ab529e16</code></a> <span class="muted">against</span> <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/base-trunk"><code>apache/base-trunk</code></a> <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...cep57-perf-fixes">Compare: 143 files, +7,676 &minus;592</a></p>
+<h2 style="margin-top:1.4em">1. What the branch does</h2>
 
-<p>The C/C++ driver fork brings released native protocol V5 support (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/protocol-v5-upstream"><code>apache/protocol-v5-upstream</code></a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/59">#59</a>) together with LZ4 compression for both V5 and V4, higher-throughput TLS reads, response bounds validation, in-place row/collection decoding, and host/session lifecycle fixes on top of <code>trunk</code> / <code>apache/base-trunk</code> (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/c7dd42216ede6519867497807b56fd5bc15a9951">c7dd42216ed</a>).</p>
-<div class="note"><p><strong>All 24 open PRs are merged into <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a>.</strong> <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a> and <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/perf-fixes"><code>perf-fixes</code></a> point to the same integration commit (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/263ab529e16f3f6bf60ab68f820d087c29a9b218">263ab529e16</a>), combining 43 feature/fix commits through 24 merge commits (143 files changed, +7,676/&minus;592). Review each PR branch independently against its base, then inspect the small merge conflict resolutions on <code>cep57-perf-fixes</code>.</p></div>
+<p>Upstream, the C++ driver knows protocol V5 only as an unfinished beta version. This branch supports the released version, adds LZ4 for V4 and V5, checks every length and count a server sends before it relies on it, and fixes the life cycle of requests, sessions and prepared statements.</p>
+<p>It does <strong>not</strong> add <code>TRIE_FORMAT</code>. Against a CEP-57 server this driver receives ordinary <code>ROWS</code> results, which the server can encode straight from the trie.</p>
+<ul>
+<li><strong>Protocol V5.</strong> Segments with checksums, V5 messages and error codes, and a fallback to V4 for clusters with older nodes.</li>
+<li><strong>Reading.</strong> Read buffers shared by an event loop, large bodies read into their final place, and TLS without an extra copy.</li>
+<li><strong>Compression.</strong> LZ4, built in with <code>CASS_USE_LZ4</code> and turned on with <code>cass_cluster_set_compression</code>.</li>
+<li><strong>Decoding.</strong> Rows and collections decoded in place, and damaged data reported to the application.</li>
+<li><strong>Life cycle.</strong> Prepared statements, retries, speculative executions, new hosts, and closing a session at any moment.</li>
+</ul>
+<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Area</th><th>What changes</th><th>Files</th><th>Lines</th></tr></thead><tbody><tr><td>Protocol V5 and compression</td><td>Segments, CRC32, handshake, versions, LZ4</td><td>16</td><td class="nowrap">+954 &minus;52</td></tr><tr><td>Socket and buffers</td><td>Reads, writes, TLS, buffer cache</td><td>13</td><td class="nowrap">+537 &minus;70</td></tr><tr><td>Decoding</td><td>Results, values, iterators, types, schema tables</td><td>29</td><td class="nowrap">+444 &minus;207</td></tr><tr><td>Requests and sessions</td><td>Execution, preparation, hosts, closing</td><td>25</td><td class="nowrap">+345 &minus;126</td></tr><tr><td>Routing</td><td>Token map and token-aware policy</td><td>3</td><td class="nowrap">+21 &minus;10</td></tr><tr><td>API and configuration</td><td>Public header, options, documentation</td><td>8</td><td class="nowrap">+211 &minus;42</td></tr><tr><td>Build and packaging</td><td>CMake, pkg-config, packages</td><td>9</td><td class="nowrap">+71 &minus;15</td></tr><tr><td>Tests</td><td>Unit tests, the mock server, integration tests</td><td>40</td><td class="nowrap">+5,093 &minus;70</td></tr><tr><td><strong>Total</strong></td><td></td><td>143</td><td class="nowrap">+7,676 &minus;592</td></tr></tbody></table></div>
+<p>Nothing is turned on by default. V4 stays the default for Apache Cassandra, and compression is off. The checks and the life-cycle changes affect every user.</p>
+<div class="note"><p>To review protocol V5 by itself, use the branch <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/protocol-v5-upstream"><code>apache/protocol-v5-upstream</code></a>, which this one contains.</p></div>
 
 </section>
+<section id="protocol">
+<h2>2. Handshake, versions and segments</h2>
 
-<section id="branches">
-<h2>2. Branches and all 24 open PRs</h2>
-<div class="tbl-wrap"><table class="tbl">
-<thead><tr><th>Branch</th><th>Base</th><th>Head</th><th>Scope</th><th>Diff</th><th>PR</th><th>Category &amp; summary</th></tr></thead>
-<tbody>
-<tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/263ab529e16f3f6bf60ab68f820d087c29a9b218">263ab529e16</a></td><td class='nowrap'>+67 commits (43 + 24 merges), 143 files (+7,676/&minus;592)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...cep57-perf-fixes">compare</a></td><td class='nowrap'>branch only</td><td><span class="pill ok">all 24 PRs merged</span><br><span class='small muted'>Same head as <code>perf-fixes</code></span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/protocol-v5-upstream"><code>apache/protocol-v5-upstream</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/a9b6f72ebd0965b0c00e8a3922f803ab16b57ccb">a9b6f72ebd0</a></td><td class='nowrap'>+10 commits, 76 files (+3,439/&minus;252)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/protocol-v5-upstream">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/59">#59</a></td><td><span class="pill trie">protocol V5</span><br><span class='small muted'>Released V5 segments, CRC32 CLMUL, V5 LZ4, fallback, shared read buffer</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-54"><code>apache/issue-54</code></a></td><td class='nowrap'><code>apache/protocol-v5-upstream</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/02d3ce05b22e2f6fda1f89c98c30712bcd7e73cf">02d3ce05b22</a></td><td class='nowrap'>+1 commit, 17 files (+511/&minus;25)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/protocol-v5-upstream...apache/issue-54">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/55">#55</a></td><td><span class="pill trie">V4 LZ4</span><br><span class='small muted'>Compress protocol V3/V4 messages with LZ4</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-51"><code>apache/issue-51</code></a></td><td class='nowrap'><code>apache/protocol-v5-upstream</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/dc23cb2550a98980be990546516daff1e3747d7f">dc23cb2550a</a></td><td class='nowrap'>+1 commit, 11 files (+333/&minus;51)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/protocol-v5-upstream...apache/issue-51">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/52">#52</a></td><td><span class="pill trie">TLS I/O</span><br><span class='small muted'>Read 64 KiB shared buffers on TLS and decrypt large bodies directly</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-21"><code>apache/issue-21</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/b93f0bf8c67627409ff6d7f352149bc61efe2773">b93f0bf8c67</a></td><td class='nowrap'>+3 commits, 24 files (+917/&minus;90)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-21">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/22">#22</a></td><td><span class="pill same">bounds &amp; schema</span><br><span class='small muted'>Check response lengths, counts, 64-level type nesting, schema tables</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-27"><code>apache/issue-27</code></a></td><td class='nowrap'><code>apache/issue-21</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/cd3f709a1450afaf59b6130b54a206c9170682b6">cd3f709a145</a></td><td class='nowrap'>+2 commits, 9 files (+397/&minus;51)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/issue-21...apache/issue-27">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/28">#28</a></td><td><span class="pill same">decode fast path</span><br><span class='small muted'>Decode row values and collection items in place</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-41"><code>apache/issue-41</code></a></td><td class='nowrap'><code>apache/issue-27</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/b83fb36eb1520951709bd55886f5cf147bd01fe1">b83fb36eb15</a></td><td class='nowrap'>+2 commits, 18 files (+321/&minus;28)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/issue-27...apache/issue-41">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/42">#42</a></td><td><span class="pill same">iterator status</span><br><span class='small muted'>Report why iteration ended; keep old metadata on damaged system rows</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-35"><code>apache/issue-35</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/ccb4e40dbb6a4b6c30da69b39a20d28de7a8cccd">ccb4e40dbb6</a></td><td class='nowrap'>+1 commit, 3 files (+47/&minus;3)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-35">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/36">#36</a></td><td><span class="pill same">UDT decode</span><br><span class='small muted'>Return missing trailing fields of a user type value as null</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-13"><code>apache/issue-13</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/86356a8aad9b6ddd72dd05fd1324a27f8e49982a">86356a8aad9</a></td><td class='nowrap'>+2 commits, 9 files (+293/&minus;16)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-13">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/14">#14</a></td><td><span class="pill same">DSE types</span><br><span class='small muted'>Fix DSE geometry endianness/polygon rings and date-range bounds</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-17"><code>apache/issue-17</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/aa14de5bccc0104b8fd75a1ae770452d7e1192c1">aa14de5bccc</a></td><td class='nowrap'>+1 commit, 4 files (+504/&minus;16)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-17">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/18">#18</a></td><td><span class="pill rows">host lifecycle</span><br><span class='small muted'>CASSCPP-28: reuse hosts after preparing statements on them</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-11"><code>apache/issue-11</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/2d12949f6a41ada7a7c764751ef52ad865ca8b4c">2d12949f6a4</a></td><td class='nowrap'>+3 commits, 6 files (+137/&minus;8)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-11">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/12">#12</a></td><td><span class="pill rows">shutdown safety</span><br><span class='small muted'>Guard closed request processor on queue drain and USE keyspace update</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-19"><code>apache/issue-19</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/4f48dcab6b1e8a3fb824ad5bbb408ec1a0af1d11">4f48dcab6b1</a></td><td class='nowrap'>+1 commit, 2 files (+105/&minus;1)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-19">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/20">#20</a></td><td><span class="pill rows">memory leak</span><br><span class='small muted'>Release reference held by bound callbacks</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-23"><code>apache/issue-23</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/0f30dd3f567d3008783142d3fe412bf9567cc1e9">0f30dd3f567</a></td><td class='nowrap'>+3 commits, 5 files (+160/&minus;5)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-23">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/24">#24</a></td><td><span class="pill rows">USE &amp; metrics</span><br><span class='small muted'>Handle timed-out USE responses, schema-wait abort, in-flight count</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-31"><code>apache/issue-31</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/f2185be39c4f9e89b0c85ea07019dec6a7823320">f2185be39c4</a></td><td class='nowrap'>+1 commit, 3 files (+40/&minus;8)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-31">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/32">#32</a></td><td><span class="pill rows">reconnect</span><br><span class='small muted'>Use timer (&ge;1 ms) instead of direct recursion for 0-delay reconnect</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-37"><code>apache/issue-37</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/24691bd22ceef8dd2f7ea668dde5bdeb11cd3647">24691bd22ce</a></td><td class='nowrap'>+1 commit, 4 files (+209/&minus;26)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-37">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/38">#38</a></td><td><span class="pill rows">shutdown safety</span><br><span class='small muted'>Finish closing a session while it is still connecting</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-1"><code>apache/issue-1</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/63d4ee8d9ed5d234d2b2b68feab08979ed697789">63d4ee8d9ed</a></td><td class='nowrap'>+1 commit, 2 files (+29/&minus;1)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-1">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/2">#2</a></td><td><span class="pill same">request encode</span><br><span class='small muted'>Do not write a page size of 0 into serialized requests</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-7"><code>apache/issue-7</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/96b80a59d54cbb1ca5af3ce3a9e4f4d2e51e5099">96b80a59d54</a></td><td class='nowrap'>+1 commit, 2 files (+42/&minus;12)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-7">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/8">#8</a></td><td><span class="pill same">timeouts</span><br><span class='small muted'>Keep request timer alive when speculative execution runs out of hosts</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-25"><code>apache/issue-25</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/8a6ea41ebe81edb336d4e9a53aa44ff8b86ea195">8a6ea41ebe8</a></td><td class='nowrap'>+1 commit, 2 files (+22/&minus;0)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-25">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/26">#26</a></td><td><span class="pill same">token map</span><br><span class='small muted'>Update rack and datacenter of a re-added host in token map</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-33"><code>apache/issue-33</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/5921dc1756f50607388a75fe0bffda47352205e6">5921dc1756f</a></td><td class='nowrap'>+2 commits, 7 files (+80/&minus;37)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-33">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/34">#34</a></td><td><span class="pill same">token map</span><br><span class='small muted'>Parse ByteOrderedPartitioner hex tokens; include exact token boundary</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-39"><code>apache/issue-39</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/3b973668493bde0ce1be4dde336b9002d9cc640c">3b973668493</a></td><td class='nowrap'>+1 commit, 3 files (+85/&minus;1)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-39">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/40">#40</a></td><td><span class="pill same">routing</span><br><span class='small muted'>Measure write latency per attempt for latency-aware routing</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-57"><code>apache/issue-57</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/141b8786c656251ad37f80852e01c53e66c1a102">141b8786c65</a></td><td class='nowrap'>+1 commit, 1 file (+3/&minus;3)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-57">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/58">#58</a></td><td><span class="pill same">UB fix</span><br><span class='small muted'>Check opcode before casting request to <code>RoutableRequest</code></span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-15"><code>apache/issue-15</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/916ea2112b8f9428367122118f2e91af583c73ce">916ea2112b8</a></td><td class='nowrap'>+1 commit, 1 file (+2/&minus;2)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-15">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/16">#16</a></td><td><span class="pill same">build</span><br><span class='small muted'>Fix GCC 14 <code>-Wfree-nonheap-object</code> warning</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-60"><code>apache/issue-60</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/5157402863c81271f3b03b05bb23c1d24a64446c">5157402863c</a></td><td class='nowrap'>+1 commit, 1 file (+1/&minus;1)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-60">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/61">#61</a></td><td><span class="pill same">build</span><br><span class='small muted'>Fix Clang arm64 <code>-Wconversion</code> in <code>cass_uuid_from_string_n</code></span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/issue-47"><code>apache/issue-47</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/d80f9f1092c6ad8b1bb9ba1f1d56b95662911bab">d80f9f1092c</a></td><td class='nowrap'>+1 commit, 8 files (+47/&minus;16)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/issue-47">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/48">#48</a></td><td><span class="pill same">packaging</span><br><span class='small muted'>Add zlib, libm, libuv, GSSAPI, and liblz4 to static <code>pkg-config</code></span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/coalesce-delay-docs"><code>apache/coalesce-delay-docs</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/ec2ed451b6c792182dfa664f5fef1444d291a218">ec2ed451b6c</a></td><td class='nowrap'>+1 commit, 1 file (+18/&minus;0)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/compare/apache/base-trunk...apache/coalesce-delay-docs">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/53">#53</a></td><td><span class="pill same">docs</span><br><span class='small muted'>Document when a coalesce delay of 0 is useful</span></td></tr>
-</tbody></table></div>
+<h3>Choosing the version</h3>
+<p>A session uses one protocol version for all hosts. V5 has to be asked for with <code>cass_cluster_set_protocol_version</code>. If the first host refuses it, or calls it a beta version as Cassandra 3.10 and 3.11 do, the driver tries V4 (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/connector.cpp#L82">connector.cpp:82</a>). After the first connection it also looks at the versions of all known hosts. One host older than 4.0 is enough to reconnect with V4, with a warning in the log (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/cluster_connector.cpp#L62">cluster_connector.cpp:62</a>). The old beta setting still exists, and only logs that it does nothing.</p>
+<figure class="fig"><div class="fig-h"><div class="fig-t">One connection<small>The format changes between the answer to STARTUP and the next request</small></div></div><p class="scroll-hint">Scroll sideways to see the whole figure.</p><div class="svg-scroll"><svg viewBox="0 0 760 230" role="img" aria-label="Handshake of a connection"><defs><marker id="ah1" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"></path></marker></defs><rect class="box" x="10" y="20" width="150" height="60" rx="8"></rect><text x="85.0" y="46" text-anchor="middle" font-size="13" font-weight="600">OPTIONS</text><text class="t-m" x="85.0" y="62" text-anchor="middle" font-size="11.5">reads COMPRESSION</text><rect class="box" x="205" y="20" width="150" height="60" rx="8"></rect><text x="280.0" y="46" text-anchor="middle" font-size="13" font-weight="600">STARTUP</text><text class="t-m" x="280.0" y="62" text-anchor="middle" font-size="11.5">lz4 if both have it</text><rect class="box" x="400" y="20" width="160" height="60" rx="8"></rect><text x="480.0" y="46" text-anchor="middle" font-size="13" font-weight="600">READY or</text><text class="t-m" x="480.0" y="62" text-anchor="middle" font-size="11.5">AUTHENTICATE</text><rect class="b-new" x="605" y="20" width="145" height="60" rx="8"></rect><text x="677.5" y="46" text-anchor="middle" font-size="13" font-weight="600">Switch</text><text class="t-m" x="677.5" y="62" text-anchor="middle" font-size="11.5">before next request</text><rect class="b-trie" x="400" y="140" width="160" height="70" rx="8"></rect><text x="480.0" y="163" text-anchor="middle" font-size="13" font-weight="600">V5</text><text class="t-m" x="480.0" y="179" text-anchor="middle" font-size="11.5">segments, with</text><text class="t-m" x="480.0" y="195" text-anchor="middle" font-size="11.5">LZ4 per segment</text><rect class="box" x="605" y="140" width="145" height="70" rx="8"></rect><text x="677.5" y="163" text-anchor="middle" font-size="13" font-weight="600">V4 and older</text><text class="t-m" x="677.5" y="179" text-anchor="middle" font-size="11.5">LZ4 per message,</text><text class="t-m" x="677.5" y="195" text-anchor="middle" font-size="11.5">if negotiated</text><rect class="b-del" x="10" y="140" width="345" height="70" rx="8"></rect><text x="182.5" y="163" text-anchor="middle" font-size="13" font-weight="600">Protocol error</text><text class="t-m" x="182.5" y="179" text-anchor="middle" font-size="11.5">the whole session starts again with the</text><text class="t-m" x="182.5" y="195" text-anchor="middle" font-size="11.5">next lower version</text><path class="ptr" d="M160 50L205 50" marker-end="url(#ah1)"></path><path class="ptr" d="M355 50L400 50" marker-end="url(#ah1)"></path><path class="ptr" d="M560 50L605 50" marker-end="url(#ah1)"></path><path class="ptr" d="M677.5 80L677.5 140" marker-end="url(#ah1)"></path><path class="ptr" d="M677.5 80V110H480V140" marker-end="url(#ah1)"></path><path class="ptr" d="M280 80V110H279.997V140" marker-end="url(#ah1)"></path></svg></div><figcaption>The switch happens on the event loop thread, in the callback of the <code>STARTUP</code> response.</figcaption></figure>
+<p><code>Connection::start_segments</code> creates the segment reader and tells the socket to encode from now on (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/connection.cpp#L212">connection.cpp:212</a>). The answer to <code>STARTUP</code> itself is not framed. <code>decode_messages</code> therefore stops when the mode changes, and the rest of the bytes goes to the segment reader (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/connection.cpp#L352">connection.cpp:352</a>).</p>
+<h3>Writing segments</h3>
+<p>The socket already collects requests and flushes them together. At the flush, <code>encode_segments</code> packs the whole batch. Small messages share segments, large ones are split (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/segment.cpp#L187">segment.cpp:187</a>). TLS encrypts the result, so the order is frame, segment, record (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/socket.cpp#L246">socket.cpp:246</a>).</p>
+<h3>Reading segments</h3>
+<p><code>SegmentReader</code> accepts input in pieces of any size (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/segment.cpp#L231">segment.cpp:231</a>). It checks the CRC24 of the header before it trusts the length, and the CRC32 before it passes the payload to the connection. A segment that is complete in the input is used in place.</p>
+<p><code>Connection::on_payload</code> checks the flag against the content. A self-contained segment has to hold complete messages, and is refused in the middle of a split one. The parts of a split message can't exceed its length (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/connection.cpp#L323">connection.cpp:323</a>).</p>
+<h3>CRC32</h3>
+<p>Payload checksums use carry-less multiplication if the CPU has it, on x86-64 and arm64. This is detected at run time. Otherwise zlib is used, or a small table if the driver was built without zlib (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/crc32.cpp#L163">crc32.cpp:163</a>). The vector code handles multiples of 128 bytes, and the scalar code the rest.</p>
+
 </section>
+<section id="buffers">
+<h2>3. Buffers, large bodies and TLS</h2>
 
-<section id="protocol-v5">
-<h2>3. Native protocol V5 stack (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/protocol-v5-upstream"><code>apache/protocol-v5-upstream</code></a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/59">#59</a>)</h2>
-<p>The ten commits of <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/59">#59</a> replace the obsolete beta V5 framing with the released Cassandra 4.0+ protocol V5 implementation while keeping protocol V4 as the default:</p>
-<ol>
-  <li><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/3943d37f1efa8438305d769043cf7500e1176a87">3943d37f1ef</a>: fixes changed result metadata decoding (reads paging state before <code>new_metadata_id</code>, caches the updated metadata without pinning the response buffer).</li>
-  <li><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/b887d1f05eb2867b9cceeb405cbf7482ff500fe1">b887d1f05eb</a>: remembers each prepared statement's original keyspace across <code>UNPREPARED</code> reprepares, batch statements, and reconnecting hosts, and stops quoting bound-statement keyspaces.</li>
-  <li><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/444cc2e7cff08b80f2532209ef16be4ec76469e1">444cc2e7cff</a> and <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/4cc825213f2839cd055b532f05ec6aba917d1275">4cc825213f2</a>: read large response bodies directly into the response buffer and share one 64 KiB read buffer across connections on the same event loop (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/a9b6f72ebd0965b0c00e8a3922f803ab16b57ccb/src/read_buffer_cache.cpp">read_buffer_cache.cpp</a>).</li>
-  <li><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/c1327c456d188c594377681674b541519f33fb46">c1327c456d1</a>, <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/9336585fe850f325334990e634468761fa284184">9336585fe85</a>, <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/259ec50947767e90fae5d1d4d7a2e6fc8f829b45">259ec509477</a>, and <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/b0b92c42d1f8bba07cb47f0d48de52c3ce6c6c22">b0b92c42d1f</a>: implement the V5 segment encoder/decoder (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/a9b6f72ebd0965b0c00e8a3922f803ab16b57ccb/src/segment.cpp">segment.cpp</a>), switch post-<code>STARTUP</code> traffic to segments with single-buffer flush writes and direct split-payload reads, add <code>CDC_WRITE_FAILURE</code> and <code>CAS_WRITE_UNKNOWN</code> error decoding, and fall back to protocol V4 against Cassandra 3.x peers (including 3.10/3.11 beta-V5 errors).</li>
-  <li><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/722c2346fe6bc1c6ae9b4345d417aafb752b0fbc">722c2346fe6</a>: adds runtime-detected carry-less multiplication CRC32 (plus ARMv8 CRC32 instructions for short inputs) in <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/a9b6f72ebd0965b0c00e8a3922f803ab16b57ccb/src/crc32.cpp">crc32.cpp</a>.</li>
-  <li><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/a9b6f72ebd0965b0c00e8a3922f803ab16b57ccb">a9b6f72ebd0</a>: adds opt-in LZ4 segment compression behind <code>CASS_USE_LZ4</code> and <code>cass_cluster_set_compression()</code>, verifying CRC32 before decompression and matching the exact uncompressed header length.</li>
-</ol>
-<p class="files"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/a9b6f72ebd0965b0c00e8a3922f803ab16b57ccb/include/cassandra.h">cassandra.h</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/a9b6f72ebd0965b0c00e8a3922f803ab16b57ccb/src/segment.hpp">segment.hpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/a9b6f72ebd0965b0c00e8a3922f803ab16b57ccb/src/segment.cpp">segment.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/a9b6f72ebd0965b0c00e8a3922f803ab16b57ccb/src/crc32.cpp">crc32.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/a9b6f72ebd0965b0c00e8a3922f803ab16b57ccb/src/read_buffer_cache.cpp">read_buffer_cache.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/a9b6f72ebd0965b0c00e8a3922f803ab16b57ccb/src/connection.cpp">connection.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/a9b6f72ebd0965b0c00e8a3922f803ab16b57ccb/src/connector.cpp">connector.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/a9b6f72ebd0965b0c00e8a3922f803ab16b57ccb/src/protocol.cpp">protocol.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/a9b6f72ebd0965b0c00e8a3922f803ab16b57ccb/tests/src/unit/tests/test_segment.cpp">test_segment.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/a9b6f72ebd0965b0c00e8a3922f803ab16b57ccb/tests/src/unit/tests/test_crc32.cpp">test_crc32.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/a9b6f72ebd0965b0c00e8a3922f803ab16b57ccb/tests/src/unit/tests/test_connection.cpp">test_connection.cpp</a></p>
+<p>libuv asks for a buffer before each read. The driver used to answer with one from a list per connection, then copy the data into the response body.</p>
+<figure class="fig"><div class="fig-h"><div class="fig-t">Where a read goes<small>The choice is made for each read</small></div></div><p class="scroll-hint">Scroll sideways to see the whole figure.</p><div class="svg-scroll"><svg viewBox="0 0 760 210" role="img" aria-label="Where the driver reads to"><defs><marker id="ah2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"></path></marker></defs><rect class="box" x="10" y="20" width="190" height="60" rx="8"></rect><text x="105.0" y="46" text-anchor="middle" font-size="13" font-weight="600">alloc_buffer</text><text class="t-m" x="105.0" y="62" text-anchor="middle" font-size="11.5">before each read</text><rect class="b-new" x="265" y="20" width="220" height="60" rx="8"></rect><text x="375.0" y="46" text-anchor="middle" font-size="13" font-weight="600">remaining_read</text><text class="t-m" x="375.0" y="62" text-anchor="middle" font-size="11.5">what does the body still need?</text><rect class="b-trie" x="550" y="20" width="200" height="60" rx="8"></rect><text x="650.0" y="46" text-anchor="middle" font-size="13" font-weight="600">Response body</text><text class="t-m" x="650.0" y="62" text-anchor="middle" font-size="11.5">read into its final place</text><rect class="box" x="265" y="130" width="220" height="60" rx="8"></rect><text x="375.0" y="156" text-anchor="middle" font-size="13" font-weight="600">ReadBufferCache</text><text class="t-m" x="375.0" y="172" text-anchor="middle" font-size="11.5">one per event loop</text><rect class="box" x="550" y="130" width="200" height="60" rx="8"></rect><text x="650.0" y="156" text-anchor="middle" font-size="13" font-weight="600">decode_messages</text><text class="t-m" x="650.0" y="172" text-anchor="middle" font-size="11.5">copies into the bodies</text><path class="ptr" d="M200 50L265 50" marker-end="url(#ah2)"></path><path class="ptr" d="M485 50L550 50" marker-end="url(#ah2)"></path><text class="t-m" x="517.5" y="44" text-anchor="middle" font-size="11.5">a lot</text><path class="ptr" d="M375 80L375 130" marker-end="url(#ah2)"></path><text class="t-m" x="382" y="109" font-size="11.5">less</text><path class="ptr" d="M485 160L550 160" marker-end="url(#ah2)"></path></svg></div><figcaption>If the current body needs at least as much as libuv suggests, the socket reads into the body itself.</figcaption></figure>
+<ul>
+<li><strong>Shared cache.</strong> Read buffers now belong to the event loop. A connection holds one only while it uses it, so idle connections cost no buffer (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/read_buffer_cache.cpp#L34">read_buffer_cache.cpp:34</a>). V5 has a second cache whose buffers fit a whole segment.</li>
+<li><strong>Direct reads.</strong> <code>ConnectionHandler::alloc_buffer</code> returns the unread part of the body if it is large enough (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/connection.cpp#L80">connection.cpp:80</a>).</li>
+<li><strong>Split V5 messages.</strong> Parts are read into the body too. A checksum and the next header follow each part, so the body has a few bytes of extra room. The next part overwrites them (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/segment.hpp#L48">segment.hpp:48</a>, <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/connection.cpp#L303">connection.cpp:303</a>).</li>
+<li><strong>TLS.</strong> The input of the TLS library used to be copied into a ring buffer. It is now attached to the ring buffer for the duration of the read, and what is left over is copied when it is detached (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/ring_buffer.hpp#L133">ring_buffer.hpp:133</a>, <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/socket.cpp#L180">socket.cpp:180</a>). Decrypted data goes straight to the body if a whole record fits (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/socket.cpp#L190">socket.cpp:190</a>).</li>
+</ul>
+<p>A segment part lands in the body before its checksum is verified. The body isn't decoded until the last part has been checked, and a mismatch closes the connection.</p>
+<h3>Compression</h3>
+<p>V4 compresses the body of each message and marks it in the header. V5 compresses each segment and ignores that mark. Both leave data as it is if it doesn't get smaller (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/compression.cpp#L43">compression.cpp:43</a>, <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/segment.cpp#L125">segment.cpp:125</a>). A compressed response on a connection that didn't negotiate it is an error. The claimed size of a decompressed body is compared with what LZ4 can reach before memory is allocated (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/compression.cpp#L73">compression.cpp:73</a>).</p>
+
 </section>
-
 <section id="decoding">
-<h2>4. Compression, TLS I/O, bounds checks, and in-place decoding</h2>
-<ul>
-  <li><strong>V4 LZ4 compression (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/55">#55</a>, <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/02d3ce05b22e2f6fda1f89c98c30712bcd7e73cf">02d3ce05b22</a>):</strong> extends <code>cass_cluster_set_compression()</code> to protocol V3/V4 frames, checking uncompressed length before allocation, skipping compression when a request would not shrink, and rejecting unexpected compressed responses.</li>
-  <li><strong>TLS 64 KiB reads and direct decryption (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/52">#52</a>, <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/dc23cb2550a98980be990546516daff1e3747d7f">dc23cb2550a</a>):</strong> moves TLS sockets onto the shared 64 KiB event-loop read buffer, decrypts large response bodies directly into the response allocation, sets <code>SSL_MODE_AUTO_RETRY</code>, and stops decrypting once closed.</li>
-  <li><strong>Response validation and iterator status stack (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/22">#22</a> &rarr; <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/28">#28</a> &rarr; <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/42">#42</a>):</strong> <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/22">#22</a> validates response body lengths, row/column/collection counts, 64-level type nesting depth, inet lengths, and malformed schema-table rows without recursive JSON parsing. <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/28">#28</a> eliminates per-value <code>Decoder</code> construction and per-item refcount copies in row, list, set, and map iterators by updating value positions in place. <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/42">#42</a> exposes an API to distinguish normal end-of-iteration from damaged data, fixes a tuple-iterator cast, and prevents damaged peers/schema rows from wiping cached cluster topology.</li>
-  <li><strong>UDT and DSE codecs (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/36">#36</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/14">#14</a>):</strong> returns omitted trailing UDT fields as null instead of stopping early, fixes DSE geometry byte-order swaps and multi-ring polygon offsets, and checks point-count overflow and date-range precision.</li>
-</ul>
-<p class="files"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/compression.cpp">compression.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/socket.cpp">socket.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/ring_buffer.cpp">ring_buffer.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/decoder.cpp">decoder.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/result_iterator.hpp">result_iterator.hpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/collection_iterator.cpp">collection_iterator.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/map_iterator.cpp">map_iterator.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/user_type_field_iterator.cpp">user_type_field_iterator.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/metadata.cpp">metadata.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/tests/src/unit/tests/test_compression.cpp">test_compression.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/tests/src/unit/tests/test_response_lengths.cpp">test_response_lengths.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/tests/src/unit/tests/test_result_iterator.cpp">test_result_iterator.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/tests/src/unit/tests/test_socket.cpp">test_socket.cpp</a></p>
-</section>
+<h2>4. Decoding results</h2>
 
+<h3>Lengths and counts</h3>
+<p>A response is full of counts, such as columns, rows, elements and failures. Each is now compared with the bytes that are left, given the smallest size an element can have (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/decoder.hpp#L572">decoder.hpp:572</a>). This happens before anything is reserved or looped over. Nested types have a limit of 64 levels (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/result_response.cpp#L125">result_response.cpp:125</a>), and the parsers for type names in the schema tables have one too. The same care applies to schema rows, where a missing or unexpected value now skips the entry and logs it.</p>
+<h3>Values in place</h3>
+<p>A row reuses the <code>Value</code> objects of the previous row. <code>update_value</code> changes only the position, length and count, and leaves the type alone (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/value.hpp#L168">value.hpp</a>). Items of a collection work the same way (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/collection_iterator.cpp#L31">collection_iterator.cpp:31</a>).</p>
+<h3>Damaged data</h3>
+<p><code>cass_iterator_next</code> returns false at the end of a result and also if a row can't be decoded. An application couldn't tell a short result from a damaged one. The new function <code>cass_iterator_error_code</code> gives the reason (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/include/cassandra.h#L10244">cassandra.h:10244</a>). An iterator that has met damaged data stays at its end.</p>
+<p>Tuples and user-defined types may have fewer values than their type has fields, for example after a field was added. That isn't damage. Missing fields of a user-defined type are returned as null (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/user_type_field_iterator.cpp#L32">user_type_field_iterator.cpp:32</a>).</p>
+
+</section>
+<section id="prepared">
+<h2>5. Prepared statements and their metadata</h2>
+
+<p>With V5 the server tells the driver when the columns of a prepared statement have changed. The driver replaces the entry that all executions of the statement share.</p>
+<figure class="fig"><div class="fig-h"><div class="fig-t">One statement id<small>An execution uses the entry it started with</small></div></div><p class="scroll-hint">Scroll sideways to see the whole figure.</p><div class="svg-scroll"><svg viewBox="0 0 760 300" role="img" aria-label="Prepared statement metadata"><defs><marker id="ah3" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"></path></marker></defs><rect class="box" x="10" y="20" width="200" height="60" rx="8"></rect><text x="110.0" y="46" text-anchor="middle" font-size="13" font-weight="600">CassPrepared</text><text class="t-m" x="110.0" y="62" text-anchor="middle" font-size="11.5">held by the application</text><rect class="b-trie" x="280" y="20" width="220" height="60" rx="8"></rect><text x="390.0" y="46" text-anchor="middle" font-size="13" font-weight="600">PreparedMetadata entry</text><text class="t-m" x="390.0" y="62" text-anchor="middle" font-size="11.5">by statement id, per session</text><rect class="box" x="570" y="20" width="180" height="60" rx="8"></rect><text x="660.0" y="46" text-anchor="middle" font-size="13" font-weight="600">ResultMetadata</text><text class="t-m" x="660.0" y="62" text-anchor="middle" font-size="11.5">a copy of its own</text><rect class="box" x="10" y="120" width="200" height="60" rx="8"></rect><text x="110.0" y="146" text-anchor="middle" font-size="13" font-weight="600">EXECUTE</text><text class="t-m" x="110.0" y="162" text-anchor="middle" font-size="11.5">sends the metadata id</text><rect class="b-new" x="280" y="120" width="220" height="60" rx="8"></rect><text x="390.0" y="146" text-anchor="middle" font-size="13" font-weight="600">Changed metadata</text><text class="t-m" x="390.0" y="162" text-anchor="middle" font-size="11.5">new id and columns</text><rect class="box" x="570" y="120" width="180" height="60" rx="8"></rect><text x="660.0" y="146" text-anchor="middle" font-size="13" font-weight="600">Decode the rows</text><text class="t-m" x="660.0" y="162" text-anchor="middle" font-size="11.5">with those columns</text><rect class="b-del" x="280" y="220" width="220" height="60" rx="8"></rect><text x="390.0" y="246" text-anchor="middle" font-size="13" font-weight="600">UNPREPARED</text><text class="t-m" x="390.0" y="262" text-anchor="middle" font-size="11.5">prepare in the same keyspace</text><path class="ptr" d="M110 80L110 120" marker-end="url(#ah3)"></path><path class="ptr" d="M210 150L280 150" marker-end="url(#ah3)"></path><text class="t-m" x="245" y="144" text-anchor="middle" font-size="11.5">V5</text><path class="ptr" d="M390 120L390 80" marker-end="url(#ah3)"></path><text class="t-m" x="397" y="104" font-size="11.5">replaces</text><path class="ptr" d="M500 50L570 50" marker-end="url(#ah3)"></path><path class="ptr" d="M500 150L570 150" marker-end="url(#ah3)"></path><path class="ptr" d="M390 220L390 180" marker-end="url(#ah3)"></path></svg></div><figcaption>The entry has its own copy of the metadata, so it does not keep a whole result alive.</figcaption></figure>
+<ul>
+<li><strong>Order of fields.</strong> The new metadata id comes after the paging state in the message. The beta code read it before (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/result_response.cpp#L256">result_response.cpp:256</a>).</li>
+<li><strong>Copies.</strong> The entry used to refer to the result that carried the new columns, with all its rows. <code>ResultMetadata::copy</code> takes only names and types (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/result_metadata.cpp#L49">result_metadata.cpp:49</a>).</li>
+<li><strong>Keyspace.</strong> With V5 the statement id depends on the keyspace the statement was prepared in. The driver records that keyspace and uses it whenever it prepares again, on an <code>UNPREPARED</code> error, in a batch, and on a new host (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/request_handler.cpp#L505">request_handler.cpp:505</a>, <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/request_handler.cpp#L710">request_handler.cpp:710</a>).</li>
+<li><strong>V4.</strong> There is no metadata id, so rows can arrive that don't fit the cached columns. If the first row can't be decoded, the request fails with a message that says to prepare the statement again.</li>
+</ul>
+
+</section>
 <section id="lifecycle">
-<h2>5. Routing, session lifecycle, and build/packaging fixes</h2>
+<h2>6. Life cycle of requests, hosts and sessions</h2>
+
+<h3>Requests</h3>
 <ul>
-  <li><strong>Host and session lifecycle (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/18">#18</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/12">#12</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/20">#20</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/24">#24</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/32">#32</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/38">#38</a>):</strong> restores host readiness notifications after prepare-on-host completes and queries all execution-profile policies (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/18">#18</a>); guards closed request processors and synchronizes pool reads during <code>USE</code> (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/12">#12</a>); releases bound callback refcounts (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/20">#20</a>); drops late timed-out <code>USE</code> responses and fixes in-flight request counting (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/24">#24</a>); enforces a 1 ms timer floor for 0-delay reconnects (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/32">#32</a>); and finishes closing sessions still connecting without holding the session mutex while completing futures (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/38">#38</a>).</li>
-  <li><strong>Token map, routing, and requests (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/2">#2</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/8">#8</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/26">#26</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/34">#34</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/40">#40</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/58">#58</a>):</strong> omits page size 0 from serialized queries, preserves timers when speculative execution exhausts hosts, refreshes host rack/DC on re-add, parses hex tokens for <code>ByteOrderedPartitioner</code> and fixes inclusive token ownership, measures per-attempt write latency for latency-aware routing, and checks request opcode before casting to <code>RoutableRequest</code>.</li>
-  <li><strong>Build, packaging, and docs (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/16">#16</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/61">#61</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/48">#48</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/53">#53</a>):</strong> fixes GCC 14 and Clang arm64 warnings, populates static <code>pkg-config</code> dependencies (including optional zlib/GSSAPI/liblz4), and documents <code>coalesce_delay = 0</code>.</li>
+<li>With speculative executions, one that runs out of hosts no longer stops the timeout while others are still running (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/request_handler.cpp#L310">request_handler.cpp:310</a>).</li>
+<li>A host's count of requests in flight goes up when a request is written and down exactly once (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/request_handler.cpp#L452">request_handler.cpp:452</a>). Load balancing relies on that number.</li>
+<li>Latency is measured per attempt and also for writes, so latency-aware routing sees both.</li>
+<li>A <code>USE</code> request that times out lets go of the request that waited for it, and its late answer is ignored (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/pooled_connection.cpp#L91">pooled_connection.cpp:91</a>).</li>
 </ul>
-<p class="files"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/prepare_host_handler.cpp">prepare_host_handler.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/request_processor.cpp">request_processor.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/request_handler.cpp">request_handler.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/session_base.cpp">session_base.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/token_map_impl.cpp">token_map_impl.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/token_aware_policy.cpp">token_aware_policy.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/tests/src/unit/tests/test_prepared.cpp">test_prepared.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/tests/src/unit/tests/test_session.cpp">test_session.cpp</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/tests/src/unit/tests/test_token_map.cpp">test_token_map.cpp</a></p>
+<h3>Hosts</h3>
+<p>When a host is added or comes back, cached statements are prepared on it first. The host is announced when that is over, whether it succeeded or not (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/prepare_host_handler.cpp#L72">prepare_host_handler.cpp:72</a>). By then the cluster can be closed and the host removed, replaced or down. The handlers check for each (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/cluster.cpp#L704">cluster.cpp:704</a>). A host counts as up if any execution profile's policy says so.</p>
+<h3>Sessions</h3>
+<p>A session can be closed or freed while it is still connecting. Closing records the wish, and the connection process ends with an error on the connect future before the close future is set (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/session_base.cpp#L147">session_base.cpp:147</a>, <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/session_base.cpp#L179">session_base.cpp:179</a>). Futures are set outside the mutex, because a callback may use or free the session.</p>
+<p>A request processor can be closed by the last request it handles. It keeps a reference to itself while it runs and checks whether it was closed (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/request_processor.cpp#L541">request_processor.cpp:541</a>). <code>Callback</code>, the driver's small function object, now runs the destructor of what it holds. It used to leak the reference (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/callback.hpp#L160">callback.hpp:160</a>).</p>
+<h3>Reconnecting</h3>
+<p>The control connection waits at least a millisecond before it tries again. With a delay of 0 and no reachable host it used to call itself until the stack ran out (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/cluster.cpp#L400">cluster.cpp:400</a>).</p>
+<h3>Token map</h3>
+<p>The owner of a key whose token equals a node's token is that node, not the next one (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/token_map_impl.hpp#L753">token_map_impl.hpp:753</a>). Tokens of the byte-ordered partitioner are read as hexadecimal, and a host that changes its rack replaces its old entry.</p>
+
 </section>
-
-<section id="checklist">
-<h2>6. Invariants and reviewer checklist</h2>
-
-<details class="wave" open>
-<summary><span class="n">Check 1</span><span>Protocol V5 defaults, fallback, and LZ4/CRC32 safety</span></summary>
-<div class="body">
-<ul>
-  <li>Protocol V4 remains the default; enabling V5 falls back to V4 cleanly when connecting to pre-4.0 Cassandra nodes (including 3.10/3.11 beta-V5 error responses).</li>
-  <li><code>CASS_USE_LZ4</code> and <code>cass_cluster_set_compression()</code> default to off; compressed payloads verify CRC32 before decompressing, reject mismatched uncompressed lengths, and reject compressed responses when compression was not negotiated.</li>
-  <li>Hardware CRC32 (x86-64 PCLMULQDQ / arm64 PMULL &amp; CRC32) checks runtime CPU capability bits and matches software CRC32 across all lengths and alignments.</li>
-</ul>
-<label class="done"><input type="checkbox" data-check="cep57-drv-cpp-1"> Checked</label>
-</div></details>
-
-<details class="wave">
-<summary><span class="n">Check 2</span><span>Shared read buffers, TLS decryption, and bounds checks</span></summary>
-<div class="body">
-<ul>
-  <li>Each 64 KiB read buffer in <code>ReadBufferCache</code> is owned by a single libuv event-loop thread and never shared across threads.</li>
-  <li>Response decoders reject negative lengths, integer overflows, types nested beyond 64 levels, and truncated values without reading past buffer bounds; damaged rows in peers/schema tables trigger control-connection reconnect without dropping prior cluster state.</li>
-  <li>In-place row/collection iterators keep valid lifetime semantics for <code>cass_iterator_get_value()</code> and leave alternating map iteration via <code>cass_iterator_from_collection()</code> intact.</li>
-</ul>
-<label class="done"><input type="checkbox" data-check="cep57-drv-cpp-2"> Checked</label>
-</div></details>
-
-<details class="wave">
-<summary><span class="n">Check 3</span><span>Merge resolutions on <code>cep57-perf-fixes</code></span></summary>
-<div class="body">
-<ul>
-  <li>Inspect the conflict resolutions noted in the merge commits on <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a>: <code>src/request_handler.cpp</code> and <code>src/response.cpp</code> (#22 + #59), <code>src/user_type_field_iterator.cpp</code> (#36 + #42), and <code>packaging</code> / <code>src/CMakeLists.txt</code> (#48 + #59 for <code>liblz4</code>).</li>
-</ul>
-<label class="done"><input type="checkbox" data-check="cep57-drv-cpp-3"> Checked</label>
-</div></details>
+<section id="reading">
+<h2>7. Recommended reading order</h2>
+<ol class="read"><li><p><strong>Public API.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/include/cassandra.h#L641">cassandra.h:641</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/include/cassandra.h#L2800">cassandra.h:2800</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/cluster_config.cpp#L51">cluster_config.cpp:51</a></p><p>What an application can see. The driver promises a stable C interface.</p></li><li><p><strong>Segment format.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/segment.hpp#L75">segment.hpp:75</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/segment.cpp#L294">segment.cpp:294</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/segment.cpp#L313">segment.cpp:313</a></p><p>The interface comments explain the contract between reader and connection. Read them before the code.</p></li><li><p><strong>Connection.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/connection.cpp#L284">connection.cpp:284</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/connection.cpp#L299">connection.cpp:299</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/response.cpp#L121">response.cpp:121</a></p><p>Ownership of memory is the subject here. Track who owns the pointer in each <code>uv_buf_t</code>.</p></li><li><p><strong>Socket and TLS.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/socket.cpp#L43">socket.cpp:43</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/socket.cpp#L96">socket.cpp:96</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/ring_buffer.cpp#L215">ring_buffer.cpp:215</a></p><p>The plain and the TLS paths should do the same things in the same order.</p></li><li><p><strong>Handshake.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/connector.cpp#L268">connector.cpp:268</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/connector.cpp#L307">connector.cpp:307</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/cluster_connector.cpp#L204">cluster_connector.cpp:204</a></p><p>When each mode starts, and the fallback of the whole session.</p></li><li><p><strong>Decoding.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/decoder.hpp#L572">decoder.hpp:572</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/result_response.cpp#L343">result_response.cpp:343</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/value.cpp">value.cpp</a></p><p>Mostly local checks. The in-place update of values deserves the most time.</p></li><li><p><strong>Prepared statements.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/prepared.hpp">prepared.hpp</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/request_handler.cpp#L547">request_handler.cpp:547</a></p><p>One long function with all cases of result metadata.</p></li><li><p><strong>Life cycle.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/session_base.cpp">session_base.cpp</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/cluster.cpp#L686">cluster.cpp:686</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/request_processor.cpp#L566">request_processor.cpp:566</a></p><p>Independent changes that share one question: what if this ends right now?</p></li><li><p><strong>CRC32.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/src/crc32.cpp#L128">crc32.cpp:128</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/tests/src/unit/tests/test_crc32.cpp">test_crc32.cpp</a></p><p>Can be reviewed alone, by someone who knows the technique. The test compares all sizes and alignments.</p></li><li><p><strong>Tests.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/tests/src/unit/tests/test_segment.cpp">test_segment.cpp</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/tests/src/unit/tests/test_connection.cpp">test_connection.cpp</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/tests/src/unit/tests/test_response_lengths.cpp">test_response_lengths.cpp</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/tests/src/unit/tests/test_prepared.cpp">test_prepared.cpp</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/blob/263ab529e16f3f6bf60ab68f820d087c29a9b218/tests/src/unit/mockssandra.cpp">mockssandra.cpp</a></p><p>The mock server learned V5 and LZ4, so check that it doesn't share a mistake with the driver. The segment tests also use reference bytes.</p></li></ol>
 </section>
-
+<section id="checks">
+<h2>8. Reviewer checkpoints and invariants</h2>
+<details class="wave" open><summary><span class="n">Check 1</span><span>Compatibility</span></summary><div class="body"><ul><li>Does a driver built without LZ4 and zlib still build and work on every supported compiler?</li><li>Are new enum values and functions only added, so that existing binaries keep working?</li><li>With default settings, are the bytes sent the same as before?</li><li>A V5 session falls back to V4 because of one old host. What happens if an old host joins later?</li><li>DSE protocol versions use neither segments nor compression. Does every version check treat them correctly?</li></ul><label class="done"><input type="checkbox" data-check="cep57-cpp-final-1"> Reviewed</label></div></details><details class="wave" open><summary><span class="n">Check 2</span><span>Segments</span></summary><div class="body"><ul><li>Can a segment header be split over two reads at any byte, also when it was read together with the previous part?</li><li>Is each checksum verified before the data is decoded, on both the in-place and the buffered path?</li><li>Does every failure close the connection and complete its requests?</li><li>Is the size of a batch of segments safe for <code>uv_buf_t</code>, whose length is an unsigned int?</li></ul><label class="done"><input type="checkbox" data-check="cep57-cpp-final-2"> Reviewed</label></div></details><details class="wave" open><summary><span class="n">Check 3</span><span>Memory</span></summary><div class="body"><ul><li>When a direct read is in progress and the connection closes, does the body live until libuv has returned the buffer?</li><li>Does every buffer go back to the cache it came from, also if segments start between the allocation and the read?</li><li>Are both caches used only from their event loop's thread, and do they outlive the connections of that loop?</li><li>Attached TLS input is valid only during the read. Can the TLS library keep a pointer to it?</li><li>Names and values point into the response body. Does each object that holds such a pointer also hold a reference to the body?</li></ul><label class="done"><input type="checkbox" data-check="cep57-cpp-final-3"> Reviewed</label></div></details><details class="wave" open><summary><span class="n">Check 4</span><span>Decoding</span></summary><div class="body"><ul><li>Is there any count or length left that is used before it is checked? Search for <code>reserve</code>, <code>resize</code> and loops over decoded counts.</li><li>Is the smallest element size right for each check? A value too large would refuse valid results, for example rows without columns.</li><li>After <code>update_value</code>, can anything of the previous row be seen, such as a count or a null flag?</li><li>Does an application that ignores <code>cass_iterator_error_code</code> behave as before?</li></ul><label class="done"><input type="checkbox" data-check="cep57-cpp-final-4"> Reviewed</label></div></details><details class="wave" open><summary><span class="n">Check 5</span><span>Concurrency and life cycle</span></summary><div class="body"><ul><li>Is each future set exactly once, for every order of connecting, failing and closing?</li><li>Can a callback that frees the session, or connects it again, run while a mutex is held or an object is used afterwards?</li><li>Does every early return in the request processor leave the queue and the counters consistent?</li><li>Is a host announced as up only once after its statements were prepared, and never after it was removed?</li><li>When a keyspace changes while a statement is prepared again, which keyspace is recorded?</li></ul><label class="done"><input type="checkbox" data-check="cep57-cpp-final-5"> Reviewed</label></div></details>
+</section>
 <footer>
-<p>Links point to <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver"><code>JeremiahDJordan/cassandra-cpp-driver</code></a>. Return to the <a href="../index.html">CEP-57 server review guide</a>.</p>
+<p>Source links point to <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/263ab529e16f3f6bf60ab68f820d087c29a9b218"><code>JeremiahDJordan/cassandra-cpp-driver</code> at <code>263ab529e16f3f6bf60ab68f820d087c29a9b218</code></a>. The server side is in the <a href="../index.html">CEP-57 design and review guide</a>.</p>
 </footer>
 </main>
 </div>

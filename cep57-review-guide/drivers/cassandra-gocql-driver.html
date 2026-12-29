@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Go (gocql) driver review guide &middot; CEP-57 review guide</title>
+<title>Go driver review guide &middot; CEP-57</title>
 <style>
 :root{
   --bg:#fbfaf7;--panel:#ffffff;--ink:#1d1c1a;--muted:#67635c;--line:#e3dfd6;--soft:#f3f0ea;
   --accent:#1d5fbf;--accent-bg:#e8f0fc;
   --trie:#0b6e66;--trie-bg:#dff3ef;--rows:#96590a;--rows-bg:#fbefd8;
-  --del:#b3261e;--del-bg:#fde8e6;--ok:#2c6e2f;--ok-bg:#e3f3e4;
+  --del:#b3261e;--del-bg:#fde8e6;--ok:#2c6e2f;
   --shadow:0 1px 2px rgba(20,18,14,.05),0 4px 14px rgba(20,18,14,.04);
 }
 html[data-theme="dark"]{
   --bg:#111214;--panel:#191b1e;--ink:#e9e6e0;--muted:#a09b91;--line:#2d3035;--soft:#202327;
   --accent:#8db6ff;--accent-bg:#1b2b47;
   --trie:#63d6c6;--trie-bg:#12322e;--rows:#ecbd55;--rows-bg:#3a2d10;
-  --del:#ff9389;--del-bg:#3d1b18;--ok:#8fd193;--ok-bg:#163018;
+  --del:#ff9389;--del-bg:#3d1b18;--ok:#8fd193;
   --shadow:none;
 }
 *{box-sizing:border-box}
@@ -28,27 +28,27 @@ a{color:var(--accent);text-decoration:none}
 a:hover{text-decoration:underline}
 a.src{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84em;white-space:nowrap}
 h1,h2,h3,h4{line-height:1.25;letter-spacing:-.01em}
-h1{font-size:2.05rem;margin:.2em 0 .3em}
-h2{font-size:1.5rem;margin:0 0 .6em;padding-top:.4em}
-h3{font-size:1.14rem;margin:1.9em 0 .5em}
-h4{font-size:1rem;margin:1.3em 0 .4em}
+h1{font-size:2.15rem;margin:.2em 0 .3em}
+h2{font-size:1.55rem;margin:0 0 .6em;padding-top:.4em}
+h3{font-size:1.14rem;margin:2em 0 .5em}
+h4{font-size:1rem;margin:1.4em 0 .4em}
 p{margin:.75em 0}
 ul,ol{padding-left:1.3em}
-li{margin:.32em 0}
+li{margin:.3em 0}
+hr{border:0;border-top:1px solid var(--line);margin:0}
 
 .top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.top-in{max-width:1180px;margin:0 auto;padding:10px 22px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.brand{font-weight:650;font-size:.95rem;display:inline-flex;align-items:center;gap:8px}
-.brand a{color:var(--ink)}
+.top-in{max-width:1180px;margin:0 auto;padding:10px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brand{font-weight:650;font-size:.95rem}
 .brand span{color:var(--muted);font-weight:400}
 .drv-nav{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}
 .drv-nav a{font-size:.84rem;color:var(--muted);padding:3px 9px;border-radius:7px;border:1px solid transparent}
 .drv-nav a:hover{color:var(--ink);background:var(--soft);text-decoration:none}
-.drv-nav a.cur{color:var(--ink);background:var(--panel);border-color:var(--line);font-weight:600}
+.toc-sep{border-top:1px solid var(--line);margin:14px 10px 10px}
 .spacer{flex:1}
 .btn{font:inherit;font-size:.86rem;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 11px;cursor:pointer}
 .btn:hover{border-color:var(--muted)}
-.btn:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn:focus-visible,.seg button:focus-visible,.stage:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 .layout{max-width:1180px;margin:0 auto;padding:0 22px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:48px}
 nav.toc{position:sticky;top:58px;align-self:start;max-height:calc(100vh - 70px);overflow:auto;padding:26px 0 30px;font-size:.9rem}
@@ -58,49 +58,150 @@ nav.toc a{display:block;color:var(--muted);padding:4px 10px;border-left:2px soli
 nav.toc a:hover{color:var(--ink);text-decoration:none}
 nav.toc a.on{color:var(--ink);border-left-color:var(--accent);font-weight:600}
 .toc-title{font-size:.74rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:0 10px 8px}
-.toc-sep{border-top:1px solid var(--line);margin:14px 10px 10px}
 details.toc-m{display:none}
-main{min-width:0;padding:30px 0 90px;max-width:860px}
-section{padding:32px 0 10px;scroll-margin-top:64px}
+main{min-width:0;padding:30px 0 90px;max-width:800px}
+section{padding:34px 0 10px;scroll-margin-top:60px}
 section+section{border-top:1px solid var(--line)}
 .kicker{font-size:.78rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:0}
-.lede{font-size:1.1rem;color:var(--muted);margin:.4em 0 1em}
+.lede{font-size:1.14rem;color:var(--muted);margin:.4em 0 1em}
 .pin{display:inline-flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:.88rem}
 .muted{color:var(--muted)}
 .small{font-size:.9rem}
 
 .note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:10px 16px;margin:1.1em 0;font-size:.95rem}
 .note.warn{border-left-color:var(--rows)}
+.note.bad{border-left-color:var(--del)}
 .note>:first-child{margin-top:.2em}.note>:last-child{margin-bottom:.2em}
 
-.tbl{width:100%;border-collapse:collapse;font-size:.9rem;margin:1em 0}
+.tbl{width:100%;border-collapse:collapse;font-size:.92rem;margin:1em 0}
 .tbl th,.tbl td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--line)}
-.tbl th{font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;white-space:nowrap}
-.tbl td.nowrap{white-space:nowrap}
+.tbl th{font-size:.76rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+.tbl td:first-child{white-space:nowrap}
 .tbl-wrap{overflow-x:auto}
 
-.pill{display:inline-block;font-size:.72rem;font-weight:650;border-radius:20px;padding:1px 8px;letter-spacing:.02em;white-space:nowrap}
+figure.fig{margin:1.6em 0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px 16px;box-shadow:var(--shadow)}
+.fig-h{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.fig-t{font-weight:650;font-size:.98rem}
+.fig-t small{display:block;font-weight:400;color:var(--muted);font-size:.84rem}
+figcaption{color:var(--muted);font-size:.88rem;margin-top:12px}
+.seg{display:inline-flex;flex-wrap:wrap;background:var(--soft);border-radius:9px;padding:3px;gap:2px}
+.seg button{font:inherit;font-size:.84rem;border:0;background:transparent;color:var(--muted);padding:5px 11px;border-radius:7px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--line);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.82rem;color:var(--muted);margin:2px 0 12px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.pill{display:inline-block;font-size:.72rem;font-weight:650;border-radius:20px;padding:1px 8px;letter-spacing:.02em}
 .pill.trie{color:var(--trie);background:var(--trie-bg)}
 .pill.rows{color:var(--rows);background:var(--rows-bg)}
 .pill.same{color:var(--muted);background:var(--soft)}
 .pill.del{color:var(--del);background:var(--del-bg)}
-.pill.ok{color:var(--ok);background:var(--ok-bg)}
 
-.commit-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;box-shadow:var(--shadow)}
-.commit-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;margin-bottom:6px}
-.commit-head .sha{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84rem;font-weight:600}
-.commit-head .subj{font-weight:600;font-size:.97rem}
-.commit-meta{font-size:.84rem;color:var(--muted);margin-bottom:6px}
-.commit-card p{margin:.45em 0;font-size:.94rem}
-.files{font-size:.88rem;line-height:1.9;margin:.5em 0 .2em}
+/* figure 1 */
+.path-label{font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:12px 0 6px}
+.path{display:flex;flex-wrap:wrap;gap:10px 24px}
+.stage{position:relative;flex:1 1 128px;min-width:128px;text-align:left;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 11px 10px;cursor:pointer}
+.stage b{display:block;font-size:.88rem;font-weight:600;margin-bottom:5px}
+.stage:hover{border-color:var(--muted)}
+.stage[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.stage:not(:last-child)::after{content:"\2192";position:absolute;right:-19px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:.95rem}
+.stage-info{margin-top:14px;border-top:1px solid var(--line);padding-top:12px;font-size:.93rem;min-height:132px}
+.stage-info h4{margin:.1em 0 .3em}
+.stage-info p{margin:.4em 0}
+
+/* sequence */
+.sq-head{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:2px}
+.sq-head span{justify-self:center;background:var(--soft);border-radius:8px;padding:3px 10px;font-weight:600;font-size:.82rem;text-align:center}
+.sq{position:relative;padding:6px 0 8px;background:
+  linear-gradient(var(--line),var(--line)) 16.666% 0/1px 100% no-repeat,
+  linear-gradient(var(--line),var(--line)) 50% 0/1px 100% no-repeat,
+  linear-gradient(var(--line),var(--line)) 83.333% 0/1px 100% no-repeat}
+.sq-step{padding:3px 0;transition:opacity .15s}
+.sq-step.future{visibility:hidden}
+.sq-step.past{opacity:.42}
+.sq-msg{position:relative;margin:5px 0 3px calc((var(--a)*2 - 1)/6*100%);width:calc((var(--b) - var(--a))/3*100%);padding-bottom:8px;text-align:center;font-size:.8rem;line-height:1.3}
+.sq-msg span{background:var(--panel);padding:0 5px;position:relative}
+.sq-msg::after{content:"";position:absolute;left:0;right:0;bottom:3px;border-top:1.5px solid var(--ink)}
+.sq-msg::before{content:"";position:absolute;bottom:-.5px;border-top:4px solid transparent;border-bottom:4px solid transparent}
+.sq-msg.ltr::before{right:0;border-left:8px solid var(--ink)}
+.sq-msg.rtl::before{left:0;border-right:8px solid var(--ink)}
+.sq-msg.del::after{border-top-color:var(--del)}
+.sq-msg.del.ltr::before{border-left-color:var(--del)}
+.sq-msg.del.rtl::before{border-right-color:var(--del)}
+.sq-note{position:relative;width:58%;margin:6px 0;background:var(--soft);border-radius:8px;padding:5px 10px;font-size:.8rem;line-height:1.35}
+.sq-note.p1{margin-left:0}.sq-note.p2{margin-left:21%}.sq-note.p3{margin-left:42%}
+.walk-say{margin:10px 0 16px;padding-bottom:12px;border-bottom:1px solid var(--line);min-height:168px}
+.walk-say h4{margin:.1em 0 .3em}
+.walk-say p{margin:.4em 0;font-size:.95rem}
+.walk-ctl{display:flex;align-items:center;gap:10px}
+.walk-ctl .count{color:var(--muted);font-size:.85rem}
+.setup{background:var(--soft);border-radius:10px;padding:10px 14px;font-size:.93rem;margin-bottom:14px}
+.setup p{margin:.3em 0}
+ol.steps{display:none}
+.no-js ol.steps{display:block}
+
+/* lanes */
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.lane{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--bg)}
+.lane h4{margin:0 0 2px;font-size:.95rem}
+.lane .muted{font-size:.84rem}
+.lane ol{list-style:none;padding:0;margin:10px 0 0;counter-reset:s}
+.lane li{counter-increment:s;position:relative;padding:6px 10px 6px 34px;margin:6px 0;border-radius:8px;background:var(--panel);border:1px solid var(--line);font-size:.87rem}
+.lane li::before{content:counter(s);position:absolute;left:10px;top:6px;color:var(--muted);font-weight:600}
+.lane li.ep{border-color:var(--del);background:var(--del-bg)}
+.lane li.skip{border-style:dashed;color:var(--muted);background:transparent;text-decoration:line-through}
+
+/* compaction scenarios */
+.cmp{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:12px;align-items:start}
+.cmp>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)}
+.cmp h5{margin:0 0 6px;font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.blk{display:block;border-radius:7px;padding:5px 9px;margin:5px 0;font-size:.84rem;border:1px solid var(--line);background:var(--panel)}
+.blk.copy{border-color:var(--trie);background:var(--trie-bg)}
+.blk.merge{border-color:var(--rows);background:var(--rows-bg)}
+.blk.gone{border-style:dashed;color:var(--muted)}
+.blk.dele{border-color:var(--del);background:var(--del-bg)}
+.cmp-why{font-size:.93rem;margin-top:12px}
+
+/* native */
+.chat{display:flex;flex-direction:column;gap:8px}
+.chat>div{max-width:82%;border-radius:10px;padding:7px 12px;font-size:.87rem;border:1px solid var(--line);background:var(--bg)}
+.chat .c{align-self:flex-start}
+.chat .s{align-self:flex-end;background:var(--trie-bg);border-color:transparent}
+.chat b{display:block;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+.wire{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.wire span{border:1px solid var(--line);border-radius:7px;padding:4px 9px;font-size:.82rem;background:var(--bg)}
+.wire span.seg-part{border-color:var(--trie);background:var(--trie-bg)}
+.wire span.off{opacity:.33;border-style:dashed;text-decoration:line-through;background:transparent}
+.wire-label{font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-top:12px}
+.order{display:grid;grid-template-columns:1fr auto 1fr;gap:10px 16px;align-items:center;font-size:.86rem;margin-top:8px}
+.order div>span{display:block;border:1px solid var(--line);border-radius:7px;padding:4px 9px;margin:4px 0;background:var(--bg)}
+
+/* stream decision */
+.dec{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center;font-size:.9rem}
+.dec-out{margin-top:14px;border-radius:10px;padding:12px 14px;background:var(--soft);font-size:.95rem}
+.dec-out b{display:block;margin-bottom:2px}
+
+svg{display:block;width:100%;height:auto}
+.svg-scroll{overflow-x:auto}
+.svg-scroll svg{min-width:600px}
+.scroll-hint{display:none;font-size:.8rem;color:var(--muted);margin:0 0 6px}
+svg text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;fill:var(--ink)}
+svg .t-m{fill:var(--muted)}
+svg .box{fill:var(--bg);stroke:var(--line)}
+svg .b-trie{fill:var(--trie-bg);stroke:var(--trie)}
+svg .b-del{fill:var(--del-bg);stroke:var(--del)}
+svg .b-new{fill:var(--rows-bg);stroke:var(--rows)}
+svg .b-faint{fill:none;stroke:var(--line);stroke-dasharray:4 4}
+svg .ptr{fill:none;stroke:var(--ink);stroke-width:1.4}
+svg .ptr-del{fill:none;stroke:var(--del);stroke-width:1.4;stroke-dasharray:5 4}
+svg .brace{fill:none;stroke:var(--muted);stroke-width:1.2}
 
 details.wave{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:10px 0;padding:0 16px}
 details.wave summary{cursor:pointer;padding:13px 0;font-weight:600;list-style:none;display:flex;gap:12px;align-items:baseline}
 details.wave summary::-webkit-details-marker{display:none}
-details.wave summary .n{flex:none;color:var(--muted);font-weight:500;font-size:.86rem;width:62px}
+details.wave summary .n{flex:none;color:var(--muted);font-weight:500;font-size:.86rem;width:54px}
 details.wave summary .risk{margin-left:auto;flex:none}
 details.wave[open] summary{border-bottom:1px solid var(--line)}
 details.wave .body{padding:6px 0 14px;font-size:.94rem}
+details.wave .files{line-height:2}
 .done{display:flex;gap:8px;align-items:center;font-size:.86rem;color:var(--muted);margin-top:8px}
 
 footer{color:var(--muted);font-size:.85rem;padding:26px 0 0}
@@ -115,14 +216,34 @@ footer{color:var(--muted);font-size:.85rem;padding:26px 0 0}
 }
 @media (max-width:640px){
   body{font-size:16px}
-  h1{font-size:1.68rem}
-  h2{font-size:1.32rem}
+  h1{font-size:1.7rem}
+  h2{font-size:1.34rem}
   .top-in,.layout{padding-left:16px;padding-right:16px}
+  figure.fig{padding:14px 13px 13px;border-radius:12px}
+  .lanes,.cmp{grid-template-columns:1fr}
+  .path{flex-direction:column;gap:22px}
+  .stage{flex:none}
+  .stage:not(:last-child)::after{content:"\2193";right:auto;left:50%;top:auto;bottom:-23px;transform:translateX(-50%)}
+  .scroll-hint{display:block}
+  .sq-note{width:74%}
+  .sq-note.p2{margin-left:13%}.sq-note.p3{margin-left:26%}
+  .sq-msg{font-size:.74rem}
+  .chat>div{max-width:94%}
+  .dec{grid-template-columns:1fr}
+  .tbl td:first-child{white-space:normal}
   details.wave summary{flex-wrap:wrap}
-  details.wave summary .risk{margin-left:74px}
+  details.wave summary .risk{margin-left:66px}
 }
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.sq-step{transition:none}}
 
+/* driver pages */
+.brand a{color:var(--ink)}
+.drv-nav a.cur{color:var(--ink);background:var(--panel);border-color:var(--line);font-weight:600}
+.tbl .nowrap{white-space:nowrap}
+svg marker path{fill:var(--ink)}
+ol.read>li{margin:.9em 0;padding-left:.2em}
+ol.read p{margin:.2em 0}
+ol.read a.src{margin-right:.5em}
 </style>
 </head>
 <body class="no-js">
@@ -133,128 +254,121 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 </script>
 
 <header class="top"><div class="top-in">
-  <div class="brand"><a href="../index.html">&larr; CEP-57</a> <span>/ cassandra-gocql-driver</span></div>
-  <nav class="drv-nav" aria-label="Driver guides"><a href="../index.html">CEP-57 main</a><a href="java-driver.html">Java</a><a href="scylla-rust-driver.html">Rust</a><a href="python-driver.html">Python</a><a href="cassandra-gocql-driver.html" class="cur">Go</a><a href="cassandra-cpp-driver.html">C++</a></nav>
+  <div class="brand"><a href="../index.html">CEP-57</a> <span>Go driver review guide</span></div>
+  <nav class="drv-nav" aria-label="Driver guides"><a href="../index.html">CEP-57 main</a><a href="java-driver.html">Java</a><a href="scylla-rust-driver.html">Rust</a><a href="python-driver.html">Python</a><a href="cassandra-gocql-driver.html" class="cur" aria-current="page">Go</a><a href="cassandra-cpp-driver.html">C++</a><a href="../benchmarks.html">Benchmarks</a></nav>
   <div class="spacer"></div>
   <button class="btn" id="theme" type="button" aria-label="Switch between light and dark theme">Dark</button>
 </div></header>
 
 <div class="layout">
 <nav class="toc" aria-label="Contents">
-  <div class="toc-title">On this page</div>
+  <div class="toc-title">Contents</div>
   <ol id="toc-list">
-    <li><a href="#overview">1. Overview and branch map</a></li>
-    <li><a href="#branches">2. Branches and open PRs</a></li>
-    <li><a href="#io-scan">3. Connection, V5 segments, LZ4, and Scan</a></li>
-    <li><a href="#routing">4. Topology and TokenAwareHostPolicy</a></li>
-    <li><a href="#checklist">5. Invariants and checklist</a></li>
+<li><a href="#scope">1. Scope</a></li>
+<li><a href="#encoding">2. Building segments</a></li>
+<li><a href="#decoding">3. Reading segments</a></li>
+<li><a href="#writes">4. Failed writes</a></li>
+<li><a href="#scan">5. Scanning</a></li>
+<li><a href="#routing">6. Routing</a></li>
+<li><a href="#reading">7. Reading order</a></li>
+<li><a href="#checks">8. Reviewer checkpoints</a></li>
   </ol>
   <div class="toc-sep"></div>
-  <div class="toc-title">Guides</div>
+  <div class="toc-title">Other guides</div>
   <ol>
-    <li><a href="../index.html">&larr; CEP-57 server guide</a></li>
-    <li><a href="java-driver.html">Java driver</a></li>
-    <li><a href="scylla-rust-driver.html">Rust driver</a></li>
-    <li><a href="python-driver.html">Python driver</a></li>
-    <li><a href="cassandra-gocql-driver.html" class="on">Go driver</a></li>
-    <li><a href="cassandra-cpp-driver.html">C++ driver</a></li>
+<li><a href="../index.html">&larr; CEP-57 server guide</a></li>
+<li><a href="java-driver.html">Java driver</a></li>
+<li><a href="scylla-rust-driver.html">Rust driver</a></li>
+<li><a href="python-driver.html">Python driver</a></li>
+<li><a href="cassandra-cpp-driver.html">C++ driver</a></li>
   </ol>
 </nav>
 
 <main>
 <details class="toc-m"><summary>Contents</summary><ol id="toc-m-list"></ol></details>
 
-<section id="overview" style="padding-top:8px">
-<p class="kicker">JeremiahDJordan/cassandra-gocql-driver · Protocol V5 framing, LZ4, Scan &amp; routing</p>
-<h1>Go (gocql) driver review guide</h1>
-<p class="lede">Zero-copy protocol V5 segment I/O, pooled LZ4 compressors, low-allocation row scanning, write-failure isolation, and token-aware routing fixes across 8 open PRs.</p>
-<p class="pin"><span class="muted">Repository</span> <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver"><code>JeremiahDJordan/cassandra-gocql-driver</code></a> &middot; <span class="muted">Base</span> <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/apache/base-trunk"><code>apache/base-trunk</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/856b92387679da40584c8f982d6f43d3a42ad2b7">856b9238767</a>)</p>
+<section id="scope" style="padding-top:8px">
+<p class="kicker">Apache Cassandra GoCQL driver &middot; Protocol V5 and hot paths</p>
+<h1>Go driver review guide</h1>
+<p class="lede">How the driver frames and reads protocol V5 without extra copies, retires connections after partial writes, scans rows, and picks replicas.</p>
+<p class="pin"><span class="muted">Everything here describes</span> <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/b3e5c0b088462ff62d2c35256e4934c993a23754"><code>cep57-perf-fixes</code> at <code>b3e5c0b0884</code></a> <span class="muted">against</span> <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/apache/base-trunk"><code>apache/base-trunk</code></a> <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/compare/apache/base-trunk...cep57-perf-fixes">Compare: 19 files, +1,135 &minus;373</a></p>
+<h2 style="margin-top:1.4em">1. What the branch does</h2>
 
-<p>The Go driver fork targets protocol V5 segment I/O, LZ4 compressor pooling, zero-allocation row scanning, connection write-failure isolation, and token-aware replica routing on top of <code>trunk</code> / <code>apache/base-trunk</code> (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/856b92387679da40584c8f982d6f43d3a42ad2b7">856b9238767</a>). Every open PR (#2, #4, #6, #8, #11, #13, #15, #17) is included linearly in <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a> (same head as <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/perf-fixes"><code>perf-fixes</code></a>, 12 commits total).</p>
+<p>The Go driver already speaks protocol V5. This branch changes how it builds and reads V5 segments, how a connection behaves after a failed write, how <code>Scan</code> gets from bytes to Go values, and how replicas are chosen. The only new API is one option for the token-aware policy.</p>
+<p>It does <strong>not</strong> add <code>TRIE_FORMAT</code>. Against a CEP-57 server this driver receives ordinary <code>ROWS</code> results, which the server can encode straight from the trie.</p>
+<ul>
+<li><strong>Segments.</strong> A request is framed in one buffer. A response is read into one buffer, and large messages use it without a copy.</li>
+<li><strong>Failed writes.</strong> A connection never writes again after a write that may have stopped in the middle of a frame.</li>
+<li><strong>Scanning.</strong> Reading a row allocates less, common destination types skip reflection, and columns after a tuple go to the right destination.</li>
+<li><strong>Routing.</strong> Replicas for <code>NetworkTopologyStrategy</code> match the server's with virtual nodes, a wrapped token-aware policy works, and a new option prefers the less busy of two replicas.</li>
+</ul>
+<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Area</th><th>What changes</th><th>Files</th><th>Lines</th></tr></thead><tbody><tr><td>Segments and frames</td><td>Encoding, decoding, buffer sharing, LZ4</td><td>2</td><td class="nowrap">+199 &minus;140</td></tr><tr><td>Connection</td><td>Receiving segments, failed writes, requests in flight</td><td>3</td><td class="nowrap">+102 &minus;77</td></tr><tr><td>Scanning</td><td><code>Iter</code>, <code>Scanner</code>, <code>Unmarshal</code></td><td>3</td><td class="nowrap">+49 &minus;25</td></tr><tr><td>Routing</td><td>Policies and replica maps</td><td>3</td><td class="nowrap">+140 &minus;115</td></tr><tr><td>Tests</td><td>Unit tests and Go benchmarks</td><td>8</td><td class="nowrap">+645 &minus;16</td></tr><tr><td><strong>Total</strong></td><td></td><td>19</td><td class="nowrap">+1,135 &minus;373</td></tr></tbody></table></div>
 
 </section>
+<section id="encoding">
+<h2>2. Building segments</h2>
 
-<section id="branches">
-<h2>2. Branches and open PRs</h2>
-<div class="tbl-wrap"><table class="tbl">
-<thead><tr><th>Branch</th><th>Base</th><th>Head</th><th>Scope</th><th>Diff</th><th>PR</th><th>Status &amp; summary</th></tr></thead>
-<tbody>
-<tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/b3e5c0b088462ff62d2c35256e4934c993a23754">b3e5c0b0884</a></td><td class='nowrap'>+12 commits, 19 files (+1,135/&minus;373)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/compare/apache/base-trunk...cep57-perf-fixes">compare</a></td><td class='nowrap'>branch only</td><td><span class="pill ok">combined (all 8 PRs)</span><br><span class='small muted'>Same head as <code>perf-fixes</code></span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/apache/issue-1"><code>apache/issue-1</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/528a1a2e9566717c423c34ce0bb71d1218f2b3c9">528a1a2e956</a></td><td class='nowrap'>+1 commit, 2 files (+104/&minus;19)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/compare/apache/base-trunk...apache/issue-1">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/2">#2</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Stop writing to a connection after a failed write</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/apache/issue-3"><code>apache/issue-3</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/f041bbdc4df31d251b7a9c50454b0837cb60c8df">f041bbdc4df</a></td><td class='nowrap'>+1 commit, 4 files (+103/&minus;14)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/compare/apache/base-trunk...apache/issue-3">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/4">#4</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Fix scanning columns after a tuple and nil tuple args</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/apache/issue-5"><code>apache/issue-5</code></a></td><td class='nowrap'><code>apache/issue-3</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/c5c427c8d3a792495a3db4f6c2bbf02f69af41d7">c5c427c8d3a</a></td><td class='nowrap'>+4 commits, 4 files (+126/&minus;23)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/compare/apache/issue-3...apache/issue-5">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/6">#6</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Reduce GC write barriers, copies, reflection, and heap escapes in <code>Scan</code></span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/apache/issue-7"><code>apache/issue-7</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/4e266e4ad9326b4c84b31a05788b35588579a713">4e266e4ad93</a></td><td class='nowrap'>+1 commit, 2 files (+54/&minus;4)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/compare/apache/base-trunk...apache/issue-7">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/8">#8</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Pool <code>lz4.Compressor</code> instances with <code>sync.Pool</code></span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/apache/issue-10"><code>apache/issue-10</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/f896cee656c8a5dd2581b92d186325f0c9ac84b5">f896cee656c</a></td><td class='nowrap'>+2 commits, 6 files (+399/&minus;200)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/compare/apache/base-trunk...apache/issue-10">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/11">#11</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Read and write protocol V5 segments without extra copies</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/apache/issue-12"><code>apache/issue-12</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/ca0cf4fc7b92af0c8627b30a0e94c53022b31a44">ca0cf4fc7b9</a></td><td class='nowrap'>+1 commit, 2 files (+124/&minus;90)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/compare/apache/base-trunk...apache/issue-12">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/13">#13</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Fix <code>NetworkTopologyStrategy</code> replicas with vnodes</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/apache/issue-14"><code>apache/issue-14</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/4b7886bc111b3b5e0bb2bc13fc68ada084ef2005">4b7886bc111</a></td><td class='nowrap'>+1 commit, 2 files (+72/&minus;24)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/compare/apache/base-trunk...apache/issue-14">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/15">#15</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Populate <code>TokenAwareHostPolicy</code> replica maps lazily when wrapped</span></td></tr><tr><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/apache/issue-16"><code>apache/issue-16</code></a></td><td class='nowrap'><code>apache/base-trunk</code></td><td class='nowrap'><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/f89ee7730a2eff37bbf54a8b9d99e661fc896e22">f89ee7730a2</a></td><td class='nowrap'>+1 commit, 5 files (+155/&minus;1)</td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/compare/apache/base-trunk...apache/issue-16">compare</a></td><td class='nowrap'><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/17">#17</a></td><td><span class="pill trie">in cep57-perf-fixes</span><br><span class='small muted'>Add opt-in <code>PreferLessBusyReplicas</code> to <code>TokenAwareHostPolicy</code></span></td></tr>
-</tbody></table></div>
+<p>V5 sends messages in segments of up to 131,071 payload bytes. Each has a header with a CRC24 and a payload with a CRC32. The helpers used to return a new slice per segment, which was then appended to another. They now append to a destination that the caller gives them.</p>
+<figure class="fig"><div class="fig-h"><div class="fig-t">One buffer for a request<small>The size is computed for the worst case, so it does not have to grow</small></div></div><p class="scroll-hint">Scroll sideways to see the whole figure.</p><div class="svg-scroll"><svg viewBox="0 0 760 230" role="img" aria-label="Building V5 segments in one buffer"><defs><marker id="ah1" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"></path></marker></defs><rect class="box" x="10" y="20" width="170" height="60" rx="8"></rect><text x="95.0" y="46" text-anchor="middle" font-size="13" font-weight="600">framer.buf</text><text class="t-m" x="95.0" y="62" text-anchor="middle" font-size="11.5">the whole frame</text><rect class="b-new" x="230" y="20" width="200" height="60" rx="8"></rect><text x="330.0" y="46" text-anchor="middle" font-size="13" font-weight="600">prepareModernLayout</text><text class="t-m" x="330.0" y="62" text-anchor="middle" font-size="11.5">sizes one buffer</text><rect class="b-trie" x="480" y="20" width="270" height="60" rx="8"></rect><text x="615.0" y="46" text-anchor="middle" font-size="13" font-weight="600">appendSegment, repeated</text><text class="t-m" x="615.0" y="62" text-anchor="middle" font-size="11.5">header, payload, CRC32 in place</text><rect class="box" x="10" y="140" width="170" height="60" rx="8"></rect><text x="95.0" y="166" text-anchor="middle" font-size="13" font-weight="600">Fill the header in</text><text class="t-m" x="95.0" y="182" text-anchor="middle" font-size="11.5">lengths, flag, CRC24</text><rect class="box" x="230" y="140" width="200" height="60" rx="8"></rect><text x="330.0" y="166" text-anchor="middle" font-size="13" font-weight="600">Compress behind it</text><text class="t-m" x="330.0" y="182" text-anchor="middle" font-size="11.5">or copy, if that is shorter</text><rect class="box" x="480" y="140" width="270" height="60" rx="8"></rect><text x="615.0" y="166" text-anchor="middle" font-size="13" font-weight="600">With LZ4: reserve the header</text><text class="t-m" x="615.0" y="182" text-anchor="middle" font-size="11.5">the length is not known yet</text><path class="ptr" d="M180 50L230 50" marker-end="url(#ah1)"></path><path class="ptr" d="M430 50L480 50" marker-end="url(#ah1)"></path><path class="ptr" d="M615 80L615 140" marker-end="url(#ah1)"></path><path class="ptr" d="M480 170L430 170" marker-end="url(#ah1)"></path><path class="ptr" d="M230 170L180 170" marker-end="url(#ah1)"></path></svg></div><figcaption>With LZ4, the compressed length is known only after compression, so the header is filled in last.</figcaption></figure>
+<p><code>prepareModernLayout</code> computes the space for all segments, with LZ4's worst-case growth (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/frame.go#L2423">frame.go:2423</a>). <code>appendCompressedSegment</code> reserves room for the header, compresses behind it, and falls back to the plain payload with an uncompressed length of 0 if that is shorter (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/frame.go#L2605">frame.go:2605</a>).</p>
+<p>LZ4 compressors hold large hash tables, so they come from a pool (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/lz4/lz4.go#L54">lz4.go:54</a>).</p>
+
 </section>
+<section id="decoding">
+<h2>3. Reading segments</h2>
 
-<section id="io-scan">
-<h2>3. Connection, protocol V5 segments, LZ4, and row scanning</h2>
+<p>The interesting question on this path is who owns a buffer, because rows that the application reads later point into it.</p>
+<figure class="fig"><div class="fig-h"><div class="fig-t">Buffers on the receive path<small>Pooled buffers never reach the application</small></div></div><p class="scroll-hint">Scroll sideways to see the whole figure.</p><div class="svg-scroll"><svg viewBox="0 0 760 320" role="img" aria-label="Reading V5 segments"><defs><marker id="ah2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"></path></marker></defs><rect class="box" x="10" y="20" width="170" height="60" rx="8"></rect><text x="95.0" y="46" text-anchor="middle" font-size="13" font-weight="600">readSegment</text><text class="t-m" x="95.0" y="62" text-anchor="middle" font-size="11.5">header, then payload</text><rect class="b-trie" x="10" y="130" width="170" height="60" rx="8"></rect><text x="95.0" y="156" text-anchor="middle" font-size="13" font-weight="600">self-contained</text><text class="t-m" x="95.0" y="172" text-anchor="middle" font-size="11.5">a buffer of its own</text><rect class="b-new" x="225" y="20" width="190" height="60" rx="8"></rect><text x="320.0" y="46" text-anchor="middle" font-size="13" font-weight="600">not self-contained</text><text class="t-m" x="320.0" y="62" text-anchor="middle" font-size="11.5">a buffer from the pool</text><rect class="b-trie" x="465" y="20" width="285" height="60" rx="8"></rect><text x="607.5" y="46" text-anchor="middle" font-size="13" font-weight="600">recvPartialFrames</text><text class="t-m" x="607.5" y="62" text-anchor="middle" font-size="11.5">one buffer of the final size</text><rect class="box" x="225" y="130" width="190" height="60" rx="8"></rect><text x="320.0" y="156" text-anchor="middle" font-size="13" font-weight="600">segmentPayload</text><text class="t-m" x="320.0" y="172" text-anchor="middle" font-size="11.5">a reader over the bytes</text><rect class="box" x="465" y="130" width="285" height="60" rx="8"></rect><text x="607.5" y="156" text-anchor="middle" font-size="13" font-weight="600">processFrame, for each frame</text><text class="t-m" x="607.5" y="172" text-anchor="middle" font-size="11.5">finds the request by stream id</text><rect class="b-trie" x="225" y="240" width="190" height="60" rx="8"></rect><text x="320.0" y="266" text-anchor="middle" font-size="13" font-weight="600">Large frame</text><text class="t-m" x="320.0" y="282" text-anchor="middle" font-size="11.5">shares the buffer</text><rect class="box" x="465" y="240" width="285" height="60" rx="8"></rect><text x="607.5" y="266" text-anchor="middle" font-size="13" font-weight="600">Small frame</text><text class="t-m" x="607.5" y="282" text-anchor="middle" font-size="11.5">copied, so it does not hold the segment</text><path class="ptr" d="M95 80L95 130" marker-end="url(#ah2)"></path><path class="ptr" d="M180 50L225 50" marker-end="url(#ah2)"></path><path class="ptr" d="M415 50L465 50" marker-end="url(#ah2)"></path><path class="ptr" d="M180 160L225 160" marker-end="url(#ah2)"></path><path class="ptr" d="M607.5 80V105H367.5V130" marker-end="url(#ah2)"></path><path class="ptr" d="M415 160L465 160" marker-end="url(#ah2)"></path><path class="ptr" d="M607.5 190L607.5 240" marker-end="url(#ah2)"></path><path class="ptr" d="M607.5 190V215H320V240" marker-end="url(#ah2)"></path></svg></div><figcaption>A frame shares the segment's buffer if it is at least a quarter of it. Smaller ones are copied.</figcaption></figure>
+<ul>
+<li><strong>Payload and checksum</strong> are read together, and the checksum is verified before the payload is returned (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/frame.go#L2529">frame.go:2529</a>). Compressed bytes are always read into a pooled buffer and decompressed into another (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/frame.go#L2659">frame.go:2659</a>).</li>
+<li><strong>Self-contained segments</strong> get a buffer that isn't pooled, since frames may share it.</li>
+<li><strong>Split messages</strong> start in a pooled buffer. Once the first part gives the message length, <code>recvPartialFrames</code> allocates the final buffer, returns the pooled one, and appends every later part in place (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/conn.go#L845">conn.go:845</a>).</li>
+<li><strong>Sharing</strong> is decided by <code>canShare</code>. A shared slice has its capacity cut to its length, so an append can't write into the next frame (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/frame.go#L2500">frame.go:2500</a>, <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/frame.go#L2505">frame.go:2505</a>).</li>
+</ul>
+<p>Before allocating for a split message the code checks that the length isn't negative, and the assembled size must match exactly.</p>
 
-<h3>Write-failure isolation (<a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/2">#2</a>, <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/bec43275f24838071e38af6b587c4e502bd89bbd">bec43275f24</a>)</h3>
-<div class="commit-card">
-  <div class="commit-head"><span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/bec43275f24838071e38af6b587c4e502bd89bbd">bec43275f24</a></span><span class="subj">Don't write to a connection after a failed write</span></div>
-  <p>A timed-out socket write can leave a partial frame on the wire while queued writers still hold pending writes ahead of connection teardown. The connection now latches the write error and returns it immediately to all subsequent writers without touching the socket. A context cancellation that wrote zero bytes leaves the connection open and is not latched.</p>
-  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/conn.go">conn.go</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/conn_test.go">conn_test.go</a></p>
-</div>
-
-<h3>Tuple scanning and <code>Iter.Scan</code> optimizations (<a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/4">#4</a>, <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/6">#6</a>)</h3>
-<div class="commit-card">
-  <div class="commit-head"><span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/430579d7b9c5e94953722d40f49ad88726d03a40">430579d7b9c</a></span> &middot; <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/be011aee849aef16b8974e5e12246f023dab7873">be011aee849</a></span> &middot; <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/9cd6bb2e791a073d1fe1a0193f0cf3e9fcd095e4">9cd6bb2e791</a></span> &middot; <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/3c6f1c9686a49e189906710cf29b01b804d78750">3c6f1c9686a</a></span> &middot; <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/e0e636419ee24c495e022f4b3be576229c2a2704">e0e636419ee</a></span></div>
-  <p><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/4">#4</a> fixes column indexing after tuple columns in <code>Scanner.Scan</code>, nil tuple element handling in <code>Iter.Scan</code> and <code>Scanner.Scan</code>, and nil values in <code>MapScan</code>. Stacked on top, <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/6">#6</a> eliminates four per-column costs across every protocol version: advancing a local read offset during a row instead of mutating heap-resident <code>framer.buf</code> twice per column under GC write barriers, passing <code>*ColumnInfo</code> instead of copying column structs, bypassing reflection in <code>Unmarshal</code> for pointers to basic Go types and non-null <code>[]byte</code>, and copying tuple sub-slices so the caller's <code>Scan</code> argument slice stays on the stack.</p>
-  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/session.go">session.go</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/frame.go">frame.go</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/marshal.go">marshal.go</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/helpers.go">helpers.go</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/session_unit_test.go">session_unit_test.go</a></p>
-</div>
-
-<h3>LZ4 pooling and protocol V5 segment buffers (<a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/8">#8</a>, <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/11">#11</a>)</h3>
-<div class="commit-card">
-  <div class="commit-head"><span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/e0bb0a44a49b2775928d3e82261af304f6885167">e0bb0a44a49</a></span> &middot; <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/41d0636364bf748f8e47bf99cae28a4ced321cd3">41d0636364b</a></span> &middot; <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/0d8bd43b174042d56ad95a2c7ba47843ac01b576">0d8bd43b174</a></span></div>
-  <p><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/8">#8</a> pools <code>lz4.Compressor</code> values in a <code>sync.Pool</code> instead of allocating and zeroing a ~139 KiB hash table per compressed block. <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/11">#11</a> builds all segments of an outgoing V5 request directly inside one pre-sized message buffer, reads each incoming V5 segment payload and its CRC32 trailer in one read, aliases frame bodies that occupy at least a quarter of the segment payload while still copying smaller frames so an <code>Iter</code> does not retain an entire multi-response segment, pools temporary buffers for compressed payloads and split-frame headers, and returns a normal protocol error instead of panicking on a negative split-frame length.</p>
-  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/lz4/lz4.go">lz4.go</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/lz4/lz4_test.go">lz4_test.go</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/frame.go">frame.go</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/conn.go">conn.go</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/frame_test.go">frame_test.go</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/framer_bench_test.go">framer_bench_test.go</a></p>
-</div>
 </section>
+<section id="writes">
+<h2>4. Connections after a failed write</h2>
 
+<p>If a write fails halfway, the server has part of a frame. Anything written next would be read as the rest of it. Both writers now remember the first such error and return it for all later writes. These are the direct writer (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/conn.go#L1026">conn.go:1026</a>) and the write coalescer (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/conn.go#L1184">conn.go:1184</a>).</p>
+<p>One failure is harmless. A write that was canceled before its first byte leaves the stream intact, and the connection stays usable (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/conn.go#L1063">conn.go:1063</a>). The same function decides whether the stream id can be reused right away, so the two decisions can't drift apart.</p>
+<p>The coalescer writes many requests in one call. Requests that were written completely before the error still succeed, and the byte count from the socket decides which ones those are.</p>
+
+</section>
+<section id="scan">
+<h2>5. From bytes to Go values</h2>
+
+<h3>Position in the response</h3>
+<p><code>Scan</code> keeps its position in a local slice and stores it back once per row. Storing it in the framer for each column costs a write barrier while the garbage collector runs (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/session.go#L1902">session.go:1902</a>). The position is stored on errors as well, so the iterator is in the same state as before.</p>
+<p>Column metadata is passed by pointer, and the variadic destinations of <code>Scan</code> no longer escape to the heap. For tuples the destinations are copied, since those do escape (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/session.go#L1763">session.go:1763</a>).</p>
+<h3>Skipping reflection</h3>
+<p><code>Unmarshal</code> starts with a type switch over pointers to basic types, times and UUIDs, and goes straight to the type's own code (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/marshal.go#L102">marshal.go:102</a>). A null for a <code>*[]byte</code> still takes the general path, which sets the slice to nil.</p>
+<h3>Tuples</h3>
+<p>A tuple column takes one destination per element. A nil first destination used to count as a single skipped column, so everything after the tuple was read into the wrong variable. Tuples are now handled first, and nil destinations skip single elements. <code>MapScan</code> leaves the map entry of a skipped column as nil (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/helpers.go#L235">helpers.go:235</a>).</p>
+
+</section>
 <section id="routing">
-<h2>4. Topology and <code>TokenAwareHostPolicy</code></h2>
-<div class="commit-card">
-  <div class="commit-head"><span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/bcfd15b9e555514173e95db9d985a4b9115078b0">bcfd15b9e55</a></span> (<a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/13">#13</a>) &middot; <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/48475976e4f6279a1275b89560aa7e6cf2fc4f53">48475976e4f</a></span> (<a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/15">#15</a>) &middot; <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/b3e5c0b088462ff62d2c35256e4934c993a23754">b3e5c0b0884</a></span> (<a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/17">#17</a>)</div>
-  <p><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/13">#13</a> aligns <code>NetworkTopologyStrategy</code> replica calculation with Cassandra when a datacenter has fewer racks than replicas and nodes own multiple vnodes, preventing duplicate hosts and wrong replica order. <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/15">#15</a> lazily builds a keyspace's replica map on first lookup when <code>TokenAwareHostPolicy</code> is wrapped by another policy (such as <code>SingleHostReadyPolicy</code>) that does not forward the unexported <code>schemaRefreshed</code> hook, falling back to the first replica without blocking concurrent queries. <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/17">#17</a> adds the opt-in <code>PreferLessBusyReplicas()</code> option (off by default), which compares in-flight request counts across the first two up, connected local replicas and tries the less busy one first.</p>
-  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/topology.go">topology.go</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/topology_test.go">topology_test.go</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/policies.go">policies.go</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/policies_test.go">policies_test.go</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/connectionpool.go">connectionpool.go</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/internal/streams/streams.go">streams.go</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/doc.go">doc.go</a></p>
-</div>
+<h2>6. Choosing replicas</h2>
+
+<h3>Replica maps</h3>
+<p>The driver has to pick the same replicas as the server, or token-aware routing sends requests to nodes that don't own the data. With virtual nodes, the old code could count one host twice. The new <code>replicaMap</code> follows the server's rules (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/topology.go#L253">topology.go:253</a>). It walks the ring from the token and takes a host if its datacenter still needs replicas and its rack is new. It takes hosts from a rack it has seen only as often as the replication factor exceeds the number of racks.</p>
+<h3>Wrapped policies</h3>
+<p><code>TokenAwareHostPolicy</code> computes replica maps when the schema is refreshed, through an unexported method. A policy of another package that wraps it can't pass that call on, and the maps stayed empty. <code>Pick</code> now computes a missing map itself (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/policies.go#L765">policies.go:765</a>, <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/policies.go#L573">policies.go:573</a>). It uses <code>TryLock</code>, so while one goroutine does the work, the others route without replicas and don't wait.</p>
+<h3>The less busy replica</h3>
+<p><code>PreferLessBusyReplicas</code> is a new option, off by default (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/policies.go#L464">policies.go:464</a>). It compares the first two local replicas that are up and connected, and starts with the one that has fewer requests in flight in this session (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/policies.go#L738">policies.go:738</a>). Its documentation names the limits. It needs shuffling to spread load, and a node that fails fast looks idle.</p>
+
 </section>
-
-<section id="checklist">
-<h2>5. Invariants and reviewer checklist</h2>
-
-<details class="wave" open>
-<summary><span class="n">Check 1</span><span>Connection write failure and V5 framing safety</span></summary>
-<div class="body">
-<ul>
-  <li>Both coalesced and non-coalesced write paths latch socket write errors, while pre-write context cancellation leaves the connection healthy.</li>
-  <li>Pooled buffers for compressed V5 payloads and split-frame headers are never returned to the pool while any slice returned to the caller still aliases them.</li>
-  <li>Frames smaller than one quarter of a segment payload are copied so retaining a small <code>Iter</code> does not pin a 128 KiB segment buffer, and negative split-frame lengths return an error instead of panicking.</li>
-</ul>
-<label class="done"><input type="checkbox" data-check="cep57-drv-go-1"> Checked</label>
-</div></details>
-
-<details class="wave">
-<summary><span class="n">Check 2</span><span><code>LZ4Compressor</code> pooling and <code>Iter.Scan</code> edge cases</span></summary>
-<div class="body">
-<ul>
-  <li><code>lz4.Compressor</code> resets its internal state on every <code>CompressBlock</code> call and is safe under concurrent <code>sync.Pool</code> reuse.</li>
-  <li>The reflection bypass in <code>marshal.go</code> preserves NULL handling for all basic pointer types and <code>[]byte</code>, and tuple scanning handles leading, middle, and trailing nil destinations cleanly in <code>Iter.Scan</code>, <code>Scanner.Scan</code>, and <code>MapScan</code>.</li>
-</ul>
-<label class="done"><input type="checkbox" data-check="cep57-drv-go-2"> Checked</label>
-</div></details>
-
-<details class="wave">
-<summary><span class="n">Check 3</span><span>Replica calculation and <code>TokenAwareHostPolicy</code> options</span></summary>
-<div class="body">
-<ul>
-  <li><code>NetworkTopologyStrategy</code> matches Cassandra's rack-diversity and secondary-fill order with multiple vnodes per host and never duplicates a host.</li>
-  <li>Lazy replica-map initialization in wrapped <code>TokenAwareHostPolicy</code> is race-free and non-blocking for concurrent callers.</li>
-  <li><code>PreferLessBusyReplicas</code> defaults to off, only compares up local replicas with active connections, and falls back normally when fewer than two local replicas are available.</li>
-</ul>
-<label class="done"><input type="checkbox" data-check="cep57-drv-go-3"> Checked</label>
-</div></details>
+<section id="reading">
+<h2>7. Recommended reading order</h2>
+<ol class="read"><li><p><strong>Segment encoding.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/frame.go#L2578">frame.go:2578</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/frame.go#L2605">frame.go:2605</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/frame.go#L2517">frame.go:2517</a></p><p>The wire format in its simplest form, with the specification next to it.</p></li><li><p><strong>Segment decoding.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/frame.go#L2480">frame.go:2480</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/frame.go#L2529">frame.go:2529</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/frame.go#L2659">frame.go:2659</a></p><p>Note for each return value whether it comes from the pool. The comments say when.</p></li><li><p><strong>Receiving.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/conn.go#L807">conn.go:807</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/conn.go#L845">conn.go:845</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/frame.go#L464">frame.go:464</a></p><p>Follow one buffer from the socket to the framer that keeps it.</p></li><li><p><strong>Writing.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/conn.go#L1010">conn.go:1010</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/conn.go#L1079">conn.go:1079</a></p><p>The two writers, and which goroutine or semaphore guards each error field.</p></li><li><p><strong>Scanning.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/frame.go#L2166">frame.go:2166</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/session.go#L1763">session.go:1763</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/marshal.go#L102">marshal.go:102</a></p><p>Read <code>Iter.Scan</code> and <code>iterScanner.Next</code> side by side, since they repeat each other.</p></li><li><p><strong>Replica maps.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/topology.go#L253">topology.go:253</a></p><p>Compare with the server's <code>NetworkTopologyStrategy.calculateNaturalReplicas</code>.</p></li><li><p><strong>Policies.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/policies.go#L561">policies.go:561</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/policies.go#L738">policies.go:738</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/connectionpool.go#L247">connectionpool.go:247</a></p><p>Locks first, then the choice itself.</p></li><li><p><strong>Tests.</strong> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/conn_test.go#L1681">conn_test.go:1681</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/conn_test.go#L1004">conn_test.go:1004</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/session_unit_test.go#L115">session_unit_test.go:115</a> <a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/blob/b3e5c0b088462ff62d2c35256e4934c993a23754/topology_test.go#L264">topology_test.go:264</a></p><p>Each covers one of the invariants below.</p></li></ol>
 </section>
-
+<section id="checks">
+<h2>8. Reviewer checkpoints and invariants</h2>
+<details class="wave" open><summary><span class="n">Check 1</span><span>Buffer ownership</span></summary><div class="body"><ul><li>Can a buffer go back to the pool while a framer, an iterator or a <code>RawBytes</code> value still refers to it?</li><li>Are pooled buffers returned once, and is dropping one on an error path harmless?</li><li>A frame that shares the segment's buffer keeps up to four times its own size alive. Is that bound right for applications that keep many iterators?</li><li><code>readFrame</code> can now point at a buffer it doesn't own. Does any later code write into it or append to it?</li><li>How large can buffers in the pools get, and does anything limit them?</li></ul><label class="done"><input type="checkbox" data-check="cep57-go-final-1"> Reviewed</label></div></details><details class="wave" open><summary><span class="n">Check 2</span><span>Wire format</span></summary><div class="body"><ul><li>Are segments identical in meaning to the old ones, for payloads of 0, 131,071 and 131,072 bytes, and for data that doesn't compress?</li><li>Is each checksum verified before any byte it covers is used?</li><li>What happens if the first segment of a split message is shorter than a frame header?</li><li>Does every framing error close the connection?</li></ul><label class="done"><input type="checkbox" data-check="cep57-go-final-2"> Reviewed</label></div></details><details class="wave" open><summary><span class="n">Check 3</span><span>Writes</span></summary><div class="body"><ul><li>Is the stored error read and written only under the semaphore, or only by the flusher goroutine?</li><li>Can a deadline that fails to be set make a healthy connection unusable for good?</li><li>After a failed write, is the connection closed soon, so that the pool replaces it?</li></ul><label class="done"><input type="checkbox" data-check="cep57-go-final-3"> Reviewed</label></div></details><details class="wave" open><summary><span class="n">Check 4</span><span>Scanning</span></summary><div class="body"><ul><li>Do the types in the fast path behave exactly as before for null, for empty values, and for types with a custom <code>UnmarshalCQL</code>?</li><li>Does a scan with too few or too many destinations around a tuple still report an error?</li><li>After a failed <code>Scan</code>, are the position and the error the same as before the change?</li></ul><label class="done"><input type="checkbox" data-check="cep57-go-final-4"> Reviewed</label></div></details><details class="wave" open><summary><span class="n">Check 5</span><span>Routing</span></summary><div class="body"><ul><li>Does the replica order match the server's for more replicas than racks, for racks of unequal size, and for a datacenter with fewer hosts than its replication factor?</li><li><code>addReplicas</code> publishes a new metadata value. Is any map changed after it was published?</li><li>Is there a lock order between the policy's mutex, the schema and the pool that could deadlock?</li><li>With <code>DoNotShuffleReplicas</code>, the less-busy option can send conditional writes of a partition to different first replicas. Is the documentation clear enough?</li></ul><label class="done"><input type="checkbox" data-check="cep57-go-final-5"> Reviewed</label></div></details>
+</section>
 <footer>
-<p>Links point to <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver"><code>JeremiahDJordan/cassandra-gocql-driver</code></a>. Return to the <a href="../index.html">CEP-57 server review guide</a>.</p>
+<p>Source links point to <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/b3e5c0b088462ff62d2c35256e4934c993a23754"><code>JeremiahDJordan/cassandra-gocql-driver</code> at <code>b3e5c0b088462ff62d2c35256e4934c993a23754</code></a>. The server side is in the <a href="../index.html">CEP-57 design and review guide</a>.</p>
 </footer>
 </main>
 </div>
