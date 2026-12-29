@@ -833,6 +833,7 @@ footer {
 pre.cql { margin: 10px 0 0; padding: 12px 14px; overflow-x: auto; background: var(--code-bg); border: 1px solid var(--line); border-radius: 7px; font: 500 12.8px/1.6 var(--font-mono); color: var(--fg); }
 pre.cql code { background: none; border: 0; padding: 0; font: inherit; color: inherit; }
 @media (min-width: 900px) { .tbl td code { white-space: nowrap; } }
+.src { max-width: none; overflow-wrap: anywhere; }
 .state { margin: 10px 0 0; font-size: 14px; color: var(--fg-2); }
 </style>
 </head>
@@ -868,6 +869,7 @@ pre.cql code { background: none; border: 0; padding: 0; font: inherit; color: in
     <li><a class="s" href="#window-scorer">Ranked text search</a></li>
     <li><a class="s" href="#storage-integrity">Reading and checking pages</a></li>
     <li><a class="s" href="#compaction-lifecycle">Compaction and failure handling</a></li>
+    <li><a class="s" href="#changes">Changes since the last update</a></li>
   </ol>
 </nav>
 
@@ -882,7 +884,7 @@ pre.cql code { background: none; border: 0; padding: 0; font: inherit; color: in
   <header id="overview">
     <h1>Cassandra JSON index: architecture and file formats</h1>
     <p class="lead">The JSON index of Cassandra covers the fields of JSON documents that are stored in a <code>text</code> column. Each SSTable has its own index, and each memtable keeps an index in memory. Follow a document from a write through a flush, see how queries find matching rows, or explore the files byte by byte.</p>
-    <p class="state">This page describes the code of commit <a href="https://github.com/JeremiahDJordan/cassandra/commit/92c1194d4bc1b92e282a5241c88219b2097ca7f4"><code>92c1194d4bc</code></a> of 28 December 2026, on the public branch <a href="https://github.com/JeremiahDJordan/cassandra/tree/json-search"><code>json-search</code></a>. Page updated on 28 December 2026.</p>
+    <p class="state">This page describes the code of commit <a href="https://github.com/JeremiahDJordan/cassandra/commit/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83"><code>3e7f5f648f8</code></a> of 28 December 2026, on the public branch <a href="https://github.com/JeremiahDJordan/cassandra/tree/json-search"><code>json-search</code></a>. Page updated on 29 December 2026. <a href="#changes">What changed since the last update</a> is at the end.</p>
   </header>
 
   <div class="callout ok" id="use">
@@ -1291,7 +1293,7 @@ WHERE expr(by_book, '{"filter":{"tags":"river","price":{"$lt":20}}}');</code></p
       </thead>
       <tbody>
         <tr><td><code>pattern_paths</code></td><td>Files</td><td>Adds a key for each three characters in a row of the strings at these paths. They help <code>$like</code> patterns that begin with a wildcard. <code>$fuzzy</code> doesn't use them. The paths are recorded in <code>SegmentHead</code>.</td></tr>
-        <tr><td><code>text_paths</code></td><td>Files</td><td>Cuts the strings at these paths into words for <code>$match</code> and ranked search, and adds <code>TextWords.db</code>, <code>TextRows.db</code> and <code>TextLengths.db</code>. An index can have 64 text fields, with those for typing.</td></tr>
+        <tr><td><code>text_paths</code></td><td>Files</td><td>Cuts the strings at these paths into words of up to 1,024 bytes for <code>$match</code> and ranked search, and adds <code>TextWords.db</code>, <code>TextRows.db</code> and <code>TextLengths.db</code>. An index can have 64 text fields, with those for typing.</td></tr>
         <tr><td><code>typing_paths</code></td><td>Files</td><td>Some of the <code>text_paths</code>. Each gets a second field with the words in lower case and not stemmed, for a search with the start of a word. The <code>standard</code> analyzer needs no second field.</td></tr>
         <tr><td><code>index_analyzer</code></td><td>Files</td><td>How the texts are cut into words. The default is <code>standard</code>. A segment records a hash of the paths and this analyzer.</td></tr>
         <tr><td><code>query_analyzer</code></td><td>Queries</td><td>How the words of a query are cut. The default is the index analyzer.</td></tr>
@@ -1325,6 +1327,8 @@ WHERE expr(by_book, '{"filter":{"tags":"river","price":{"$lt":20}}}');</code></p
     <p style="margin-top:8px;">Numbers that cannot be represented use <code>0xFFFFFFFFFFFFFFFF</code> and sort after finite numbers.</p>
     <p class="note" style="margin-top:8px; max-width:none;"><strong>Reference formula:</strong> 8 big-endian bytes of <code>NumericUtils.doubleToSortableLong(floorToDouble(canonical)) ^ Long.MIN_VALUE</code>, plus 8 big-endian bytes of <code>value ^ Long.MIN_VALUE</code> for a 64-bit integer with <code>|n| &ge; 2^53</code>.</p>
   </div>
+
+  <p class="note src">In the code: <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/json/model/DocumentLimits.java"><code>DocumentLimits</code></a>, <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/disk/json/SegmentKeys.java"><code>SegmentKeys</code></a>, <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/json/model/Encodings.java"><code>Encodings</code></a></p>
 
   <h2 id="planning">How Cassandra chooses which filters to run</h2>
   <p>Suppose one condition matches five rows and another one has a long <code>$in</code> list. Then it can take less time to read the five rows and test their documents than to look up the whole list.</p>
@@ -1368,6 +1372,8 @@ WHERE expr(by_book, '{"filter":{"tags":"river","price":{"$lt":20}}}');</code></p
     </div>
   </div>
 
+  <p class="note src">In the code: <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/json/ConditionChoice.java"><code>ConditionChoice</code></a></p>
+
   <h2 id="vectors">Clustered tables and vector search</h2>
   <p>In a table with clustering columns, each row has its own document. Such a table needs the setting <code>-Dcassandra.index.json.named_partitions=true</code> on every node, which is off by default. Every query with the JSON index then has to name its partitions, with <code>=</code> or <code>IN</code> for each column of the partition key.</p>
   <p>A vector search uses a second index, an ordinary SAI index on a <code>vector</code> column of the same table. The filter goes into <code>expr()</code> and the vector into <code>ORDER BY</code>:</p>
@@ -1376,8 +1382,9 @@ CREATE CUSTOM INDEX by_embedding ON books (embedding) USING 'StorageAttachedInde
 
 SELECT id, doc FROM books WHERE expr(by_book, ?)
 ORDER BY embedding ANN OF ? LIMIT 10;</code></pre>
-  <p style="margin-top:14px;">The first value is the JSON expression with the filter, or <code>'{}'</code> for all documents. The second value is the vector. A driver can bind both. The expression can also have the vector itself, as <code>"sort": {"$vector": …}</code> with an array of numbers or a <code>$binary</code> value. Both forms run the same search, and a query can only have one of them.</p>
+  <p style="margin-top:14px;">The first value is the JSON expression with the filter, or <code>'{}'</code> for all documents. The second value is the vector. A driver can bind both, and also the number of candidates, with <code>WITH ann_options = {'rerank_k': ?}</code> after the <code>LIMIT</code>. The expression can also have the vector itself, as <code>"sort": {"$vector": …}</code> with an array of numbers or a <code>$binary</code> value. Both forms run the same search, and a query can only have one of them.</p>
   <p>The two indexes have only the primary keys in common, because the document and the vector of a row can be in different SSTables. Cassandra therefore joins their results by primary key. The order of the final rows doesn't depend on the scores in the vector index. These only say which row to read next, and Cassandra computes the similarity from the vector in the row.</p>
+  <p>A node searches the segments of the vector index one after the other. For compressed vectors, the segments with the same compression share a cutoff. It comes from the best approximate scores found so far, so a later segment has fewer full vectors to compare. The cutoff is an approximation, and <code>cassandra.sai.rerank_floor=false</code> turns it off. Segments with fused graphs don't use it.</p>
 
   <div class="two-col">
     <div class="mini-card">
@@ -1401,6 +1408,8 @@ ORDER BY embedding ANN OF ? LIMIT 10;</code></pre>
     </div>
   </div>
   <p class="note" style="max-width:none;">On a table with clustering columns, a query with the JSON index can't use the path <code>_id</code>, restrict the clustering columns, or have <code>DISTINCT</code>, <code>GROUP BY</code> or <code>PER PARTITION LIMIT</code>.</p>
+
+  <p class="note src">In the code: <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/json/vector/VectorEntries.java"><code>VectorEntries</code></a>, <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/json/search/NearestInPartitions.java"><code>NearestInPartitions</code></a></p>
 
   <h2 id="components">File names and rebuilds</h2>
   <p>JSON index files follow SAI's naming convention. The version in the name is the one that SAI uses for new indexes of the keyspace. The JSON index has a format version of its own, which is in <code>JsonMeta.db</code>.</p>
@@ -1427,6 +1436,8 @@ ORDER BY embedding ANN OF ? LIMIT 10;</code></pre>
       </tbody>
     </table>
   </div>
+
+  <p class="note src">In the code: <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/json/JsonComponents.java"><code>JsonComponents</code></a></p>
 
   <h2 id="meta-checksums"><code>JsonMeta.db</code> and page checksums</h2>
   <p><code>JsonMeta.db</code> has the head of the segment, all checksums and the small lookup tables in one file. The head has what Cassandra needs to open the segment, also the lengths of the other files. The lookup tables are read when a query needs them.</p>
@@ -1530,6 +1541,8 @@ ORDER BY embedding ANN OF ? LIMIT 10;</code></pre>
     </div>
     <div class="inspector" id="ins-meta"></div>
   </figure>
+
+  <p class="note src">In the code: <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/disk/json/MetaWriter.java"><code>MetaWriter</code></a>, <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/disk/json/SegmentHead.java"><code>SegmentHead</code></a>, <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/disk/json/PageChecksums.java"><code>PageChecksums</code></a></p>
 
   <h2 id="keys-blocks"><code>Keys.db</code> blocks and key-only compression</h2>
   <p>A query for a range of values needs the keys only where the range starts and ends. In the blocks between, every key matches, so Cassandra can take the row references without looking at the keys.</p>
@@ -1655,6 +1668,8 @@ ORDER BY embedding ANN OF ? LIMIT 10;</code></pre>
     <div class="inspector" id="ins-keys"></div>
   </figure>
 
+  <p class="note src">In the code: <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/disk/json/SegmentWriter.java"><code>SegmentWriter</code></a>, <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/disk/json/KeyBlockWriter.java"><code>KeyBlockWriter</code></a></p>
+
   <h2 id="rows-ranks"><code>Rows.db</code> and <code>Ranks.db</code></h2>
   <p><code>Rows.db</code> has the rows of the keys with more than 16 rows, in blocks of 256 bytes. A key that all documents have needs no list of its own, because the list of all documents is there once.</p>
   <p>Each block stores its first row ID and the gaps between subsequent IDs. A small set of bookmarks in <code>Keys.db</code> helps Cassandra find the right block without scanning the whole list.</p>
@@ -1715,6 +1730,8 @@ ORDER BY embedding ANN OF ? LIMIT 10;</code></pre>
     </div>
     <div class="inspector" id="ins-rows"></div>
   </figure>
+
+  <p class="note src">In the code: <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/disk/json/RowListWriter.java"><code>RowListWriter</code></a>, <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/disk/json/SegmentWriter.java"><code>SegmentWriter</code></a></p>
 
   <h2 id="rowkeys"><code>RowKeys.db</code> and <code>WholeKey</code></h2>
   <p><code>RowKeys.db</code> leads from each row of the segment back to its primary key. It also has the write time of the document and a hash of six bytes. The rows are in pages of 4,096 bytes. Only a page with a very long key is longer, by whole pages. The first page of the file has just the file header.</p>
@@ -1827,6 +1844,8 @@ ORDER BY embedding ANN OF ? LIMIT 10;</code></pre>
     <div class="inspector" id="ins-rk"></div>
   </figure>
 
+  <p class="note src">In the code: <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/disk/json/RowKeysWriter.java"><code>RowKeysWriter</code></a>, <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/disk/json/WholeKey.java"><code>WholeKey</code></a></p>
+
   <h2 id="text-files">Text files</h2>
   <p>With <code>text_paths</code>, Cassandra cuts the strings at these paths into words. For each word it stores the rows that have it and how often each text has it, and for each text its length. The files hold the words of all text paths together. Each word has the number of its path in front of it.</p>
   <p>There are three files of their own and two small parts of <code>JsonMeta.db</code>. The blocks of words and the lists of rows are formats of SAI's own code. No file has a format of Lucene. The analyzers that cut a text into words come from there, and so does the way to write a length in one byte. A memtable keeps its words in memory in another form, until a flush writes these files.</p>
@@ -1892,6 +1911,8 @@ ORDER BY embedding ANN OF ? LIMIT 10;</code></pre>
     </div>
     <div class="inspector" id="ins-text"></div>
   </figure>
+
+  <p class="note src">In the code: <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/json/text/TextWordsWriter.java"><code>TextWordsWriter</code></a>, <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/json/text/TextLengths.java"><code>TextLengths</code></a></p>
 
   <h2 id="window-scorer">Ranked text search</h2>
   <p>A search with <code>$search</code> gives each matching text a score with BM25, the usual formula for ranked text. It depends on how rare a word is, how often the text has it and how long the text is. The score of a row is the sum over the words of the query. If several paths have a word, or it has several forms, the best one counts.</p>
@@ -2005,6 +2026,8 @@ ORDER BY embedding ANN OF ? LIMIT 10;</code></pre>
     </div>
   </div>
 
+  <p class="note src">In the code: <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/json/text/TextSearch.java"><code>TextSearch</code></a>, <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/json/text/WindowScorer.java"><code>WindowScorer</code></a></p>
+
   <h2 id="storage-integrity">Reading and checking pages</h2>
   <p>Cassandra compares every page of 4 KiB with its CRC32 before a search uses it. How that works depends on how the files are read. The setting <code>cassandra.index.json.mapped</code> decides it for the files without words. The files with the words follow <code>disk_access_mode</code>.</p>
   <p><strong>Memory-mapped files.</strong> This is the default for the files without words. A page is compared when it is used for the first time after the file was opened. One bit for each page remembers that. If its checksum doesn't match, the file counts as damaged.</p>
@@ -2015,6 +2038,8 @@ ORDER BY embedding ANN OF ? LIMIT 10;</code></pre>
     <p><strong>Reads ahead.</strong> With the chunk cache, a search asks for the pages that are missing before it needs them, together with their checksums, and in several segments at the same time. Pages of one file that are near each other, with a gap of at most 32 KiB (<code>MAX_GAP</code>), can be read at once. What isn't there in time is read when the search needs it. One search never has more than a 64th of the cache on its way.</p>
     <p style="margin-top:8px;"><strong>Files never change.</strong> No file of a segment is changed after it was written. <code>nodetool verify -f</code> compares the checksums of whole files, also those with the words. The quick mode leaves that out.</p>
   </div>
+
+  <p class="note src">In the code: <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/io/util/CheckedMmapRebufferer.java"><code>CheckedMmapRebufferer</code></a>, <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/io/util/CheckedChunkReader.java"><code>CheckedChunkReader</code></a></p>
 
   <h2 id="compaction-lifecycle">Compaction and failure handling</h2>
   <p>During compaction, Cassandra checks whether each surviving document already has an index entry. It compares the primary key, write timestamp and six-byte document hash. A match lets Cassandra reuse the entry without parsing the JSON again.</p>
@@ -2090,8 +2115,28 @@ ORDER BY embedding ANN OF ? LIMIT 10;</code></pre>
     </table>
   </div>
 
+  <p class="note src">In the code: <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/disk/json/SegmentMerge.java"><code>SegmentMerge</code></a>, <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/json/SSTableSegments.java"><code>SSTableSegments</code></a></p>
+
+  <h2 id="changes">Changes since the last update</h2>
+  <p>The last update of this page described commit <a href="https://github.com/JeremiahDJordan/cassandra/commit/92c1194d4bc1b92e282a5241c88219b2097ca7f4"><code>92c1194d4bc</code></a>. This one describes <a href="https://github.com/JeremiahDJordan/cassandra/commit/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83"><code>3e7f5f648f8</code></a> (<a href="https://github.com/JeremiahDJordan/cassandra/compare/92c1194d4bc1b92e282a5241c88219b2097ca7f4...3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83">all changes</a>, <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/NEWS.txt">NEWS.txt</a>). The file formats of the JSON index are the same in both.</p>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Change</th><th>What it means</th><th>Code</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Bound ANN options</strong></td><td>A <code>SELECT</code> can have bind markers for <code>rerank_k</code> (int) and <code>use_pruning</code> (boolean) in <code>WITH ann_options</code>. An unset value leaves the option out, and null is refused. A query on a JSON index takes <code>rerank_k</code> but not <code>use_pruning</code>.</td><td><a href="https://github.com/JeremiahDJordan/cassandra/commit/9f942183889a0eed9063bcd266e3fd8cbfa249ef"><code>9f942183889</code></a> <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/cql3/statements/SelectOptions.java"><code>SelectOptions</code></a></td></tr>
+        <tr><td><strong>Size of a sorted page</strong></td><td>A page of a sorted query stops when its rows pass <code>page_weight_fail_threshold</code>, as in other queries. The next page goes on from there. A vector query, a query without pages or one with a <code>LIMIT</code> below the page size returns fewer rows then.</td><td><a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/json/search/SortedQueryPager.java"><code>SortedQueryPager</code></a></td></tr>
+        <tr><td><strong>Long words</strong></td><td>Words of more than 1,024 bytes still aren't indexed. A write with such a word now returns a warning.</td><td><a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/json/text/TextPaths.java"><code>TextPaths</code></a> <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/json/JsonIndex.java"><code>JsonIndex</code></a></td></tr>
+        <tr><td><strong>Number of indexes</strong></td><td>JSON indexes count together with SAI indexes for <code>sai_indexes_per_table</code> and <code>sai_indexes_total</code>.</td><td><a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/NEWS.txt">NEWS.txt</a></td></tr>
+        <tr><td><strong>Import</strong></td><td>A <code>nodetool import</code> that requires index files also checks those of JSON indexes.</td><td><a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/json/JsonIndexGroup.java"><code>JsonIndexGroup</code></a> <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/json/JsonComponents.java"><code>JsonComponents</code></a></td></tr>
+        <tr><td><strong>Transaction logs</strong></td><td>In the storage compatibility modes <code>UPGRADING</code> and <code>NONE</code>, the time that a log has for an SSTable leaves out its index files and its table of contents, because an index build can write them later. The other modes keep the old form of the log, so that an earlier version can read it.</td><td><a href="https://github.com/JeremiahDJordan/cassandra/commit/897d6cde8fc94bfaeb8139a27ff38bf3def57dcc"><code>897d6cde8fc</code></a> <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/db/lifecycle/LogRecord.java"><code>LogRecord</code></a></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note" style="max-width:none;"><strong>Going back to an earlier 5.0 release:</strong> if a node stopped during a compaction in <code>UPGRADING</code> or <code>NONE</code>, that release can refuse to start with the logs it finds. Stop the node and look for files named <code>*_txn_*.log</code> in its data directories. If there are any, run <code>sstableutil --cleanup &lt;keyspace&gt; &lt;table&gt;</code> of this version first.</p>
+  <p class="note" style="max-width:none;"><strong>New on this page, but not new in the code:</strong> the cutoff that vector segments share (<a href="https://github.com/JeremiahDJordan/cassandra/commit/cefe20695bbc2ce8d1928748bb4c25fc11a202a3"><code>cefe20695bb</code></a>, <a href="https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/disk/vector/RerankFloor.java"><code>RerankFloor</code></a>).</p>
+
   <footer>
-    JSON index of Cassandra, as in commit 92c1194d4bc of 28 December 2026. For how to use it, see the <a href="https://jeremiahdjordan.github.io/json-search-examples/">user guide</a>. How the design was chosen is on <a href="../#json-index-history">four older pages</a>.
+    JSON index of Cassandra, as in commit <a href="https://github.com/JeremiahDJordan/cassandra/commit/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83">3e7f5f648f8</a> of 28 December 2026. For how to use it, see the <a href="https://jeremiahdjordan.github.io/json-search-examples/">user guide</a>. How the design was chosen is on <a href="../#json-index-history">four older pages</a>.
   </footer>
 </main>
 </div>

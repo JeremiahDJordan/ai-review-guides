@@ -4,9 +4,9 @@ Read it as a web page, with diagrams and byte layouts to click through:
 <https://jeremiahdjordan.github.io/ai-review-guides/json-index/>
 
 This page describes the code of commit
-[`92c1194d4bc`](https://github.com/JeremiahDJordan/cassandra/commit/92c1194d4bc1b92e282a5241c88219b2097ca7f4) of 28 December 2026,
-on the public branch [`json-search`](https://github.com/JeremiahDJordan/cassandra/tree/json-search). Page updated on 28 December
-2026.
+[`3e7f5f648f8`](https://github.com/JeremiahDJordan/cassandra/commit/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83) of 28 December 2026,
+on the public branch [`json-search`](https://github.com/JeremiahDJordan/cassandra/tree/json-search). Page updated on 29 December
+2026. [What changed since the last update](#changes-since-the-last-update) is at the end.
 
 ## Use the index
 
@@ -227,6 +227,8 @@ SELECT id, doc FROM books WHERE expr(by_book, ?)
 ORDER BY embedding ANN OF ? LIMIT 10;
 ```
 
+A driver can also bind the number of candidates, with `WITH ann_options = {'rerank_k': ?}` after the `LIMIT`.
+
 The expression can also have the vector itself, as `"sort": {"$vector": …}`. Both forms run the same search. A vector query needs a
 `LIMIT` of 1 to 1,000 and returns one page. The document and the vector of a row can be in different SSTables, so Cassandra joins the
 results of the two indexes by primary key.
@@ -241,6 +243,10 @@ The window is 8 x `LIMIT`, at least 150 and at most 1,000, or the number in `rer
 one by one. A search without the filter
 asks for more if the filter keeps few rows.
 
+A node searches the segments of the vector index one after the other. For compressed vectors, the segments with the same compression
+share a cutoff. It comes from the best approximate scores found so far, so a later segment has fewer full vectors to compare. The
+cutoff is an approximation, and `cassandra.sai.rerank_floor=false` turns it off. Segments with fused graphs don't use it.
+
 ## Checks and failures
 
 - **When are pages checked?** Before a search uses them. A page of a memory-mapped file is compared at its first use. A page that is
@@ -252,3 +258,26 @@ asks for more if the filter keeps few rows.
   merge can't be finished, the segments of the new SSTables are built from their documents.
 - **What happens to queries during a rebuild?** They finish with the files they started with. These files stay until then, so leave
   room for both.
+
+## Changes since the last update
+
+The last update described commit [`92c1194d4bc`](https://github.com/JeremiahDJordan/cassandra/commit/92c1194d4bc1b92e282a5241c88219b2097ca7f4).
+This one describes [`3e7f5f648f8`](https://github.com/JeremiahDJordan/cassandra/commit/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83)
+([all changes](https://github.com/JeremiahDJordan/cassandra/compare/92c1194d4bc1b92e282a5241c88219b2097ca7f4...3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83),
+[NEWS.txt](https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/NEWS.txt)). The file formats of the JSON index are the same in both.
+
+| Change | What it means | Code |
+|---|---|---|
+| Bound ANN options | A `SELECT` can have bind markers for `rerank_k` (int) and `use_pruning` (boolean) in `WITH ann_options`. An unset value leaves the option out, and null is refused. A query on a JSON index takes `rerank_k` but not `use_pruning` | [`9f942183889`](https://github.com/JeremiahDJordan/cassandra/commit/9f942183889a0eed9063bcd266e3fd8cbfa249ef), [`SelectOptions`](https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/cql3/statements/SelectOptions.java) |
+| Size of a sorted page | A page of a sorted query stops when its rows pass `page_weight_fail_threshold`, as in other queries. The next page goes on from there. A vector query, a query without pages or one with a `LIMIT` below the page size returns fewer rows then | [`SortedQueryPager`](https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/json/search/SortedQueryPager.java) |
+| Long words | Words of more than 1,024 bytes still aren't indexed. A write with such a word now returns a warning | [`TextPaths`](https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/json/text/TextPaths.java), [`JsonIndex`](https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/json/JsonIndex.java) |
+| Number of indexes | JSON indexes count together with SAI indexes for `sai_indexes_per_table` and `sai_indexes_total` | [NEWS.txt](https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/NEWS.txt) |
+| Import | A `nodetool import` that requires index files also checks those of JSON indexes | [`JsonIndexGroup`](https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/json/JsonIndexGroup.java), [`JsonComponents`](https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/json/JsonComponents.java) |
+| Transaction logs | In the storage compatibility modes `UPGRADING` and `NONE`, the time that a log has for an SSTable leaves out its index files and its table of contents, because an index build can write them later. The other modes keep the old form of the log, so that an earlier version can read it | [`897d6cde8fc`](https://github.com/JeremiahDJordan/cassandra/commit/897d6cde8fc94bfaeb8139a27ff38bf3def57dcc), [`LogRecord`](https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/db/lifecycle/LogRecord.java) |
+
+**Going back to an earlier 5.0 release:** if a node stopped during a compaction in `UPGRADING` or `NONE`, that release can refuse to
+start with the logs it finds. Stop the node and look for files named `*_txn_*.log` in its data directories. If there are any, run
+`sstableutil --cleanup <keyspace> <table>` of this version first.
+
+**New on this page, but not new in the code:** the cutoff that vector segments share
+([`cefe20695bb`](https://github.com/JeremiahDJordan/cassandra/commit/cefe20695bbc2ce8d1928748bb4c25fc11a202a3), [`RerankFloor`](https://github.com/JeremiahDJordan/cassandra/blob/3e7f5f648f882c9e3b45b1a11ffe4a16d3f30c83/src/java/org/apache/cassandra/index/sai/disk/vector/RerankFloor.java)).
