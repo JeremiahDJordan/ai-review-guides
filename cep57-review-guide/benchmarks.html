@@ -95,7 +95,7 @@ section+section{border-top:1px solid var(--line)}
 
 .tbl{width:100%;border-collapse:collapse;font-size:.87rem;margin:.8em 0 1.2em}
 .tbl th,.tbl td{text-align:left;vertical-align:top;padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}
-.tbl th{font-size:.73rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;white-space:nowrap}
+.tbl th{font-size:.73rem;text-transform:none;letter-spacing:.06em;color:var(--muted);font-weight:600;white-space:nowrap}
 .tbl th.num,.tbl td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tbl td.nowrap{white-space:nowrap}
 .tbl td.good{color:var(--trie);font-weight:600}
@@ -173,10 +173,10 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 </script>
 
 <header class="top"><div class="top-in">
-  <div class="brand"><a href="index.html">&larr; CEP-57</a> <span>/ benchmarks</span></div>
-  <nav class="drv-nav" aria-label="Guide navigation">
+  <div class="brand"><a href="index.html">CEP-57</a> <span>benchmarks</span></div>
+  <nav class="drv-nav" aria-label="Guides">
     <a href="index.html">Server guide</a>
-    <a href="benchmarks.html" class="cur">Benchmarks</a>
+    <a href="benchmarks.html" class="cur" aria-current="page">Benchmarks</a>
     <a href="drivers/java-driver.html">Java</a>
     <a href="drivers/scylla-rust-driver.html">Rust</a>
     <a href="drivers/python-driver.html">Python</a>
@@ -189,20 +189,20 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 
 <div class="layout">
 <nav class="toc" aria-label="Contents">
-  <div class="toc-title">On this page</div>
+  <div class="toc-title">Contents</div>
   <ol id="toc-list">
     <li><a href="#overview">Overview and rules</a></li>
-    <li><a href="#ladder">1. Feature-ablation ladder</a></li>
+    <li><a href="#ladder">1. One feature at a time</a></li>
     <li><a href="#e2e">2. End-to-end KV and timeseries</a></li>
     <li><a href="#sstable">3. SSTable reads and compaction</a></li>
     <li><a href="#compaction-study">4. Compaction study and chunk sweep</a></li>
     <li><a href="#protocol-v5">5. Protocol V4/V5 and drivers</a></li>
   </ol>
   <div class="toc-sep"></div>
-  <div class="toc-title">Review guides</div>
+  <div class="toc-title">Guides</div>
   <ol>
-    <li><a href="index.html">&larr; CEP-57 server guide</a></li>
-    <li><a href="benchmarks.html" class="on">Benchmarks</a></li>
+    <li><a href="index.html">Server guide</a></li>
+    <li><a href="benchmarks.html" class="on" aria-current="page">Benchmarks</a></li>
     <li><a href="drivers/java-driver.html">Java driver</a></li>
     <li><a href="drivers/scylla-rust-driver.html">Rust driver</a></li>
     <li><a href="drivers/python-driver.html">Python driver</a></li>
@@ -215,17 +215,17 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <details class="toc-m"><summary>Contents</summary><ol id="toc-m-list"></ol></details>
 
 <section id="overview" style="padding-top:8px">
-<p class="kicker">Apache Cassandra &middot; CEP-57 &middot; Synthetic Benchmark Results</p>
-<h1>CEP-57 Benchmarks</h1>
-<p class="lede">Verified measurements across synthetic Apache Cassandra schemas, comparing BTI against trie SSTables, the direct trie read path, native protocol <code>TRIE_FORMAT=1</code>, and protocol V5 driver improvements.</p>
+<p class="kicker">Apache Cassandra &middot; CEP-57 &middot; synthetic benchmarks</p>
+<h1>CEP-57 benchmarks</h1>
+<p class="lede">What the <code>trie</code> SSTable format, the trie read path, <code>TRIE_FORMAT=1</code> and the driver changes do to throughput, latency, CPU and allocation, measured on synthetic Cassandra workloads.</p>
 
 <div class="note ok">
-<p><strong>Measurement discipline.</strong> Every table and figure on this page uses synthetic Apache Cassandra workloads and states its exact host, commit SHA or snapshot tag, start count, and observed spread (min&ndash;max range, per-start values, or paired standard error). Measurements from different hosts or commits are never mixed inside one comparison table.</p>
+<p><strong>How to read this page.</strong> Every table names its host and build, how often each case was run, and the spread. The spread is a range, the values of the single runs, or a standard error. Results of different hosts or builds are never combined in one comparison. Apart from section 1, the measurements are from builds before the commit that the <a href="index.html">server guide</a> describes.</p>
 </div>
 
 <div class="kpi-grid">
   <div class="kpi">
-    <div class="val">124&times;</div>
+    <div class="val">123&times;</div>
     <div class="lbl">Direct <code>m['k']</code> lookup</div>
     <div class="sub"><code>bigorig</code> CL ONE: 5.45 &micro;s vs 672.9 &micro;s BTI (x86-64 host A, <code>a0ca86ec1dd</code>)</div>
   </div>
@@ -249,30 +249,30 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 
 <!-- ======================== SECTION 1 ======================== -->
 <section id="ladder">
-<h2>1. Feature-ablation ladder</h2>
+<h2>1. One feature at a time</h2>
 <div class="note warn">
-<p><strong>Running now on x86-64 host B (3 starts per arm; results will replace this placeholder once complete).</strong> This ladder isolates each CEP-57 layer one switch at a time on identical hardware and XFS storage so reviewers can see the contribution of trie SSTables, the direct trie read path, <code>TRIE_FORMAT=1</code>, and async native-transport completion separately.</p>
+<p><strong>This measurement is not finished.</strong> The table shows what is compared, and the results will be added. Each step turns on one more part of CEP-57 on the same hardware, so the effect of each part can be seen by itself.</p>
 </div>
 
 <div class="meta-bar">
   <span class="m-item"><strong>Status</strong> <span class="pill rows">In progress</span></span>
   <span class="m-item"><strong>Host</strong> x86-64 host B (XFS)</span>
-  <span class="m-item"><strong>Ladder commit</strong> <code>datastax/cep57-next-5.0stack</code> @ <code>3e590ad2ec3</code></span>
+  <span class="m-item"><strong>Commit</strong> <code>datastax/cep57-next-5.0stack</code> @ <code>3e590ad2ec3</code></span>
   <span class="m-item"><strong>Async commit</strong> <code>datastax/cep57-next-5.0stack-async</code> @ <code>e8c856a306a</code></span>
-  <span class="m-item"><strong>Replicates</strong> 3 starts per arm</span>
+  <span class="m-item"><strong>Replicates</strong> 3 starts per case</span>
 </div>
 
 <figure class="fig">
 <div class="fig-h">
-  <div class="fig-t">Figure 1. Four-arm feature-ablation ladder and RF=3 async comparison<small>Each arm enables exactly one additional CEP-57 capability on top of the previous arm</small></div>
+  <div class="fig-t">Figure 1. Four steps from <code>bti</code> to <code>TRIE_FORMAT=1</code>, and asynchronous completion at RF=3<small>Each step turns on one more CEP-57 feature</small></div>
 </div>
 <div class="svg-scroll">
-<svg viewBox="0 0 780 232" role="img" aria-label="Four-arm CEP-57 ablation ladder diagram plus RF=3 async completion comparison">
+<svg viewBox="0 0 780 232" role="img" aria-label="Four steps that each turn on one more part of CEP-57, and a separate comparison of asynchronous completion at RF=3">
   <!-- Main 4-arm ladder -->
-  <text x="14" y="20" font-size="11" font-weight="650" class="t-m">MAIN LADDER &middot; datastax/cep57-next-5.0stack @ 3e590ad2ec3 (3 starts / arm)</text>
+  <text x="14" y="20" font-size="11" font-weight="650" class="t-m">FOUR STEPS &middot; datastax/cep57-next-5.0stack @ 3e590ad2ec3 (3 starts per case)</text>
 
   <rect x="14" y="32" width="174" height="92" rx="10" class="b-rows"/>
-  <text x="26" y="52" font-size="12" font-weight="700">Arm 1 &middot; BTI Baseline</text>
+  <text x="26" y="52" font-size="12" font-weight="700">Step 1 &middot; BTI Baseline</text>
   <text x="26" y="70" font-size="10.5" class="t-mono">sstable: bti</text>
   <text x="26" y="86" font-size="10.5" class="t-mono">trie_read_path: false</text>
   <text x="26" y="102" font-size="10.5" class="t-mono">trie_protocol: false</text>
@@ -282,7 +282,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
   <polygon points="205,74 212,78 205,82" fill="var(--muted)"/>
 
   <rect x="214" y="32" width="174" height="92" rx="10" class="box"/>
-  <text x="226" y="52" font-size="12" font-weight="700">Arm 2 &middot; + Trie SSTables</text>
+  <text x="226" y="52" font-size="12" font-weight="700">Step 2 &middot; + Trie SSTables</text>
   <text x="226" y="70" font-size="10.5" class="t-mono" fill="var(--trie)">sstable: trie</text>
   <text x="226" y="86" font-size="10.5" class="t-mono">trie_read_path: false</text>
   <text x="226" y="102" font-size="10.5" class="t-mono">trie_protocol: false</text>
@@ -292,7 +292,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
   <polygon points="405,74 412,78 405,82" fill="var(--muted)"/>
 
   <rect x="414" y="32" width="174" height="92" rx="10" class="b-trie"/>
-  <text x="426" y="52" font-size="12" font-weight="700">Arm 3 &middot; + Direct Read</text>
+  <text x="426" y="52" font-size="12" font-weight="700">Step 3 &middot; + Direct Read</text>
   <text x="426" y="70" font-size="10.5" class="t-mono">sstable: trie</text>
   <text x="426" y="86" font-size="10.5" class="t-mono">trie_read_path: true</text>
   <text x="426" y="102" font-size="10.5" class="t-mono">trie_protocol: false</text>
@@ -302,7 +302,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
   <polygon points="605,74 612,78 605,82" fill="var(--muted)"/>
 
   <rect x="614" y="32" width="152" height="92" rx="10" class="b-acc"/>
-  <text x="626" y="52" font-size="12" font-weight="700">Arm 4 &middot; + TRIE_FORMAT</text>
+  <text x="626" y="52" font-size="12" font-weight="700">Step 4 &middot; + Protocol</text>
   <text x="626" y="70" font-size="10.5" class="t-mono">sstable: trie</text>
   <text x="626" y="86" font-size="10.5" class="t-mono">trie_read_path: true</text>
   <text x="626" y="102" font-size="10.5" class="t-mono">trie_protocol: true</text>
@@ -310,46 +310,46 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 
   <!-- Separate RF=3 Async build comparison -->
   <line x1="14" y1="142" x2="766" y2="142" class="grid"/>
-  <text x="14" y="160" font-size="11" font-weight="650" class="t-m">SEPARATE RF=3 ASYNC COMPARISON &middot; datastax/cep57-next-5.0stack-async @ e8c856a306a (3 starts / arm)</text>
+  <text x="14" y="160" font-size="11" font-weight="650" class="t-m">SEPARATE RF=3 ASYNC COMPARISON &middot; datastax/cep57-next-5.0stack-async @ e8c856a306a (3 starts per case)</text>
 
   <rect x="14" y="170" width="352" height="52" rx="10" class="box"/>
-  <text x="26" y="191" font-size="12" font-weight="700">RF=3 Arm 4 (sync completion)</text>
+  <text x="26" y="191" font-size="12" font-weight="700">RF=3 Step 4 (sync completion)</text>
   <text x="26" y="209" font-size="10.5" class="t-mono">trie + trie_read_path + TRIE_FORMAT=1 (async flags false)</text>
 
   <path d="M368 196 L396 196" stroke="var(--muted)" stroke-width="1.6" fill="none"/>
   <polygon points="395,192 402,196 395,200" fill="var(--muted)"/>
 
   <rect x="404" y="170" width="362" height="52" rx="10" class="b-acc"/>
-  <text x="416" y="191" font-size="12" font-weight="700">RF=3 Arm 4 + Async Read &amp; Write Completion</text>
-  <text x="416" y="209" font-size="10.5" class="t-mono">+ native_transport_async_{read,write}_completion_enabled=true</text>
+  <text x="416" y="191" font-size="12" font-weight="700">RF=3 Step 4 + Async Read &amp; Write Completion</text>
+  <text x="416" y="209" font-size="10.5" class="t-mono">async read and write completion flags true</text>
 </svg>
 </div>
-<figcaption>Ablation matrix currently executing on x86-64 host B. The async completion pair runs on its own build (<code>e8c856a306a</code>) at RF=3 so its numbers are never mixed with the <code>3e590ad2ec3</code> ladder.</figcaption>
+<figcaption>The asynchronous pair runs on a build of its own (<code>e8c856a306a</code>) at RF=3, so its numbers are not compared with those of the four steps.</figcaption>
 </figure>
 
 <div class="tbl-wrap"><table class="tbl">
-<thead><tr><th>Arm</th><th>Build SHA</th><th>SSTable format</th><th><code>trie_read_path_enabled</code></th><th><code>trie_native_protocol_enabled</code></th><th>Wire &amp; transport</th><th>Status</th></tr></thead>
+<thead><tr><th>Step</th><th>Build SHA</th><th>SSTable format</th><th><code>trie_read_path_enabled</code></th><th><code>trie_native_protocol_enabled</code></th><th>Wire &amp; transport</th><th>Status</th></tr></thead>
 <tbody>
-<tr><td class="nowrap"><strong>Arm 1</strong> (BTI baseline)</td><td class="nowrap"><code>3e590ad2ec3</code></td><td><code>bti</code></td><td><code>false</code></td><td><code>false</code></td><td>Protocol V5</td><td><span class="pill rows">Running (3 starts)</span></td></tr>
-<tr><td class="nowrap"><strong>Arm 2</strong> (+ Trie SSTables)</td><td class="nowrap"><code>3e590ad2ec3</code></td><td><code>trie</code></td><td><code>false</code></td><td><code>false</code></td><td>Protocol V5</td><td><span class="pill rows">Running (3 starts)</span></td></tr>
-<tr><td class="nowrap"><strong>Arm 3</strong> (+ Direct Read Path)</td><td class="nowrap"><code>3e590ad2ec3</code></td><td><code>trie</code></td><td><code>true</code></td><td><code>false</code></td><td>Protocol V5</td><td><span class="pill rows">Running (3 starts)</span></td></tr>
-<tr><td class="nowrap"><strong>Arm 4</strong> (+ <code>TRIE_FORMAT=1</code>)</td><td class="nowrap"><code>3e590ad2ec3</code></td><td><code>trie</code></td><td><code>true</code></td><td><code>true</code></td><td>Protocol V5 + <code>TRIE_FORMAT=1</code></td><td><span class="pill rows">Running (3 starts)</span></td></tr>
-<tr><td class="nowrap"><strong>RF=3 Async A</strong> (sync Arm 4)</td><td class="nowrap"><code>e8c856a306a</code></td><td><code>trie</code></td><td><code>true</code></td><td><code>true</code></td><td>V5 + <code>TRIE_FORMAT=1</code>, async off</td><td><span class="pill rows">Running (3 starts)</span></td></tr>
-<tr><td class="nowrap"><strong>RF=3 Async B</strong> (+ async flags)</td><td class="nowrap"><code>e8c856a306a</code></td><td><code>trie</code></td><td><code>true</code></td><td><code>true</code></td><td>+ <code>native_transport_async_read_completion_enabled</code> &amp; <code>write</code></td><td><span class="pill rows">Running (3 starts)</span></td></tr>
+<tr><td class="nowrap"><strong>Step 1</strong> (BTI baseline)</td><td class="nowrap"><code>3e590ad2ec3</code></td><td><code>bti</code></td><td><code>false</code></td><td><code>false</code></td><td>Protocol V5</td><td><span class="pill rows">Running, 3 starts</span></td></tr>
+<tr><td class="nowrap"><strong>Step 2</strong> (+ Trie SSTables)</td><td class="nowrap"><code>3e590ad2ec3</code></td><td><code>trie</code></td><td><code>false</code></td><td><code>false</code></td><td>Protocol V5</td><td><span class="pill rows">Running, 3 starts</span></td></tr>
+<tr><td class="nowrap"><strong>Step 3</strong> (+ Direct Read Path)</td><td class="nowrap"><code>3e590ad2ec3</code></td><td><code>trie</code></td><td><code>true</code></td><td><code>false</code></td><td>Protocol V5</td><td><span class="pill rows">Running, 3 starts</span></td></tr>
+<tr><td class="nowrap"><strong>Step 4</strong> (+ <code>TRIE_FORMAT=1</code>)</td><td class="nowrap"><code>3e590ad2ec3</code></td><td><code>trie</code></td><td><code>true</code></td><td><code>true</code></td><td>Protocol V5 + <code>TRIE_FORMAT=1</code></td><td><span class="pill rows">Running, 3 starts</span></td></tr>
+<tr><td class="nowrap"><strong>RF=3 Async A</strong> (sync Step 4)</td><td class="nowrap"><code>e8c856a306a</code></td><td><code>trie</code></td><td><code>true</code></td><td><code>true</code></td><td>V5 + <code>TRIE_FORMAT=1</code>, async off</td><td><span class="pill rows">Running, 3 starts</span></td></tr>
+<tr><td class="nowrap"><strong>RF=3 Async B</strong> (+ async flags)</td><td class="nowrap"><code>e8c856a306a</code></td><td><code>trie</code></td><td><code>true</code></td><td><code>true</code></td><td>+ <code>native_transport_async_read_completion_enabled</code> &amp; <code>write</code></td><td><span class="pill rows">Running, 3 starts</span></td></tr>
 </tbody></table></div>
 </section>
 
 <!-- ======================== SECTION 2 ======================== -->
 <section id="e2e">
 <h2>2. End-to-end KV and timeseries queries plus write and GC</h2>
-<p>Single-node end-to-end benchmarks comparing BTI (<code>sstable: bti</code>, <code>trie_read_path_enabled: false</code>) against Trie SSTables plus the direct trie read path (<code>sstable: trie</code>, <code>trie_read_path_enabled: true</code>) on synthetic <code>kv</code> and <code>timeseries</code> tables without secondary indexes. Two builds (<code>5cae81d9264</code> and <code>86200abab2f</code>) were measured independently with 2 alternating server starts per arm. Every run completed with zero client errors and zero server log errors.</p>
+<p>One node, with BTI (<code>sstable: bti</code>, <code>trie_read_path_enabled: false</code>) compared to trie SSTables with the trie read path (<code>sstable: trie</code>, <code>trie_read_path_enabled: true</code>) on synthetic <code>kv</code> and <code>timeseries</code> tables without secondary indexes. The number after <code>r</code> in a workload name is the percentage of reads, so <code>kv-r0</code> only writes. Two builds were measured separately, with 2 alternating server starts for each format. No run had errors in the client or in the server log. &ldquo;Fixed-50&rdquo; is a fixed request rate, where &ldquo;max&rdquo; is as fast as the server goes.</p>
 
 <div class="meta-bar">
   <span class="m-item"><strong>Host</strong> x86-64 host A</span>
   <span class="m-item"><strong>Hardware</strong> 8 server threads (<code>0-3,16-19</code>), client on separate L3 (<code>12-15,28-31</code>), 32 GB container, 12 GB G1 heap</span>
   <span class="m-item"><strong>JVM / Config</strong> Temurin JDK 21.0.13.1, chunk cache 2,048 MiB, <code>disk_access_mode: standard</code>, UCS T4</span>
   <span class="m-item"><strong>Builds</strong> <code>5cae81d9264</code> (Build A) &amp; <code>86200abab2f</code> (Build B)</span>
-  <span class="m-item"><strong>Replicates</strong> 2 starts/arm (32 read/mixed runs, 8 write runs)</span>
+  <span class="m-item"><strong>Replicates</strong> 2 starts each (32 read/mixed runs, 8 write runs)</span>
 </div>
 
 <figure class="fig" id="fig-e2e">
@@ -488,13 +488,13 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
   </g>
 </svg>
 </div>
-<figcaption>Means of 2 alternating starts per arm on x86-64 host A. On read-heavy and timeseries workloads, Trie SSTables plus the direct trie read path deliver +3.6% to +5.6% higher peak throughput and 5% to 14.7% lower max-load p99 latency with non-overlapping per-start ranges.</figcaption>
+<figcaption>Means of 2 alternating starts each on x86-64 host A. With trie SSTables and the trie read path, <code>kv-r100</code> and both <code>timeseries</code> workloads have 3.6% to 5.6% more peak throughput and 5% to 14.7% lower p99 latency at full load, and the ranges of the starts do not overlap. <code>kv-r50</code> loses 1.4% to 1.6% of its throughput.</figcaption>
 </figure>
 
 <h3>Read and mixed workloads (per-start spreads)</h3>
 <p>Build A (<code>5cae81d9264</code>) and Build B (<code>86200abab2f</code>) are shown in separate tables below. Every cell lists both individual starts (<code>rep1 / rep2</code>) and notes whether the BTI and Trie ranges are separated (<code>apart</code>) or overlap.</p>
 
-<h4>Build A &middot; <code>5cae81d9264</code> (x86-64 host A, 2 starts/arm)</h4>
+<h4>Build A &middot; <code>5cae81d9264</code> (x86-64 host A, 2 starts each)</h4>
 <div class="tbl-wrap"><table class="tbl sortable">
 <thead><tr><th data-sort>Workload</th><th data-sort>Metric</th><th>BTI (rep1 / rep2)</th><th>Trie + Direct (rep1 / rep2)</th><th class="num" data-sort>Trie vs BTI</th><th>Separation</th></tr></thead>
 <tbody>
@@ -513,7 +513,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <tr><td><code>timeseries-r50</code></td><td>Max-load p99 (ms)</td><td class="mono">10.27 / 10.05</td><td class="mono">9.47 / 9.48</td><td class="num good">&minus;6.7%</td><td><span class="pill ok">apart</span></td></tr>
 </tbody></table></div>
 
-<h4>Build B &middot; <code>86200abab2f</code> (x86-64 host A, 2 starts/arm)</h4>
+<h4>Build B &middot; <code>86200abab2f</code> (x86-64 host A, 2 starts each)</h4>
 <div class="tbl-wrap"><table class="tbl sortable">
 <thead><tr><th data-sort>Workload</th><th data-sort>Metric</th><th>BTI (rep1 / rep2)</th><th>Trie + Direct (rep1 / rep2)</th><th class="num" data-sort>Trie vs BTI</th><th>Separation</th></tr></thead>
 <tbody>
@@ -533,7 +533,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 </tbody></table></div>
 
 <h3>Write-only <code>kv-r0</code> throughput, GC, compaction, and size</h3>
-<p>Sustained write benchmark (<code>kv-r0-single</code>, 2 starts/arm per build, x86-64 host A). Throughput matches BTI within 1%, while trie SSTables lower G1 mean GC pause times by about 19% at full load and 20% at fixed-50 rate across both builds, with zero pending compactions at the end of every run.</p>
+<p>Sustained write benchmark (2 starts each per build, x86-64 host A). Throughput matches BTI within 1%, while trie SSTables lower the mean G1 pause by 19% at full load, and by 24% and 19% at the fixed rate in the two builds. No compactions were pending at the end of a run.</p>
 
 <div class="tbl-wrap"><table class="tbl">
 <thead><tr><th>Metric (<code>kv-r0</code>)</th><th>Build A BTI (<code>5cae81d9264</code>)</th><th>Build A Trie (<code>5cae81d9264</code>)</th><th>Build B BTI (<code>86200abab2f</code>)</th><th>Build B Trie (<code>86200abab2f</code>)</th></tr></thead>
@@ -556,7 +556,8 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <!-- ======================== SECTION 3 ======================== -->
 <section id="sstable">
 <h2>3. BTI vs Trie SSTable reads and compaction across synthetic schemas</h2>
-<p>Isolated single-thread storage benchmarks on x86-64 host A (32 cores, 124 GB RAM, XFS, JDK 21.0.13) cover two commits in separate runs: the large-collection optimization run (<code>a0ca86ec1dd</code> vs <code>1ba92f4547b</code> and BTI) and the full x86 validation run (<code>1b3109fd2fe</code> vs <code>be461c01f0e</code> and BTI). Every compacted dataset passed 100% cell-by-cell and digest parity verification against BTI with zero differences.</p>
+<p>Isolated single-thread storage benchmarks on x86-64 host A (32 cores, 124 GB RAM, XFS, JDK 21.0.13) cover two commits in separate runs: the large-collection optimization run (<code>a0ca86ec1dd</code> vs <code>1ba92f4547b</code> and BTI) and the full x86 validation run (<code>1b3109fd2fe</code> vs <code>be461c01f0e</code> and BTI). Every compacted dataset was compared with BTI by cell and by digest, without differences.</p>
+<p>The datasets differ in their maps. In <code>bigcoll</code> large maps are mostly live and get small updates. In <code>bigorig</code> each partition is rewritten about 8 times. <code>midcoll</code> mixes sizes, and the maps of <code>3&times;5 KB map</code> are small.</p>
 
 <h3>3A. Large-collection compaction optimization (<code>a0ca86ec1dd</code> vs <code>1ba92f4547b</code> and BTI)</h3>
 <div class="meta-bar">
@@ -627,19 +628,19 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 </figure>
 
 <div class="tbl-wrap"><table class="tbl sortable">
-<thead><tr><th data-sort>Dataset</th><th class="num" data-sort>Rounds</th><th class="num">BTI CPU (spread)</th><th class="num">Old Trie CPU</th><th class="num" data-sort>New Trie CPU (spread)</th><th class="num">New / BTI wall</th><th class="num">Alloc BTI &rarr; New</th><th class="num">Out BTI / Trie</th></tr></thead>
+<thead><tr><th data-sort>Dataset</th><th class="num" data-sort>Rounds</th><th class="num">BTI CPU (spread)</th><th class="num">Old Trie CPU</th><th class="num" data-sort>New Trie CPU (spread)</th><th class="num">New / BTI wall</th><th class="num">Alloc BTI &rarr; New (MiB)</th><th class="num">Out BTI / Trie</th></tr></thead>
 <tbody>
-<tr><td><code>bigcoll</code> (10 GB)</td><td class="num">3</td><td class="num">40.3 s [40.1&ndash;40.7]</td><td class="num">58.7 s [58.0&ndash;61.1]</td><td class="num good">45.3 s [44.6&ndash;46.1] (1.13&times;)</td><td class="num">1.06&times;</td><td class="num good">82.8 &rarr; 35.3 GiB</td><td class="num">5.03 / 4.86 GB</td></tr>
-<tr><td><code>bigorig</code> (10 GB)</td><td class="num">2</td><td class="num">58.0 s [57.1&ndash;58.9]</td><td class="num">33.8 s [33.4&ndash;34.2]</td><td class="num good">22.9 s [22.6&ndash;23.1] (0.39&times;)</td><td class="num good">0.48&times;</td><td class="num good">115.1 &rarr; 20.1 GiB</td><td class="num">1.75 / 1.60 GB</td></tr>
-<tr><td><code>midcoll</code> (2 GB)</td><td class="num">1</td><td class="num">9.06 s</td><td class="num">5.57 s</td><td class="num good">5.68 s (0.63&times;)</td><td class="num good">0.61&times;</td><td class="num good">18.6 &rarr; 9.3 GiB</td><td class="num">786 / 755 MB</td></tr>
-<tr><td><code>profiles</code> (4 GB)</td><td class="num">1</td><td class="num">46.62 s</td><td class="num">41.68 s</td><td class="num good">41.18 s (0.88&times;)</td><td class="num good">0.87&times;</td><td class="num good">48.1 &rarr; 42.2 GiB</td><td class="num">2.86 / 2.93 GB</td></tr>
-<tr><td><code>3&times;5 KB map</code> (2.7 GB)</td><td class="num">1</td><td class="num">1.40 s</td><td class="num">1.49 s</td><td class="num">1.47 s (1.05&times;)</td><td class="num good">0.79&times;</td><td class="num">2.83 &rarr; 2.93 GiB</td><td class="num">601 / 602 MB</td></tr>
+<tr><td><code>bigcoll</code> (10 GB)</td><td class="num">3</td><td class="num">40.3 s [40.1&ndash;40.7]</td><td class="num">58.7 s [58.0&ndash;61.1]</td><td class="num good">45.3 s [44.6&ndash;46.1] (1.13&times;)</td><td class="num">1.06&times;</td><td class="num good">82,807 &rarr; 35,335</td><td class="num">5.03 / 4.86 GB</td></tr>
+<tr><td><code>bigorig</code> (10 GB)</td><td class="num">2</td><td class="num">58.0 s [57.1&ndash;58.9]</td><td class="num">33.8 s [33.4&ndash;34.2]</td><td class="num good">22.9 s [22.6&ndash;23.1] (0.39&times;)</td><td class="num good">0.48&times;</td><td class="num good">115,057 &rarr; 20,125</td><td class="num">1.75 / 1.60 GB</td></tr>
+<tr><td><code>midcoll</code> (2 GB)</td><td class="num">1</td><td class="num">9.06 s</td><td class="num">5.57 s</td><td class="num good">5.68 s (0.63&times;)</td><td class="num good">0.61&times;</td><td class="num good">18,615 &rarr; 9,255</td><td class="num">786 / 755 MB</td></tr>
+<tr><td><code>profiles</code> (4 GB)</td><td class="num">1</td><td class="num">46.62 s</td><td class="num">41.68 s</td><td class="num good">41.18 s (0.88&times;)</td><td class="num good">0.87&times;</td><td class="num good">48,099 &rarr; 42,221</td><td class="num">2.86 / 2.93 GB</td></tr>
+<tr><td><code>3&times;5 KB map</code> (2.7 GB)</td><td class="num">1</td><td class="num">1.40 s</td><td class="num">1.49 s</td><td class="num">1.47 s (1.05&times;)</td><td class="num good">0.79&times;</td><td class="num">2,827 &rarr; 2,929</td><td class="num">601 / 602 MB</td></tr>
 </tbody></table></div>
 
-<p class="small muted">In the larger 32 GB <code>profiles</code> compaction run on <code>1b3109fd2fe</code> (2 rounds/arm, 67.9M partitions, x86-64 host A), BTI took 351 s CPU [348.2&ndash;354.6] and 382.2&ndash;404.7 s wall, whereas Trie took <strong>301 s CPU [300.7&ndash;301.3] (0.86&times;)</strong> and 322.7&ndash;323.9 s wall (0.82&times;) with <code>Data.db</code> at 1.025&times; and 0 parity differences across 1.19B cells.</p>
+<p class="small muted">In the larger 32 GB <code>profiles</code> compaction run on <code>1b3109fd2fe</code> (2 rounds each, 67.9M partitions, x86-64 host A), BTI took 351 s CPU [348.2&ndash;354.6] and 382.2&ndash;404.7 s wall, whereas Trie took <strong>301 s CPU [300.7&ndash;301.3] (0.86&times;)</strong> and 322.7&ndash;323.9 s wall (0.82&times;) with <code>Data.db</code> at 1.025&times; and 0 parity differences across 1.19B cells.</p>
 
 <h3>3B. Default path vs direct trie read path (<code>m['k']</code> and full-row reads)</h3>
-<p>Single-element map reads (<code>SELECT m['k']</code>) show the largest advantage of the direct trie read path. With BTI or the default row-iterator path, Cassandra deserializes the entire map column before filtering to one key. With <code>trie_read_path_enabled=true</code>, the replica seeks straight to the requested map key in the partition trie and reads only that leaf. Full-partition reads on very large collections stay slower on the default row-iterator path (1.62&times;&ndash;1.63&times; BTI) because each element cell still passes through the legacy row builder, though allocation dropped to 1.02&times;&ndash;1.05&times; BTI.</p>
+<p>Single-element map reads (<code>SELECT m['k']</code>) gain most from the trie read path if the map is large. With BTI or the default row-iterator path, Cassandra deserializes the entire map column before filtering to one key. With <code>trie_read_path_enabled=true</code>, the replica seeks straight to the requested map key in the partition trie and reads only that leaf. Full-partition reads on very large collections stay slower on the default row-iterator path (1.62&times;&ndash;1.63&times; BTI) because each element cell still passes through the legacy row builder, with 1.02&times;&ndash;1.05&times; the allocation. On the small maps of <code>3&times;5 KB map</code> the trie read path is slower than BTI, at 7.89 &micro;s and 3.98 &micro;s.</p>
 
 <figure class="fig">
 <div class="fig-h">
@@ -717,15 +718,15 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <tr><td><code>bigorig</code></td><td>Full row</td><td class="num">749.4 [746.5&ndash;749.7]</td><td class="num bad">1,214 [1,210&ndash;1,219] (1.62&times;)</td><td class="num muted">&mdash;</td><td class="num muted">&mdash;</td><td class="num">2,690 KB / 2,821 KB (1.05&times;)</td></tr>
 </tbody></table></div>
 
-<p class="small muted">Known trade-off documented on <code>a0ca86ec1dd</code>: in 5 extra starts on <code>midcoll</code>, default-path reads rose 4% compared to <code>1ba92f4547b</code> (row 35.00 [34.83&ndash;35.50] &rarr; 36.39 [36.23&ndash;36.68] &micro;s; <code>m['k']</code> 32.36 &rarr; 33.69 &micro;s), while remaining 0.91&times; and 0.79&times; of BTI.</p>
+<p class="small muted"><code>a0ca86ec1dd</code> has one regression. In 5 extra starts on <code>midcoll</code>, default-path reads rose 4% compared to <code>1ba92f4547b</code> (row 35.00 [34.83&ndash;35.50] &rarr; 36.39 [36.23&ndash;36.68] &micro;s; <code>m['k']</code> 32.36 &rarr; 33.69 &micro;s), while remaining 0.91&times; and 0.79&times; of BTI.</p>
 
 <h3>3C. Uncompressed vector SSTables (<code>crc_check_chance</code> 1.0 vs 0.0)</h3>
-<p>Uncompressed SSTables now record 4 KiB checksums in <code>CRC.db</code> (checked whenever <code>crc_check_chance &gt; 0</code> and not memory-mapped). Measurements below cover two synthetic float-vector tables (~2 GB each, <code>compression = {'enabled': 'false'}</code>) across three cache regimes on x86-64 host A. With the chunk cache on, verification overhead is within noise (0.99&times;&ndash;1.05&times;). With the cache off in page cache, full verification adds 4%&ndash;7% CPU, and from cold SSD it adds 1%&ndash;4% CPU with unchanged p50 I/O latency (139&ndash;183 &micro;s). Across every cache state, the direct trie read path (CL ONE) uses less CPU and reads fewer bytes from disk than BTI.</p>
+<p>Uncompressed SSTables have 4 KiB checksums in <code>CRC.db</code> (checked whenever <code>crc_check_chance &gt; 0</code> and not memory-mapped). Measurements below cover two synthetic float-vector tables (~2 GB each, <code>compression = {'enabled': 'false'}</code>) across three cache regimes on x86-64 host A. With the chunk cache on, verification overhead is within noise (0.99&times;&ndash;1.05&times;). With the cache off in page cache, full verification adds 4%&ndash;7% CPU, and from cold SSD it adds 1%&ndash;4% CPU with unchanged p50 I/O latency (139&ndash;183 &micro;s). Across every cache state, the direct trie read path (CL ONE) uses less CPU and reads fewer bytes from disk than BTI.</p>
 
 <div class="meta-bar">
   <span class="m-item"><strong>Host</strong> x86-64 host A (XFS, JDK 21.0.13)</span>
   <span class="m-item"><strong>Commit</strong> <code>1b3109fd2fe</code></span>
-  <span class="m-item"><strong>Replicates</strong> 3 starts per arm (20,000 cold SSD reads/start)</span>
+  <span class="m-item"><strong>Replicates</strong> 3 starts per case (20,000 cold SSD reads/start)</span>
   <span class="m-item"><strong>Schemas</strong> <code>vector&lt;float, 1024&gt;</code> (4 KiB/row) &amp; <code>vector&lt;float, 3072&gt;</code> (12 KiB/row)</span>
 </div>
 
@@ -746,26 +747,26 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <!-- ======================== SECTION 4 ======================== -->
 <section id="compaction-study">
 <h2>4. Multi-dataset compaction study and chunk-size sweep</h2>
-<p>Iterative compaction and uncached point-read experiments on five purely synthetic Cassandra schemas (<code>kv</code>, <code>timeseries</code>, <code>feed</code>, <code>profiles</code>, and <code>sai_docs</code>) on x86-64 host A during development of the trie compaction optimization stack (snapshots <code>snap3</code>/<code>snap6</code> initial &rarr; <code>snap11</code> mid-series &rarr; <code>snap17</code>/<code>snap18</code> optimized, plus <code>snapB</code> vs <code>snapPR</code> for the shared chunk window).</p>
+<p>Compactions and uncached point reads of five synthetic schemas on x86-64 host A, measured while compaction of trie SSTables was being optimized. &ldquo;Initial&rdquo; is the first version that was measured, and for <code>sai_docs</code> a version from the middle of that work. &ldquo;Optimized&rdquo; is the last one.</p>
 
 <div class="meta-bar">
   <span class="m-item"><strong>Host</strong> x86-64 host A</span>
-  <span class="m-item"><strong>Snapshots</strong> <code>snap3</code>/<code>snap6</code> (initial) &rarr; <code>snap11</code> &rarr; <code>snap17</code>/<code>snap18</code> (optimized)</span>
-  <span class="m-item"><strong>Replicates</strong> 2 alternating rounds/arm (compaction &amp; A/B reads); 1 run/point (chunk sweep)</span>
+  <span class="m-item"><strong>Builds</strong> initial, mid-series (<code>sai_docs</code>) and optimized development builds</span>
+  <span class="m-item"><strong>Replicates</strong> 2 alternating rounds each (compaction &amp; A/B reads); 1 run per point (chunk sweep)</span>
   <span class="m-item"><strong>Schemas</strong> <code>kv</code>, <code>timeseries</code>, <code>feed</code>, <code>profiles</code>, <code>sai_docs</code></span>
 </div>
 
 <figure class="fig">
 <div class="fig-h">
-  <div class="fig-t">Figure 5. Compaction CPU optimization across five synthetic schemas (seconds, lower is better)<small>Single-thread major compaction on x86-64 host A (2 alternating rounds per arm)</small></div>
+  <div class="fig-t">Figure 5. Compaction CPU optimization across five synthetic schemas (seconds, lower is better)<small>Single-thread major compaction on x86-64 host A (2 alternating rounds each)</small></div>
 </div>
 <div class="legend">
   <span><i style="background:var(--rows)"></i>BTI baseline</span>
-  <span><i style="background:var(--muted);opacity:.55"></i>Initial Trie (<code>snap3</code>/<code>snap6</code>/<code>snap11</code>)</span>
-  <span><i style="background:var(--trie)"></i>Optimized Trie (<code>snap18</code>)</span>
+  <span><i style="background:var(--muted);opacity:.55"></i>Initial Trie (mid-series for <code>sai_docs</code>)</span>
+  <span><i style="background:var(--trie)"></i>Optimized Trie</span>
 </div>
 <div class="svg-scroll">
-<svg viewBox="0 0 760 256" role="img" aria-label="Grouped horizontal bar chart showing compaction CPU reduction from initial Trie to optimized Trie snap18 across five schemas">
+<svg viewBox="0 0 760 256" role="img" aria-label="Grouped horizontal bar chart showing compaction CPU reduction from initial Trie to optimized Trie across five schemas">
   <!-- X scale: 0..35s mapped to x=116..676 (16 px per s) -->
   <line x1="116" y1="18" x2="116" y2="225" class="grid"/>
   <line x1="276" y1="18" x2="276" y2="225" class="grid"/>
@@ -790,7 +791,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
   <rect x="116" y="65" width="97.0" height="9.5" rx="2" class="bar-bti"/>
   <text x="218" y="73" font-size="9.5" class="t-mono">6.06 s</text>
   <rect x="116" y="76" width="147.8" height="9.5" rx="2" class="bar-old"/>
-  <text x="269" y="84" font-size="9.5" class="t-m t-mono">9.24 s (snap3)</text>
+  <text x="269" y="84" font-size="9.5" class="t-m t-mono">9.24 s</text>
   <rect x="116" y="87" width="110.2" height="10" rx="2" class="bar-trie"/>
   <text x="232" y="96" font-size="10" font-weight="650" fill="var(--trie)" class="t-mono">6.89 s (&minus;25% CPU, 1.14&times; BTI)</text>
 
@@ -817,7 +818,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
   <rect x="116" y="188" width="339.2" height="9.5" rx="2" class="bar-bti"/>
   <text x="460" y="196" font-size="9.5" class="t-mono">21.20 s</text>
   <rect x="116" y="199" width="426.6" height="9.5" rx="2" class="bar-old"/>
-  <text x="548" y="207" font-size="9.5" class="t-m t-mono">26.66 s (snap11)</text>
+  <text x="548" y="207" font-size="9.5" class="t-m t-mono">26.66 s (mid-series)</text>
   <rect x="116" y="210" width="372.3" height="10" rx="2" class="bar-trie"/>
   <text x="494" y="219" font-size="10" font-weight="650" fill="var(--trie)" class="t-mono">23.27 s (&minus;13% CPU, 1.10&times; BTI)</text>
 </svg>
@@ -826,20 +827,20 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 </figure>
 
 <div class="tbl-wrap"><table class="tbl sortable">
-<thead><tr><th data-sort>Schema</th><th class="num">BTI CPU (r1 / r2)</th><th class="num">Initial Trie CPU</th><th class="num" data-sort>Optimized Trie <code>snap18</code></th><th class="num">Opt vs Init CPU</th><th class="num">Alloc BTI / Init / Opt (MiB)</th><th class="num">Output BTI / Trie (MB)</th></tr></thead>
+<thead><tr><th data-sort>Schema</th><th class="num">BTI CPU (r1 / r2)</th><th class="num">Initial Trie CPU</th><th class="num" data-sort>Optimized Trie CPU</th><th class="num">Opt vs Init CPU</th><th class="num">Alloc BTI / Init / Opt (MiB)</th><th class="num">Output BTI / Trie (MB)</th></tr></thead>
 <tbody>
-<tr><td><code>kv</code></td><td class="num">4.42 / 4.44 s</td><td class="num">5.87 / 5.82 s (<code>snap6</code>)</td><td class="num good">5.30 / 5.23 s</td><td class="num good">&minus;9.9%</td><td class="num">4,033 / 6,791 / 4,682</td><td class="num">652.1 / 684.3</td></tr>
-<tr><td><code>timeseries</code></td><td class="num">6.04 / 6.08 s</td><td class="num">9.27 / 9.21 s (<code>snap3</code>)</td><td class="num good">6.86 / 6.93 s</td><td class="num good">&minus;25.4%</td><td class="num">6,032 / 8,832 / 6,582</td><td class="num">468.5 / 470.5</td></tr>
-<tr><td><code>feed</code></td><td class="num">9.22 / 8.89 s</td><td class="num">14.56 / 14.41 s (<code>snap6</code>)</td><td class="num good">10.35 / 10.47 s</td><td class="num good">&minus;28.1%</td><td class="num good">8,793 / 12,751 / 6,720</td><td class="num">694.6 / 711.4</td></tr>
-<tr><td><code>profiles</code></td><td class="num">12.26 / 12.37 s</td><td class="num">33.31 / 33.30 s (<code>snap6</code>)</td><td class="num good">21.97 / 22.92 s</td><td class="num good">&minus;32.6%</td><td class="num">12,584 / 32,327 / 15,869</td><td class="num">755.5 / 965.9</td></tr>
-<tr><td><code>sai_docs</code></td><td class="num">21.23 / 21.16 s (<code>snap11</code>)</td><td class="num">26.78 / 26.54 s (<code>snap11</code>)</td><td class="num good">23.48 / 23.05 s</td><td class="num good">&minus;12.7%</td><td class="num">23,249 / 36,723 / 28,573</td><td class="num">793.0 / 837.9</td></tr>
+<tr><td><code>kv</code></td><td class="num">4.42 / 4.44 s</td><td class="num">5.87 / 5.82 s</td><td class="num good">5.30 / 5.23 s</td><td class="num good">&minus;9.9%</td><td class="num">4,033 / 6,791 / 4,682</td><td class="num">652.1 / 684.3</td></tr>
+<tr><td><code>timeseries</code></td><td class="num">6.04 / 6.08 s</td><td class="num">9.27 / 9.21 s</td><td class="num good">6.86 / 6.93 s</td><td class="num good">&minus;25.4%</td><td class="num">6,032 / 8,832 / 6,582</td><td class="num">468.5 / 470.5</td></tr>
+<tr><td><code>feed</code></td><td class="num">9.22 / 8.89 s</td><td class="num">14.56 / 14.41 s</td><td class="num good">10.35 / 10.47 s</td><td class="num good">&minus;28.1%</td><td class="num good">8,793 / 12,751 / 6,720</td><td class="num">694.6 / 711.4</td></tr>
+<tr><td><code>profiles</code></td><td class="num">12.26 / 12.37 s</td><td class="num">33.31 / 33.30 s</td><td class="num good">21.97 / 22.92 s</td><td class="num good">&minus;32.6%</td><td class="num">12,584 / 32,327 / 15,869</td><td class="num">755.5 / 965.9</td></tr>
+<tr><td><code>sai_docs</code></td><td class="num">21.23 / 21.16 s</td><td class="num">26.78 / 26.54 s (mid-series)</td><td class="num good">23.48 / 23.05 s</td><td class="num good">&minus;12.7%</td><td class="num">23,249 / 36,723 / 28,573</td><td class="num">793.0 / 837.9</td></tr>
 </tbody></table></div>
 
-<h3>4B. Shared chunk-window fix for uncached trie point reads</h3>
-<p>When the chunk cache was disabled (<code>conf-nocache</code>), earlier trie reads (<code>snapB</code>) re-read compressed chunks while walking back to the partition root. Sharing one chunk window across the walk (<code>snapPR</code>) cut uncached <code>profiles</code> default-path read CPU by 2.66&times; and file bytes read by 73%, bringing uncached trie reads close to BTI.</p>
+<h3>4B. Sharing one chunk window in uncached reads</h3>
+<p>Without the chunk cache, a trie read used to read the same compressed chunks again while it walked back from the partition root. With one chunk window for the whole walk, it does not. That cut uncached <code>profiles</code> default-path read CPU by a factor of 2.66 and the bytes read from files by 73%.</p>
 
 <div class="tbl-wrap"><table class="tbl">
-<thead><tr><th>Schema &amp; path (x86-64 host A, 2 rounds)</th><th>Cache mode</th><th class="num"><code>snapB</code> CPU (r1 / r2)</th><th class="num"><code>snapPR</code> CPU (r1 / r2)</th><th class="num">Speedup</th><th class="num">File bytes/read</th><th class="num">p99 &micro;s (<code>snapB</code> &rarr; <code>snapPR</code>)</th></tr></thead>
+<thead><tr><th>Schema &amp; path (x86-64 host A, 2 rounds)</th><th>Cache mode</th><th class="num">Before, CPU (r1 / r2)</th><th class="num">After, CPU (r1 / r2)</th><th class="num">Speedup</th><th class="num">File bytes/read</th><th class="num">p99 &micro;s (before &rarr; after)</th></tr></thead>
 <tbody>
 <tr><td><code>profiles</code> default path</td><td>uncached</td><td class="num">34.55 / 34.73 &micro;s</td><td class="num good">12.96 / 13.05 &micro;s</td><td class="num good">2.66&times;</td><td class="num good">84.7 &rarr; 22.8 KB (&minus;73%)</td><td class="num good">47.1&ndash;47.5 &rarr; 19.2&ndash;19.4</td></tr>
 <tr><td><code>profiles</code> direct trie path</td><td>uncached</td><td class="num">14.74 / 14.79 &micro;s</td><td class="num good">11.91 / 12.21 &micro;s</td><td class="num good">1.22&times;</td><td class="num good">30.4 &rarr; 22.8 KB (&minus;25%)</td><td class="num good">22.8 &rarr; 18.6&ndash;19.0</td></tr>
@@ -849,11 +850,11 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 </tbody></table></div>
 
 <h3>4C. Compression chunk-size sweep (<code>4 KiB</code>, <code>16 KiB</code>, <code>64 KiB</code>, uncompressed)</h3>
-<p>Sweeping LZ4 chunk length on x86-64 host A (1 run per configuration, uncached reads) shows why <code>adaptive_sstable_chunk_length_enabled</code> selects <code>4 KiB</code> for tables with small rows (&le; 4 KiB) and <code>16 KiB</code> for larger rows. Moving from <code>16 KiB</code> to <code>64 KiB</code> saves only 8% of disk space on <code>timeseries</code> while doubling uncached point-read CPU and file I/O. At <code>4 KiB</code> chunks, Trie reads 12% fewer file bytes per lookup than BTI (15.9 KB vs 18.1 KB).</p>
+<p>Sweeping LZ4 chunk length on x86-64 host A (1 run per configuration, uncached reads) shows why <code>adaptive_sstable_chunk_length_enabled</code> selects <code>4 KiB</code> for tables with small rows (&le; 4 KiB) and <code>16 KiB</code> for larger rows. Moving from <code>16 KiB</code> to <code>64 KiB</code> saves only 8% of disk space on <code>timeseries</code> and about doubles the CPU and file I/O of uncached point reads. At <code>4 KiB</code> chunks, Trie reads 12% fewer file bytes per lookup than BTI (15.9 KB vs 18.1 KB).</p>
 
 <figure class="fig">
 <div class="fig-h">
-  <div class="fig-t">Figure 6. <code>timeseries</code> chunk-size sweep: uncached read CPU vs SSTable output size<small>Single run per chunk length on x86-64 host A</small></div>
+  <div class="fig-t">Figure 6. Chunk sizes for <code>timeseries</code>, uncached read CPU and SSTable size<small>Single run per chunk length on x86-64 host A</small></div>
 </div>
 <div class="legend">
   <span><i style="background:var(--rows)"></i>BTI</span>
@@ -963,24 +964,24 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 
 <!-- ======================== SECTION 5 ======================== -->
 <section id="protocol-v5">
-<h2>5. Native protocol V4 vs V5 and driver performance fixes</h2>
-<p>CEP-57&rsquo;s <code>TRIE_FORMAT=1</code> builds on native protocol V5, so V4 vs V5 overhead was profiled on both server and client across all five drivers before deciding to keep protocol V5 unchanged rather than invent V6. Two key conclusions stand out from the verified runs below: V5 framing and checksums cost only 1%&ndash;2% of server CPU (so no V6 was needed), and driver-side segment and row-decoding fixes eliminate most of the client CPU penalty on large responses.</p>
+<h2>5. Native protocol V4 and V5, and driver fixes</h2>
+<p><code>TRIE_FORMAT=1</code> needs native protocol V5, so the cost of V5 over V4 matters to anyone who wants it. V5 framing and checksums take 1% to 2% of server CPU. Most of the extra cost was in the drivers, in how they read segments and decode rows, and the driver changes below remove most of it for large responses.</p>
 
 <div class="note">
-<p><strong>Host separation note.</strong> The protocol V4/V5 report and driver PR suites ran on a <strong>30-CPU arm64 VM</strong> (loopback), while the CRC microbenchmark ran on both arm64 and <strong>x86-64 (x86-64 host C)</strong> and the Java large V5 frame fix ran on both <strong>x86-64</strong> and <strong>arm64</strong>. Every table below labels its exact host and never merges arm64 and x86-64 rows.</p>
+<p><strong>Hosts.</strong> The protocol comparison and most driver measurements ran on a 30-CPU arm64 VM over loopback. The checksum microbenchmark ran there and on x86-64 host C. The Java change for large V5 messages was measured on x86-64 and on arm64. Every row names its host.</p>
 </div>
 
 <h3>5A. Protocol V4 vs V5 vs V5 <code>TRIE_FORMAT=1</code> (30-CPU arm64 VM)</h3>
 <div class="meta-bar">
   <span class="m-item"><strong>Host</strong> 30-CPU arm64 VM (server CPUs 0&ndash;9, client CPUs 10&ndash;14)</span>
   <span class="m-item"><strong>Server commits</strong> <code>0f7f48669b9</code> (before) &amp; <code>e8d33902d2b</code> (after), JDK 11</span>
-  <span class="m-item"><strong>Replicates</strong> 4 alternating fresh-JVM reps (mean &plusmn; sd); Rust fixed-rate <code>ab6b</code> 8 rounds</span>
-  <span class="m-item"><strong>Caveat</strong> 2 connections; server framing gain disappears at 64 connections (stays off by default)</span>
+  <span class="m-item"><strong>Replicates</strong> 4 alternating fresh-JVM reps (mean &plusmn; sd); Rust at a fixed rate 8 rounds</span>
+  <span class="m-item"><strong>Caveat</strong> 2 connections. The gain from the server framing change is gone at 64 connections, so that change is off by default</span>
 </div>
 
 <figure class="fig">
 <div class="fig-h">
-  <div class="fig-t">Figure 7. 200-row <code>wide</code> reads: Protocol V4 vs V5 vs V5 <code>TRIE_FORMAT=1</code><small>Fresh JVMs, 4 alternating reps on the 30-CPU arm64 VM (<code>0f7f48669b9</code> / <code>e8d33902d2b</code>, 2 connections)</small></div>
+  <div class="fig-t">Figure 7. Reads of 200 rows with protocol V4, V5, and V5 with <code>TRIE_FORMAT=1</code><small>Fresh JVMs, 4 alternating reps on the 30-CPU arm64 VM (<code>0f7f48669b9</code> / <code>e8d33902d2b</code>, 2 connections)</small></div>
 </div>
 <div class="legend">
   <span><i style="background:var(--rows)"></i>Protocol V4</span>
@@ -1050,24 +1051,24 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
   <text x="562" y="161" font-size="10.5" font-weight="700" fill="var(--trie)" class="t-mono">206 &micro;s (&minus;64%, &minus;81% alloc)</text>
 </svg>
 </div>
-<figcaption>With <code>TRIE_FORMAT=1</code> on 200-row wide reads, server allocation falls from 785&ndash;789 KB/op down to 152 KB/op (&minus;81%), and Rust client CPU falls from 31.9 &micro;s to 19.3 &micro;s (&minus;39.5%). In the fixed-rate 10,000 ops/s interleaved run (<code>ab6b</code>, 8 of 8 rounds), the Rust driver&rsquo;s shared segment read buffer cut client CPU on plain V5 200-row reads by <strong>&minus;23% &plusmn; 1</strong> (83.2 &rarr; 64.7 &micro;s), shrinking V5 vs V4 client overhead from +50% &plusmn; 6 to +15% &plusmn; 6.</figcaption>
+<figcaption>With <code>TRIE_FORMAT=1</code> on 200-row wide reads, server allocation falls from 785&ndash;789 KB/op down to 152 KB/op (&minus;81%), and Rust client CPU falls from 31.9 &micro;s to 19.3 &micro;s (&minus;39.5%). In the fixed-rate 10,000 ops/s run (8 of 8 rounds), the Rust driver&rsquo;s shared segment read buffer cut client CPU on plain V5 200-row reads by <strong>&minus;23% &plusmn; 1</strong> (83.2 &rarr; 64.7 &micro;s), shrinking V5 vs V4 client overhead from +50% &plusmn; 6 to +15% &plusmn; 6.</figcaption>
 </figure>
 
 <div class="tbl-wrap"><table class="tbl">
-<thead><tr><th>Checksum microbenchmark (JDK 11)</th><th class="num">arm64 VM</th><th class="num">x86-64 (x86-64 host C)</th><th>Takeaway</th></tr></thead>
+<thead><tr><th>Checksum microbenchmark (JDK 11)</th><th class="num">arm64 VM</th><th class="num">x86-64 host C</th><th>Takeaway</th></tr></thead>
 <tbody>
 <tr><td>CRC24 of a segment header (current bit loop)</td><td class="num">19 ns</td><td class="num">17 ns</td><td>~20 ns on 60+ &micro;s operations</td></tr>
 <tr><td>CRC24 with 256-entry lookup table</td><td class="num">7 ns</td><td class="num">6 ns</td><td>Too small to measure in workload</td></tr>
 <tr><td>CRC32 of 50 KB payload (protocol V5)</td><td class="num">4.4 &micro;s</td><td class="num good">0.64 &micro;s</td><td>Kept unchanged in protocol V5</td></tr>
-<tr><td>CRC32C of 50 KB payload (V6 candidate)</td><td class="num">4.4 &micro;s</td><td class="num warn">1.29 &micro;s</td><td>Same on arm64, 2&times; slower on x86-64</td></tr>
+<tr><td>CRC32C of 50 KB payload (not used by V5)</td><td class="num">4.4 &micro;s</td><td class="num warn">1.29 &micro;s</td><td>Same on arm64, 2&times; slower on x86-64</td></tr>
 </tbody></table></div>
 
-<h3>5B. Client CPU and memory wins across all five drivers</h3>
-<p>Protocol V5 segment handling and row-decoding fixes were benchmarked independently in each driver fork on synthetic 1-row, 50 KB, and 500 KB reads. Each bar and row below lists its exact host, protocol, connection count, and paired standard error.</p>
+<h3>5B. Client CPU and memory of the five drivers</h3>
+<p>Each row compares a driver with and without the changes it names, on synthetic reads of 1 row, 50 KB and 500 KB. The driver guides explain the code. The two Java changes are on the branch <a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a>, which is separate from the branch that the Java guide covers.</p>
 
 <figure class="fig">
 <div class="fig-h">
-  <div class="fig-t">Figure 8. Verified client CPU reductions from driver V5 and decoding fixes<small>Percentage reduction in client CPU per request (larger bar = larger savings). Host and workload are stated on every bar</small></div>
+  <div class="fig-t">Figure 8. Client CPU saved by driver changes<small>Percentage reduction in client CPU per request (larger bar = larger savings). The colour shows the host</small></div>
 </div>
 <div class="legend">
   <span><i style="background:var(--accent)"></i>x86-64 measurement</span>
@@ -1085,38 +1086,33 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
   <text x="490" y="264" font-size="10.5" text-anchor="middle" class="t-m">&minus;40%</text>
   <text x="630" y="264" font-size="10.5" text-anchor="middle" class="t-m">&minus;60%</text>
 
-  <!-- Java x86-64 PR#6: -27.6% -->
-  <text x="200" y="37" font-size="11" font-weight="600" text-anchor="end">Java PR #6 (x86-64, V5 LZ4)</text>
+  <text x="200" y="37" font-size="11" font-weight="600" text-anchor="end">Java, large V5 messages</text>
   <rect x="210" y="24" width="193.2" height="17" rx="3" class="bar-acc"/>
-  <text x="409" y="37" font-size="10.5" font-weight="650" fill="var(--accent)" class="t-mono">&minus;27.6% &plusmn; 2.6 (500 KB, 400/s)</text>
+  <text x="409" y="37" font-size="10.5" font-weight="650" fill="var(--accent)" class="t-mono">&minus;27.6% &plusmn; 2.6 (x86-64, 500 KB, 400/s)</text>
 
-  <!-- Java arm64 PR#4: -27.1% -->
-  <text x="200" y="71" font-size="11" font-weight="600" text-anchor="end">Java PR #4 (arm64, text)</text>
+  <text x="200" y="71" font-size="11" font-weight="600" text-anchor="end">Java, text decoding</text>
   <rect x="210" y="58" width="189.7" height="17" rx="3" class="bar-trie"/>
   <text x="406" y="71" font-size="10.5" font-weight="650" fill="var(--trie)" class="t-mono">&minus;27.1% &plusmn; 0.7 (500 KB, V4)</text>
 
-  <!-- Rust arm64 PR#7+#9: -41.2% -->
-  <text x="200" y="105" font-size="11" font-weight="600" text-anchor="end">Rust PR #7+#9 (arm64, V5 LZ4)</text>
+  <text x="200" y="105" font-size="11" font-weight="600" text-anchor="end">Rust, V5 with LZ4</text>
   <rect x="210" y="92" width="288.4" height="17" rx="3" class="bar-trie"/>
   <text x="504" y="105" font-size="10.5" font-weight="650" fill="var(--trie)" class="t-mono">&minus;41.2% &plusmn; 0.7 (500 KB, 64c)</text>
 
   <!-- Python arm64 combined 1-row V5: -56.0% -->
-  <text x="200" y="139" font-size="11" font-weight="600" text-anchor="end">Python stack (arm64, 1-row V5)</text>
+  <text x="200" y="139" font-size="11" font-weight="600" text-anchor="end">Python, all changes, V5</text>
   <rect x="210" y="126" width="392.0" height="17" rx="3" class="bar-trie"/>
-  <text x="608" y="139" font-size="10.5" font-weight="650" fill="var(--trie)" class="t-mono">&minus;56.0% &plusmn; 0.2 (+92% req/s)</text>
+  <text x="608" y="139" font-size="10.5" font-weight="650" fill="var(--trie)" class="t-mono">&minus;56.0% &plusmn; 0.2 (1 row)</text>
 
   <!-- Python arm64 combined 500 KB V5: -35.3% -->
-  <text x="200" y="173" font-size="11" font-weight="600" text-anchor="end">Python stack (arm64, 500 KB V5)</text>
+  <text x="200" y="173" font-size="11" font-weight="600" text-anchor="end">Python, all changes, V5</text>
   <rect x="210" y="160" width="247.1" height="17" rx="3" class="bar-trie"/>
-  <text x="463" y="173" font-size="10.5" font-weight="650" fill="var(--trie)" class="t-mono">&minus;35.3% &plusmn; 1.2 (+31% req/s)</text>
+  <text x="463" y="173" font-size="10.5" font-weight="650" fill="var(--trie)" class="t-mono">&minus;35.3% &plusmn; 1.2 (500 KB)</text>
 
-  <!-- Go arm64 PR#6: -39.9% -->
-  <text x="200" y="207" font-size="11" font-weight="600" text-anchor="end">Go PR #6 (arm64, Iter.Scan)</text>
+  <text x="200" y="207" font-size="11" font-weight="600" text-anchor="end">Go, Iter.Scan</text>
   <rect x="210" y="194" width="279.3" height="17" rx="3" class="bar-trie"/>
   <text x="495" y="207" font-size="10.5" font-weight="650" fill="var(--trie)" class="t-mono">&minus;39.9% &plusmn; 0.5 (500 KB, V4)</text>
 
-  <!-- C++ arm64 PR#28+#4+#6: -37.8% -->
-  <text x="200" y="241" font-size="11" font-weight="600" text-anchor="end">C++ PR #28+#4+#6 (arm64)</text>
+  <text x="200" y="241" font-size="11" font-weight="600" text-anchor="end">C++, reads and decoding</text>
   <rect x="210" y="228" width="264.6" height="17" rx="3" class="bar-trie"/>
   <text x="480" y="241" font-size="10.5" font-weight="650" fill="var(--trie)" class="t-mono">&minus;37.8% &plusmn; 0.8 (500 KB, V4)</text>
 </svg>
@@ -1125,20 +1121,20 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 </figure>
 
 <div class="tbl-wrap"><table class="tbl sortable">
-<thead><tr><th data-sort>Driver &amp; PRs</th><th data-sort>Host &amp; rounds</th><th>Workload</th><th class="num">Before &rarr; After CPU</th><th class="num" data-sort>Client CPU &Delta;</th><th>Control noise &amp; secondary effect</th></tr></thead>
+<thead><tr><th data-sort>Driver and change</th><th data-sort>Host &amp; rounds</th><th>Workload</th><th class="num">Before &rarr; After CPU</th><th class="num" data-sort>Client CPU &Delta;</th><th>Control noise &amp; secondary effect</th></tr></thead>
 <tbody>
-<tr><td><a href="drivers/java-driver.html">Java</a> PR #6 (single-buffer V5 frame)</td><td>x86-64, 4 rounds, JDK 21</td><td>500 KB V5 LZ4, 64c, full / 400/s</td><td class="num">715 &rarr; 521 &micro;s<br>904 &rarr; 600 &micro;s</td><td class="num good">&minus;25.0% &plusmn; 0.4<br>&minus;27.6% &plusmn; 2.6</td><td>Control &minus;3.7% / &minus;10.1%; V5 uncompressed &minus;12.1% to &minus;21.5%. No clear effect on arm64.</td></tr>
-<tr><td><a href="drivers/java-driver.html">Java</a> PR #4 (<code>StringCodec</code> fast path)</td><td>arm64, 5 rounds, JDK 21</td><td>50 KB V5 / 500 KB V4, 16c, full</td><td class="num">189 &rarr; 147 &micro;s<br>1,366 &rarr; 1,036 &micro;s</td><td class="num good">&minus;21.9% &plusmn; 0.7<br>&minus;27.1% &plusmn; 0.7</td><td>Control 0.0% / +4.2%; +5.8% throughput at 50 KB 64c V5.</td></tr>
-<tr><td><a href="drivers/scylla-rust-driver.html">Rust</a> PR #7 + #9 (unzeroed LZ4 + V5 segments)</td><td>arm64, 5 rounds, jemalloc</td><td>50 KB / 500 KB V5 LZ4, 64c, full</td><td class="num">75.3 &rarr; 53.8 &micro;s<br>448.2 &rarr; 262.1 &micro;s</td><td class="num good">&minus;28.1% &plusmn; 1.9<br>&minus;41.2% &plusmn; 0.7</td><td>Control &minus;0.5% / &minus;1.6%; peak memory 724 &rarr; 599 KiB/conn (100c &times; 500 KB).</td></tr>
-<tr><td><a href="drivers/scylla-rust-driver.html">Rust</a> PR #7 alone (unzeroed V4 LZ4)</td><td>arm64, 10 rounds, jemalloc</td><td>500 KB V4 LZ4, 64c, 700/s</td><td class="num">277.1 &rarr; 158.5 &micro;s</td><td class="num good">&minus;42.5% &plusmn; 2.4</td><td>50 KB 6,000/s: &minus;14.1% to &minus;15.9%.</td></tr>
-<tr><td><a href="drivers/python-driver.html">Python</a> perf stack (#2, #6, #8, #11)</td><td>arm64, 5 rounds, Py 3.13 + Cython</td><td>1 row / 50 KB / 500 KB V5, 16c, full</td><td class="num">98 &rarr; 43 &micro;s<br>395 &rarr; 200 &micro;s<br>2,666 &rarr; 1,754 &micro;s</td><td class="num good">&minus;56.0% &plusmn; 0.2<br>&minus;47.7% &plusmn; 0.9<br>&minus;35.3% &plusmn; 1.2</td><td>Req/s +92.0% / +64.4% / +31.0%; peak mem 14.7 &rarr; 4.3 MiB (10c &times; 500 KB).</td></tr>
-<tr><td><a href="drivers/cassandra-gocql-driver.html">Go</a> PR #6 (low-alloc <code>Iter.Scan</code>)</td><td>arm64, 5 rounds, Go 1.26.12</td><td>50 KB / 500 KB V4, 16c, full</td><td class="num">139 &rarr; 101 &micro;s<br>1,073 &rarr; 653 &micro;s</td><td class="num good">&minus;27.5% &plusmn; 1.5<br>&minus;39.9% &plusmn; 0.5</td><td>Alloc 767 &rarr; 511 KB/req (500 KB); 1,000-row microbench 103 &rarr; 34 &micro;s, 1,003 &rarr; 2 allocs.</td></tr>
-<tr><td><a href="drivers/cassandra-cpp-driver.html">C++</a> PR #28 + #4 + #6 (in-place decode + shared buf)</td><td>arm64, 10 rounds, GCC 14</td><td>50 KB / 500 KB V4, 64c, 1 I/O thr</td><td class="num">48 &rarr; 36 &micro;s<br>303 &rarr; 189 &micro;s</td><td class="num good">&minus;25.3% &plusmn; 1.5<br>&minus;37.8% &plusmn; 0.8</td><td>RSS 29&ndash;43 MB &rarr; 10&ndash;11 MB (500c &times; 500 KB); control &minus;4.0% / &minus;1.5%.</td></tr>
-<tr><td><a href="drivers/cassandra-cpp-driver.html">C++</a> PR #59 (released V5 + CLMUL CRC32)</td><td>arm64, 16 rounds, GCC 14</td><td>500 KB V5 vs V4, 64c, full</td><td class="num">271 (zlib) &rarr; 210 &micro;s<br>(vs 190 &micro;s V4)</td><td class="num good">+43.1% &rarr; +11.1% vs V4</td><td>CRC32 throughput 8 GB/s (zlib) &rarr; 77 GB/s (PMULL/EOR3); 50 KB V5 within +1.3% of V4.</td></tr>
+<tr><td><a href="drivers/java-driver.html">Java</a>, large V5 messages copied into one buffer</td><td>x86-64, 4 rounds, JDK 21</td><td>500 KB V5 LZ4, 64c, full / 400/s</td><td class="num">715 &rarr; 521 &micro;s<br>904 &rarr; 600 &micro;s</td><td class="num good">&minus;25.0% &plusmn; 0.4<br>&minus;27.6% &plusmn; 2.6</td><td>Control &minus;3.7% / &minus;10.1%; V5 uncompressed &minus;12.1% to &minus;21.5%. No clear effect on arm64.</td></tr>
+<tr><td><a href="drivers/java-driver.html">Java</a>, text decoded without a <code>CharsetDecoder</code></td><td>arm64, 5 rounds, JDK 21</td><td>50 KB V5 / 500 KB V4, 16c, full</td><td class="num">189 &rarr; 147 &micro;s<br>1,366 &rarr; 1,036 &micro;s</td><td class="num good">&minus;21.9% &plusmn; 0.7<br>&minus;27.1% &plusmn; 0.7</td><td>Control 0.0% / +4.2%; +5.8% throughput at 50 KB 64c V5.</td></tr>
+<tr><td><a href="drivers/scylla-rust-driver.html">Rust</a>, LZ4 output buffers and V5 segment reading</td><td>arm64, 5 rounds, jemalloc</td><td>50 KB / 500 KB V5 LZ4, 64c, full</td><td class="num">75.3 &rarr; 53.8 &micro;s<br>448.2 &rarr; 262.1 &micro;s</td><td class="num good">&minus;28.1% &plusmn; 1.9<br>&minus;41.2% &plusmn; 0.7</td><td>Control &minus;0.5% / &minus;1.6%; peak memory 724 &rarr; 599 KiB/conn (100c &times; 500 KB).</td></tr>
+<tr><td><a href="drivers/scylla-rust-driver.html">Rust</a>, LZ4 output buffers alone, V4</td><td>arm64, 10 rounds, jemalloc</td><td>500 KB V4 LZ4, 64c, 700/s</td><td class="num">277.1 &rarr; 158.5 &micro;s</td><td class="num good">&minus;42.5% &plusmn; 2.4</td><td>50 KB 6,000/s: &minus;14.1% to &minus;15.9%.</td></tr>
+<tr><td><a href="drivers/python-driver.html">Python</a>, segment reading, event loops, row decoding and larger writes</td><td>arm64, 5 rounds, Py 3.13 + Cython</td><td>1 row / 50 KB / 500 KB V5, 16c, full</td><td class="num">98 &rarr; 43 &micro;s<br>395 &rarr; 200 &micro;s<br>2,666 &rarr; 1,754 &micro;s</td><td class="num good">&minus;56.0% &plusmn; 0.2<br>&minus;47.7% &plusmn; 0.9<br>&minus;35.3% &plusmn; 1.2</td><td>Req/s +92.0% / +64.4% / +31.0%; peak mem 14.7 &rarr; 4.3 MiB (10c &times; 500 KB).</td></tr>
+<tr><td><a href="drivers/cassandra-gocql-driver.html">Go</a>, <code>Iter.Scan</code> with fewer allocations</td><td>arm64, 5 rounds, Go 1.26.12</td><td>50 KB / 500 KB V4, 16c, full</td><td class="num">139 &rarr; 101 &micro;s<br>1,073 &rarr; 653 &micro;s</td><td class="num good">&minus;27.5% &plusmn; 1.5<br>&minus;39.9% &plusmn; 0.5</td><td>Alloc 767 &rarr; 511 KB/req (500 KB); 1,000-row microbench 103 &rarr; 34 &micro;s, 1,003 &rarr; 2 allocs.</td></tr>
+<tr><td><a href="drivers/cassandra-cpp-driver.html">C++</a>, values decoded in place, shared read buffers, large bodies read in place</td><td>arm64, 10 rounds, GCC 14</td><td>50 KB / 500 KB V4, 64c, 1 I/O thr</td><td class="num">48 &rarr; 36 &micro;s<br>303 &rarr; 189 &micro;s</td><td class="num good">&minus;25.3% &plusmn; 1.5<br>&minus;37.8% &plusmn; 0.8</td><td>RSS 29&ndash;43 MB &rarr; 10&ndash;11 MB (500c &times; 500 KB); control &minus;4.0% / &minus;1.5%.</td></tr>
+<tr><td><a href="drivers/cassandra-cpp-driver.html">C++</a>, released V5 with carry-less CRC32</td><td>arm64, 16 rounds, GCC 14</td><td>500 KB V5 vs V4, 64c, full</td><td class="num">271 (zlib) &rarr; 210 &micro;s<br>(vs 190 &micro;s V4)</td><td class="num good">+43.1% &rarr; +11.1% vs V4</td><td>CRC32 throughput 8 GB/s (zlib) &rarr; 77 GB/s (PMULL/EOR3); 50 KB V5 within +1.3% of V4.</td></tr>
 </tbody></table></div>
 
 <footer>
-<p>All results on this page come from synthetic Apache Cassandra workloads. Return to the <a href="index.html">CEP-57 design and review guide</a> or inspect individual <a href="index.html#drivers">driver review guides</a>.</p>
+<p>The code is explained in the <a href="index.html">CEP-57 design and review guide</a> and the <a href="index.html#drivers">driver review guides</a>.</p>
 </footer>
 </section>
 </main>
