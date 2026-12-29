@@ -227,7 +227,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
   <div class="kpi">
     <div class="val">124&times;</div>
     <div class="lbl">Direct <code>m['k']</code> lookup</div>
-    <div class="sub"><code>bigorig</code> CL ONE: 5.45 &micro;s vs 672.9 &micro;s BTI (<code>ms-s1-395-04</code>, <code>a0ca86ec1dd</code>)</div>
+    <div class="sub"><code>bigorig</code> CL ONE: 5.45 &micro;s vs 672.9 &micro;s BTI (x86-64 host A, <code>a0ca86ec1dd</code>)</div>
   </div>
   <div class="kpi">
     <div class="val">+277%</div>
@@ -237,12 +237,12 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
   <div class="kpi">
     <div class="val">0.39&times;</div>
     <div class="lbl">Overwrite compaction CPU</div>
-    <div class="sub"><code>bigorig</code> 10 GB: 22.9 s vs 58.0 s BTI, &minus;83% alloc (<code>ms-s1-395-04</code>, <code>a0ca86ec1dd</code>)</div>
+    <div class="sub"><code>bigorig</code> 10 GB: 22.9 s vs 58.0 s BTI, &minus;83% alloc (x86-64 host A, <code>a0ca86ec1dd</code>)</div>
   </div>
   <div class="kpi">
     <div class="val">&minus;19%</div>
     <div class="lbl">Write-load GC pause</div>
-    <div class="sub"><code>kv-r0</code> max rate: 2.1 ms vs 2.6 ms BTI on both builds (<code>ms-s1-395-04</code>, <code>5cae81d9264</code> / <code>86200abab2f</code>)</div>
+    <div class="sub"><code>kv-r0</code> max rate: 2.1 ms vs 2.6 ms BTI on both builds (x86-64 host A, <code>5cae81d9264</code> / <code>86200abab2f</code>)</div>
   </div>
 </div>
 </section>
@@ -251,12 +251,12 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <section id="ladder">
 <h2>1. Feature-ablation ladder</h2>
 <div class="note warn">
-<p><strong>Running now on <code>ms-s1-495-01</code> (3 starts per arm; results will replace this placeholder once complete).</strong> This ladder isolates each CEP-57 layer one switch at a time on identical hardware and XFS storage so reviewers can see the contribution of trie SSTables, the direct trie read path, <code>TRIE_FORMAT=1</code>, and async native-transport completion separately.</p>
+<p><strong>Running now on x86-64 host B (3 starts per arm; results will replace this placeholder once complete).</strong> This ladder isolates each CEP-57 layer one switch at a time on identical hardware and XFS storage so reviewers can see the contribution of trie SSTables, the direct trie read path, <code>TRIE_FORMAT=1</code>, and async native-transport completion separately.</p>
 </div>
 
 <div class="meta-bar">
   <span class="m-item"><strong>Status</strong> <span class="pill rows">In progress</span></span>
-  <span class="m-item"><strong>Host</strong> <code>ms-s1-495-01</code> (XFS)</span>
+  <span class="m-item"><strong>Host</strong> x86-64 host B (XFS)</span>
   <span class="m-item"><strong>Ladder commit</strong> <code>datastax/cep57-next-5.0stack</code> @ <code>3e590ad2ec3</code></span>
   <span class="m-item"><strong>Async commit</strong> <code>datastax/cep57-next-5.0stack-async</code> @ <code>e8c856a306a</code></span>
   <span class="m-item"><strong>Replicates</strong> 3 starts per arm</span>
@@ -324,7 +324,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
   <text x="416" y="209" font-size="10.5" class="t-mono">+ native_transport_async_{read,write}_completion_enabled=true</text>
 </svg>
 </div>
-<figcaption>Ablation matrix currently executing on <code>ms-s1-495-01</code>. The async completion pair runs on its own build (<code>e8c856a306a</code>) at RF=3 so its numbers are never mixed with the <code>3e590ad2ec3</code> ladder.</figcaption>
+<figcaption>Ablation matrix currently executing on x86-64 host B. The async completion pair runs on its own build (<code>e8c856a306a</code>) at RF=3 so its numbers are never mixed with the <code>3e590ad2ec3</code> ladder.</figcaption>
 </figure>
 
 <div class="tbl-wrap"><table class="tbl">
@@ -345,7 +345,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <p>Single-node end-to-end benchmarks comparing BTI (<code>sstable: bti</code>, <code>trie_read_path_enabled: false</code>) against Trie SSTables plus the direct trie read path (<code>sstable: trie</code>, <code>trie_read_path_enabled: true</code>) on synthetic <code>kv</code> and <code>timeseries</code> tables without secondary indexes. Two builds (<code>5cae81d9264</code> and <code>86200abab2f</code>) were measured independently with 2 alternating server starts per arm. Every run completed with zero client errors and zero server log errors.</p>
 
 <div class="meta-bar">
-  <span class="m-item"><strong>Host</strong> <code>ms-s1-395-04</code></span>
+  <span class="m-item"><strong>Host</strong> x86-64 host A</span>
   <span class="m-item"><strong>Hardware</strong> 8 server threads (<code>0-3,16-19</code>), client on separate L3 (<code>12-15,28-31</code>), 32 GB container, 12 GB G1 heap</span>
   <span class="m-item"><strong>JVM / Config</strong> Temurin JDK 21.0.13.1, chunk cache 2,048 MiB, <code>disk_access_mode: standard</code>, UCS T4</span>
   <span class="m-item"><strong>Builds</strong> <code>5cae81d9264</code> (Build A) &amp; <code>86200abab2f</code> (Build B)</span>
@@ -488,13 +488,13 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
   </g>
 </svg>
 </div>
-<figcaption>Means of 2 alternating starts per arm on <code>ms-s1-395-04</code>. On read-heavy and timeseries workloads, Trie SSTables plus the direct trie read path deliver +3.6% to +5.6% higher peak throughput and 5% to 14.7% lower max-load p99 latency with non-overlapping per-start ranges.</figcaption>
+<figcaption>Means of 2 alternating starts per arm on x86-64 host A. On read-heavy and timeseries workloads, Trie SSTables plus the direct trie read path deliver +3.6% to +5.6% higher peak throughput and 5% to 14.7% lower max-load p99 latency with non-overlapping per-start ranges.</figcaption>
 </figure>
 
 <h3>Read and mixed workloads (per-start spreads)</h3>
 <p>Build A (<code>5cae81d9264</code>) and Build B (<code>86200abab2f</code>) are shown in separate tables below. Every cell lists both individual starts (<code>rep1 / rep2</code>) and notes whether the BTI and Trie ranges are separated (<code>apart</code>) or overlap.</p>
 
-<h4>Build A &middot; <code>5cae81d9264</code> (<code>ms-s1-395-04</code>, 2 starts/arm)</h4>
+<h4>Build A &middot; <code>5cae81d9264</code> (x86-64 host A, 2 starts/arm)</h4>
 <div class="tbl-wrap"><table class="tbl sortable">
 <thead><tr><th data-sort>Workload</th><th data-sort>Metric</th><th>BTI (rep1 / rep2)</th><th>Trie + Direct (rep1 / rep2)</th><th class="num" data-sort>Trie vs BTI</th><th>Separation</th></tr></thead>
 <tbody>
@@ -513,7 +513,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <tr><td><code>timeseries-r50</code></td><td>Max-load p99 (ms)</td><td class="mono">10.27 / 10.05</td><td class="mono">9.47 / 9.48</td><td class="num good">&minus;6.7%</td><td><span class="pill ok">apart</span></td></tr>
 </tbody></table></div>
 
-<h4>Build B &middot; <code>86200abab2f</code> (<code>ms-s1-395-04</code>, 2 starts/arm)</h4>
+<h4>Build B &middot; <code>86200abab2f</code> (x86-64 host A, 2 starts/arm)</h4>
 <div class="tbl-wrap"><table class="tbl sortable">
 <thead><tr><th data-sort>Workload</th><th data-sort>Metric</th><th>BTI (rep1 / rep2)</th><th>Trie + Direct (rep1 / rep2)</th><th class="num" data-sort>Trie vs BTI</th><th>Separation</th></tr></thead>
 <tbody>
@@ -533,7 +533,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 </tbody></table></div>
 
 <h3>Write-only <code>kv-r0</code> throughput, GC, compaction, and size</h3>
-<p>Sustained write benchmark (<code>kv-r0-single</code>, 2 starts/arm per build, <code>ms-s1-395-04</code>). Throughput matches BTI within 1%, while trie SSTables lower G1 mean GC pause times by about 19% at full load and 20% at fixed-50 rate across both builds, with zero pending compactions at the end of every run.</p>
+<p>Sustained write benchmark (<code>kv-r0-single</code>, 2 starts/arm per build, x86-64 host A). Throughput matches BTI within 1%, while trie SSTables lower G1 mean GC pause times by about 19% at full load and 20% at fixed-50 rate across both builds, with zero pending compactions at the end of every run.</p>
 
 <div class="tbl-wrap"><table class="tbl">
 <thead><tr><th>Metric (<code>kv-r0</code>)</th><th>Build A BTI (<code>5cae81d9264</code>)</th><th>Build A Trie (<code>5cae81d9264</code>)</th><th>Build B BTI (<code>86200abab2f</code>)</th><th>Build B Trie (<code>86200abab2f</code>)</th></tr></thead>
@@ -556,11 +556,11 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <!-- ======================== SECTION 3 ======================== -->
 <section id="sstable">
 <h2>3. BTI vs Trie SSTable reads and compaction across synthetic schemas</h2>
-<p>Isolated single-thread storage benchmarks on <code>ms-s1-395-04</code> (32 cores, 124 GB RAM, XFS, JDK 21.0.13) cover two commits in separate runs: the large-collection optimization run (<code>a0ca86ec1dd</code> vs <code>1ba92f4547b</code> and BTI) and the full x86 validation run (<code>1b3109fd2fe</code> vs <code>be461c01f0e</code> and BTI). Every compacted dataset passed 100% cell-by-cell and digest parity verification against BTI with zero differences.</p>
+<p>Isolated single-thread storage benchmarks on x86-64 host A (32 cores, 124 GB RAM, XFS, JDK 21.0.13) cover two commits in separate runs: the large-collection optimization run (<code>a0ca86ec1dd</code> vs <code>1ba92f4547b</code> and BTI) and the full x86 validation run (<code>1b3109fd2fe</code> vs <code>be461c01f0e</code> and BTI). Every compacted dataset passed 100% cell-by-cell and digest parity verification against BTI with zero differences.</p>
 
 <h3>3A. Large-collection compaction optimization (<code>a0ca86ec1dd</code> vs <code>1ba92f4547b</code> and BTI)</h3>
 <div class="meta-bar">
-  <span class="m-item"><strong>Host</strong> <code>ms-s1-395-04</code> (XFS, <code>cbench-performance</code>)</span>
+  <span class="m-item"><strong>Host</strong> x86-64 host A (32-core, 124 GB RAM, XFS)</span>
   <span class="m-item"><strong>Commits</strong> <code>1ba92f4547b</code> (old) vs <code>a0ca86ec1dd</code> (new; BTI also on <code>a0ca86ec1dd</code>)</span>
   <span class="m-item"><strong>Replicates</strong> 3 rounds <code>bigcoll</code>, 2 rounds <code>bigorig</code>, 1 round smaller sets</span>
   <span class="m-item"><strong>Parity</strong> 0 differences across 9.22M partitions / 1.47B cells; byte-identical Trie <code>Data.db</code></span>
@@ -568,7 +568,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 
 <figure class="fig">
 <div class="fig-h">
-  <div class="fig-t">Figure 3. Compaction CPU ratio relative to BTI across five synthetic schemas<small>Lower is faster; dashed line marks BTI = 1.00&times;. Measured on <code>ms-s1-395-04</code> (<code>1ba92f4547b</code> vs <code>a0ca86ec1dd</code>)</small></div>
+  <div class="fig-t">Figure 3. Compaction CPU ratio relative to BTI across five synthetic schemas<small>Lower is faster; dashed line marks BTI = 1.00&times;. Measured on x86-64 host A (<code>1ba92f4547b</code> vs <code>a0ca86ec1dd</code>)</small></div>
 </div>
 <div class="legend">
   <span><i style="background:var(--muted);opacity:.55"></i>Old Trie (<code>1ba92f4547b</code>)</span>
@@ -636,14 +636,14 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <tr><td><code>3&times;5 KB map</code> (2.7 GB)</td><td class="num">1</td><td class="num">1.40 s</td><td class="num">1.49 s</td><td class="num">1.47 s (1.05&times;)</td><td class="num good">0.79&times;</td><td class="num">2.83 &rarr; 2.93 GiB</td><td class="num">601 / 602 MB</td></tr>
 </tbody></table></div>
 
-<p class="small muted">In the larger 32 GB <code>profiles</code> compaction run on <code>1b3109fd2fe</code> (2 rounds/arm, 67.9M partitions, <code>ms-s1-395-04</code>), BTI took 351 s CPU [348.2&ndash;354.6] and 382.2&ndash;404.7 s wall, whereas Trie took <strong>301 s CPU [300.7&ndash;301.3] (0.86&times;)</strong> and 322.7&ndash;323.9 s wall (0.82&times;) with <code>Data.db</code> at 1.025&times; and 0 parity differences across 1.19B cells.</p>
+<p class="small muted">In the larger 32 GB <code>profiles</code> compaction run on <code>1b3109fd2fe</code> (2 rounds/arm, 67.9M partitions, x86-64 host A), BTI took 351 s CPU [348.2&ndash;354.6] and 382.2&ndash;404.7 s wall, whereas Trie took <strong>301 s CPU [300.7&ndash;301.3] (0.86&times;)</strong> and 322.7&ndash;323.9 s wall (0.82&times;) with <code>Data.db</code> at 1.025&times; and 0 parity differences across 1.19B cells.</p>
 
 <h3>3B. Default path vs direct trie read path (<code>m['k']</code> and full-row reads)</h3>
 <p>Single-element map reads (<code>SELECT m['k']</code>) show the largest advantage of the direct trie read path. With BTI or the default row-iterator path, Cassandra deserializes the entire map column before filtering to one key. With <code>trie_read_path_enabled=true</code>, the replica seeks straight to the requested map key in the partition trie and reads only that leaf. Full-partition reads on very large collections stay slower on the default row-iterator path (1.62&times;&ndash;1.63&times; BTI) because each element cell still passes through the legacy row builder, though allocation dropped to 1.02&times;&ndash;1.05&times; BTI.</p>
 
 <figure class="fig">
 <div class="fig-h">
-  <div class="fig-t">Figure 4. Single-element <code>m['k']</code> read CPU time (log scale, &micro;s/read, lower is better)<small>Chunk cache on, single thread, <code>ms-s1-395-04</code>, commit <code>a0ca86ec1dd</code> (3 starts default path, 2 starts direct path)</small></div>
+  <div class="fig-t">Figure 4. Single-element <code>m['k']</code> read CPU time (log scale, &micro;s/read, lower is better)<small>Chunk cache on, single thread, x86-64 host A, commit <code>a0ca86ec1dd</code> (3 starts default path, 2 starts direct path)</small></div>
 </div>
 <div class="legend">
   <span><i style="background:var(--rows)"></i>BTI default path</span>
@@ -720,10 +720,10 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <p class="small muted">Known trade-off documented on <code>a0ca86ec1dd</code>: in 5 extra starts on <code>midcoll</code>, default-path reads rose 4% compared to <code>1ba92f4547b</code> (row 35.00 [34.83&ndash;35.50] &rarr; 36.39 [36.23&ndash;36.68] &micro;s; <code>m['k']</code> 32.36 &rarr; 33.69 &micro;s), while remaining 0.91&times; and 0.79&times; of BTI.</p>
 
 <h3>3C. Uncompressed vector SSTables (<code>crc_check_chance</code> 1.0 vs 0.0)</h3>
-<p>Uncompressed SSTables now record 4 KiB checksums in <code>CRC.db</code> (checked whenever <code>crc_check_chance &gt; 0</code> and not memory-mapped). Measurements below cover two synthetic float-vector tables (~2 GB each, <code>compression = {'enabled': 'false'}</code>) across three cache regimes on <code>ms-s1-395-04</code>. With the chunk cache on, verification overhead is within noise (0.99&times;&ndash;1.05&times;). With the cache off in page cache, full verification adds 4%&ndash;7% CPU, and from cold SSD it adds 1%&ndash;4% CPU with unchanged p50 I/O latency (139&ndash;183 &micro;s). Across every cache state, the direct trie read path (CL ONE) uses less CPU and reads fewer bytes from disk than BTI.</p>
+<p>Uncompressed SSTables now record 4 KiB checksums in <code>CRC.db</code> (checked whenever <code>crc_check_chance &gt; 0</code> and not memory-mapped). Measurements below cover two synthetic float-vector tables (~2 GB each, <code>compression = {'enabled': 'false'}</code>) across three cache regimes on x86-64 host A. With the chunk cache on, verification overhead is within noise (0.99&times;&ndash;1.05&times;). With the cache off in page cache, full verification adds 4%&ndash;7% CPU, and from cold SSD it adds 1%&ndash;4% CPU with unchanged p50 I/O latency (139&ndash;183 &micro;s). Across every cache state, the direct trie read path (CL ONE) uses less CPU and reads fewer bytes from disk than BTI.</p>
 
 <div class="meta-bar">
-  <span class="m-item"><strong>Host</strong> <code>ms-s1-395-04</code> (XFS, JDK 21.0.13)</span>
+  <span class="m-item"><strong>Host</strong> x86-64 host A (XFS, JDK 21.0.13)</span>
   <span class="m-item"><strong>Commit</strong> <code>1b3109fd2fe</code></span>
   <span class="m-item"><strong>Replicates</strong> 3 starts per arm (20,000 cold SSD reads/start)</span>
   <span class="m-item"><strong>Schemas</strong> <code>vector&lt;float, 1024&gt;</code> (4 KiB/row) &amp; <code>vector&lt;float, 3072&gt;</code> (12 KiB/row)</span>
@@ -746,10 +746,10 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <!-- ======================== SECTION 4 ======================== -->
 <section id="compaction-study">
 <h2>4. Multi-dataset compaction study and chunk-size sweep</h2>
-<p>Iterative compaction and uncached point-read experiments on five purely synthetic Cassandra schemas (<code>kv</code>, <code>timeseries</code>, <code>feed</code>, <code>profiles</code>, and <code>sai_docs</code>) on <code>ms-s1-395-04</code> during development of the trie compaction optimization stack (snapshots <code>snap3</code>/<code>snap6</code> initial &rarr; <code>snap11</code> mid-series &rarr; <code>snap17</code>/<code>snap18</code> optimized, plus <code>snapB</code> vs <code>snapPR</code> for the shared chunk window).</p>
+<p>Iterative compaction and uncached point-read experiments on five purely synthetic Cassandra schemas (<code>kv</code>, <code>timeseries</code>, <code>feed</code>, <code>profiles</code>, and <code>sai_docs</code>) on x86-64 host A during development of the trie compaction optimization stack (snapshots <code>snap3</code>/<code>snap6</code> initial &rarr; <code>snap11</code> mid-series &rarr; <code>snap17</code>/<code>snap18</code> optimized, plus <code>snapB</code> vs <code>snapPR</code> for the shared chunk window).</p>
 
 <div class="meta-bar">
-  <span class="m-item"><strong>Host</strong> <code>ms-s1-395-04</code></span>
+  <span class="m-item"><strong>Host</strong> x86-64 host A</span>
   <span class="m-item"><strong>Snapshots</strong> <code>snap3</code>/<code>snap6</code> (initial) &rarr; <code>snap11</code> &rarr; <code>snap17</code>/<code>snap18</code> (optimized)</span>
   <span class="m-item"><strong>Replicates</strong> 2 alternating rounds/arm (compaction &amp; A/B reads); 1 run/point (chunk sweep)</span>
   <span class="m-item"><strong>Schemas</strong> <code>kv</code>, <code>timeseries</code>, <code>feed</code>, <code>profiles</code>, <code>sai_docs</code></span>
@@ -757,7 +757,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 
 <figure class="fig">
 <div class="fig-h">
-  <div class="fig-t">Figure 5. Compaction CPU optimization across five synthetic schemas (seconds, lower is better)<small>Single-thread major compaction on <code>ms-s1-395-04</code> (2 alternating rounds per arm)</small></div>
+  <div class="fig-t">Figure 5. Compaction CPU optimization across five synthetic schemas (seconds, lower is better)<small>Single-thread major compaction on x86-64 host A (2 alternating rounds per arm)</small></div>
 </div>
 <div class="legend">
   <span><i style="background:var(--rows)"></i>BTI baseline</span>
@@ -839,7 +839,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <p>When the chunk cache was disabled (<code>conf-nocache</code>), earlier trie reads (<code>snapB</code>) re-read compressed chunks while walking back to the partition root. Sharing one chunk window across the walk (<code>snapPR</code>) cut uncached <code>profiles</code> default-path read CPU by 2.66&times; and file bytes read by 73%, bringing uncached trie reads close to BTI.</p>
 
 <div class="tbl-wrap"><table class="tbl">
-<thead><tr><th>Schema &amp; path (<code>ms-s1-395-04</code>, 2 rounds)</th><th>Cache mode</th><th class="num"><code>snapB</code> CPU (r1 / r2)</th><th class="num"><code>snapPR</code> CPU (r1 / r2)</th><th class="num">Speedup</th><th class="num">File bytes/read</th><th class="num">p99 &micro;s (<code>snapB</code> &rarr; <code>snapPR</code>)</th></tr></thead>
+<thead><tr><th>Schema &amp; path (x86-64 host A, 2 rounds)</th><th>Cache mode</th><th class="num"><code>snapB</code> CPU (r1 / r2)</th><th class="num"><code>snapPR</code> CPU (r1 / r2)</th><th class="num">Speedup</th><th class="num">File bytes/read</th><th class="num">p99 &micro;s (<code>snapB</code> &rarr; <code>snapPR</code>)</th></tr></thead>
 <tbody>
 <tr><td><code>profiles</code> default path</td><td>uncached</td><td class="num">34.55 / 34.73 &micro;s</td><td class="num good">12.96 / 13.05 &micro;s</td><td class="num good">2.66&times;</td><td class="num good">84.7 &rarr; 22.8 KB (&minus;73%)</td><td class="num good">47.1&ndash;47.5 &rarr; 19.2&ndash;19.4</td></tr>
 <tr><td><code>profiles</code> direct trie path</td><td>uncached</td><td class="num">14.74 / 14.79 &micro;s</td><td class="num good">11.91 / 12.21 &micro;s</td><td class="num good">1.22&times;</td><td class="num good">30.4 &rarr; 22.8 KB (&minus;25%)</td><td class="num good">22.8 &rarr; 18.6&ndash;19.0</td></tr>
@@ -849,11 +849,11 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 </tbody></table></div>
 
 <h3>4C. Compression chunk-size sweep (<code>4 KiB</code>, <code>16 KiB</code>, <code>64 KiB</code>, uncompressed)</h3>
-<p>Sweeping LZ4 chunk length on <code>ms-s1-395-04</code> (1 run per configuration, uncached reads) shows why <code>adaptive_sstable_chunk_length_enabled</code> selects <code>4 KiB</code> for tables with small rows (&le; 4 KiB) and <code>16 KiB</code> for larger rows. Moving from <code>16 KiB</code> to <code>64 KiB</code> saves only 8% of disk space on <code>timeseries</code> while doubling uncached point-read CPU and file I/O. At <code>4 KiB</code> chunks, Trie reads 12% fewer file bytes per lookup than BTI (15.9 KB vs 18.1 KB).</p>
+<p>Sweeping LZ4 chunk length on x86-64 host A (1 run per configuration, uncached reads) shows why <code>adaptive_sstable_chunk_length_enabled</code> selects <code>4 KiB</code> for tables with small rows (&le; 4 KiB) and <code>16 KiB</code> for larger rows. Moving from <code>16 KiB</code> to <code>64 KiB</code> saves only 8% of disk space on <code>timeseries</code> while doubling uncached point-read CPU and file I/O. At <code>4 KiB</code> chunks, Trie reads 12% fewer file bytes per lookup than BTI (15.9 KB vs 18.1 KB).</p>
 
 <figure class="fig">
 <div class="fig-h">
-  <div class="fig-t">Figure 6. <code>timeseries</code> chunk-size sweep: uncached read CPU vs SSTable output size<small>Single run per chunk length on <code>ms-s1-395-04</code> (<code>results-sweep.txt</code>)</small></div>
+  <div class="fig-t">Figure 6. <code>timeseries</code> chunk-size sweep: uncached read CPU vs SSTable output size<small>Single run per chunk length on x86-64 host A</small></div>
 </div>
 <div class="legend">
   <span><i style="background:var(--rows)"></i>BTI</span>
@@ -967,7 +967,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <p>CEP-57&rsquo;s <code>TRIE_FORMAT=1</code> builds on native protocol V5, so V4 vs V5 overhead was profiled on both server and client across all five drivers before deciding to keep protocol V5 unchanged rather than invent V6. Two key conclusions stand out from the verified runs below: V5 framing and checksums cost only 1%&ndash;2% of server CPU (so no V6 was needed), and driver-side segment and row-decoding fixes eliminate most of the client CPU penalty on large responses.</p>
 
 <div class="note">
-<p><strong>Host separation note.</strong> The protocol V4/V5 report and driver PR suites ran on a <strong>30-CPU arm64 VM</strong> (loopback), while the CRC microbenchmark ran on both arm64 and <strong>x86-64 (<code>ms-s1-395-01</code>)</strong> and the Java large V5 frame fix ran on both <strong>x86-64</strong> and <strong>arm64</strong>. Every table below labels its exact host and never merges arm64 and x86-64 rows.</p>
+<p><strong>Host separation note.</strong> The protocol V4/V5 report and driver PR suites ran on a <strong>30-CPU arm64 VM</strong> (loopback), while the CRC microbenchmark ran on both arm64 and <strong>x86-64 (x86-64 host C)</strong> and the Java large V5 frame fix ran on both <strong>x86-64</strong> and <strong>arm64</strong>. Every table below labels its exact host and never merges arm64 and x86-64 rows.</p>
 </div>
 
 <h3>5A. Protocol V4 vs V5 vs V5 <code>TRIE_FORMAT=1</code> (30-CPU arm64 VM)</h3>
@@ -1054,7 +1054,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 </figure>
 
 <div class="tbl-wrap"><table class="tbl">
-<thead><tr><th>Checksum microbenchmark (<code>micro/CrcBench.java</code>, JDK 11)</th><th class="num">arm64 VM</th><th class="num">x86-64 (<code>ms-s1-395-01</code>)</th><th>Takeaway</th></tr></thead>
+<thead><tr><th>Checksum microbenchmark (JDK 11)</th><th class="num">arm64 VM</th><th class="num">x86-64 (x86-64 host C)</th><th>Takeaway</th></tr></thead>
 <tbody>
 <tr><td>CRC24 of a segment header (current bit loop)</td><td class="num">19 ns</td><td class="num">17 ns</td><td>~20 ns on 60+ &micro;s operations</td></tr>
 <tr><td>CRC24 with 256-entry lookup table</td><td class="num">7 ns</td><td class="num">6 ns</td><td>Too small to measure in workload</td></tr>
