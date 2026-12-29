@@ -38,9 +38,13 @@ li{margin:.3em 0}
 hr{border:0;border-top:1px solid var(--line);margin:0}
 
 .top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.top-in{max-width:1180px;margin:0 auto;padding:10px 22px;display:flex;align-items:center;gap:14px}
+.top-in{max-width:1180px;margin:0 auto;padding:10px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .brand{font-weight:650;font-size:.95rem}
 .brand span{color:var(--muted);font-weight:400}
+.drv-nav{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}
+.drv-nav a{font-size:.84rem;color:var(--muted);padding:3px 9px;border-radius:7px;border:1px solid transparent}
+.drv-nav a:hover{color:var(--ink);background:var(--soft);text-decoration:none}
+.toc-sep{border-top:1px solid var(--line);margin:14px 10px 10px}
 .spacer{flex:1}
 .btn{font:inherit;font-size:.86rem;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 11px;cursor:pointer}
 .btn:hover{border-color:var(--muted)}
@@ -242,6 +246,14 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 
 <header class="top"><div class="top-in">
   <div class="brand">CEP-57 <span>design and review guide</span></div>
+  <nav class="drv-nav" aria-label="Driver guides">
+    <a href="#drivers">Drivers</a>
+    <a href="drivers/java-driver.html">Java</a>
+    <a href="drivers/scylla-rust-driver.html">Rust</a>
+    <a href="drivers/python-driver.html">Python</a>
+    <a href="drivers/cassandra-gocql-driver.html">Go</a>
+    <a href="drivers/cassandra-cpp-driver.html">C++</a>
+  </nav>
   <div class="spacer"></div>
   <button class="btn" id="theme" type="button" aria-label="Switch between light and dark theme">Dark</button>
 </div></header>
@@ -262,6 +274,16 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
     <li><a href="#integrity">10. Checksums, scrub, streaming</a></li>
     <li><a href="#review">11. How to review it</a></li>
     <li><a href="#open">12. Known issues</a></li>
+    <li><a href="#drivers">13. Updated drivers</a></li>
+  </ol>
+  <div class="toc-sep"></div>
+  <div class="toc-title">Driver guides</div>
+  <ol>
+    <li><a href="drivers/java-driver.html">Java driver</a></li>
+    <li><a href="drivers/scylla-rust-driver.html">Rust driver</a></li>
+    <li><a href="drivers/python-driver.html">Python driver</a></li>
+    <li><a href="drivers/cassandra-gocql-driver.html">Go driver</a></li>
+    <li><a href="drivers/cassandra-cpp-driver.html">C++ driver</a></li>
   </ol>
 </nav>
 
@@ -903,7 +925,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 </figure>
 
 <p>The layout does not hold table-wide column positions. It describes the selected columns only, so adding or dropping a column that the statement does not select leaves the layout and its id unchanged, and clients keep skipping metadata. (<a class="src" href="https://github.com/JeremiahDJordan/cassandra/blob/e9928a42bfd11b4c4fed42f17f3b18e31016450e/src/java/org/apache/cassandra/transport/messages/TrieLayoutDescriptor.java#L53-L60">TrieLayoutDescriptor.java:53–60</a>, <a class="src" href="https://github.com/JeremiahDJordan/cassandra/blob/e9928a42bfd11b4c4fed42f17f3b18e31016450e/src/java/org/apache/cassandra/transport/messages/ExecuteMessage.java#L243-L261">ExecuteMessage.java:243–261</a>, <a class="src" href="https://github.com/JeremiahDJordan/cassandra/blob/e9928a42bfd11b4c4fed42f17f3b18e31016450e/src/java/org/apache/cassandra/cql3/ResultSet.java#L470-L482">ResultSet.java:470–482</a>)</p>
-<p>Clients without <code>TRIE_FORMAT</code> benefit as well. When the read took the trie path, their <code>ROWS</code> result is encoded straight from the trie in one walk by <code>TrieRowsEncoder</code>. That needs only <code>trie_read_path_enabled</code>.</p>
+<p>Clients without <code>TRIE_FORMAT</code> benefit as well. When the read took the trie path, their <code>ROWS</code> result is encoded straight from the trie in one walk by <code>TrieRowsEncoder</code>. That needs only <code>trie_read_path_enabled</code>. For the client-side <code>TRIE_FORMAT=1</code> and row-order implementations, see the <a href="drivers/java-driver.html">Java driver review guide</a> and the <a href="drivers/scylla-rust-driver.html">Rust driver review guide</a>, or <a href="#drivers">section 13</a> for all five updated driver forks.</p>
 </section>
 
 <section id="integrity">
@@ -1104,8 +1126,111 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
   <li><strong>The format is not frozen.</strong> SSTable version <code>aa</code> with footer version 4 is what this commit writes and the only footer version it reads. The upgrade and mixed-version tests should be run again on the final layout before it is declared stable.</li>
   <li><strong>Performance has to be measured on this commit.</strong> Benchmarks have not been run on <code>e9928a42bfd</code> yet, and this guide repeats no earlier numbers. Run them on this commit before drawing conclusions, in particular for large collections and for the write-epoch skip.</li>
 </ul>
+</section>
+
+<section id="drivers">
+<h2>13. Updated drivers and review guides</h2>
+<p>Five client driver forks carry CEP-57 <code>TRIE_FORMAT=1</code> read support, native protocol V5 implementations, or protocol V5 framing, codec, and routing fixes. Each driver has a dedicated review guide with a commit-by-commit walkthrough, branch diff links, and a reviewer checklist.</p>
+
+<div class="tbl-wrap"><table class="tbl">
+<thead><tr><th>Driver repository</th><th>Review guide</th><th><code>TRIE_FORMAT=1</code> branches</th><th>Protocol V5 &amp; perf branches</th><th>Open PRs</th></tr></thead>
+<tbody>
+<tr>
+  <td><a href="https://github.com/JeremiahDJordan/java-driver"><code>java-driver</code></a></td>
+  <td><a href="drivers/java-driver.html">Java review guide</a></td>
+  <td><a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-b3"><code>cep57-b3</code></a> (<a href="https://github.com/JeremiahDJordan/java-driver/pull/1">#1</a>), <a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-b4-sai-vector"><code>cep57-b4-sai-vector</code></a> (<a href="https://github.com/JeremiahDJordan/java-driver/pull/2">#2</a>)</td>
+  <td><a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a>, <a href="https://github.com/JeremiahDJordan/java-driver/tree/perf-fixes"><code>perf-fixes</code></a></td>
+  <td><a href="https://github.com/JeremiahDJordan/java-driver/pull/1">#1</a>, <a href="https://github.com/JeremiahDJordan/java-driver/pull/2">#2</a>, <a href="https://github.com/JeremiahDJordan/java-driver/pull/4">#4</a>, <a href="https://github.com/JeremiahDJordan/java-driver/pull/6">#6</a> (4)</td>
+</tr>
+<tr>
+  <td><a href="https://github.com/JeremiahDJordan/scylla-rust-driver"><code>scylla-rust-driver</code></a></td>
+  <td><a href="drivers/scylla-rust-driver.html">Rust review guide</a></td>
+  <td><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-b3"><code>cep57-b3</code></a> (<a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/4">#4</a>), <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-b4-sai-vector"><code>cep57-b4-sai-vector</code></a> (<a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/5">#5</a>), <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-arch-v2"><code>cep57-arch-v2</code></a></td>
+  <td><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cassandra-v5"><code>cassandra-v5</code></a>, <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a>, <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/perf-fixes"><code>perf-fixes</code></a></td>
+  <td><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/4">#4</a>, <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/5">#5</a>, <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/7">#7</a>, <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/9">#9</a> (4)</td>
+</tr>
+<tr>
+  <td><a href="https://github.com/JeremiahDJordan/python-driver"><code>python-driver</code></a></td>
+  <td><a href="drivers/python-driver.html">Python review guide</a></td>
+  <td>&mdash;</td>
+  <td><a href="https://github.com/JeremiahDJordan/python-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a> / <a href="https://github.com/JeremiahDJordan/python-driver/tree/perf-fixes"><code>perf-fixes</code></a></td>
+  <td>12 open PRs (<a href="https://github.com/JeremiahDJordan/python-driver/pull/2">#2</a>&ndash;<a href="https://github.com/JeremiahDJordan/python-driver/pull/29">#29</a>)</td>
+</tr>
+<tr>
+  <td><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver"><code>cassandra-gocql-driver</code></a></td>
+  <td><a href="drivers/cassandra-gocql-driver.html">Go review guide</a></td>
+  <td>&mdash;</td>
+  <td><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a> / <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/perf-fixes"><code>perf-fixes</code></a></td>
+  <td>8 open PRs (<a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/2">#2</a>&ndash;<a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/17">#17</a>)</td>
+</tr>
+<tr>
+  <td><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver"><code>cassandra-cpp-driver</code></a></td>
+  <td><a href="drivers/cassandra-cpp-driver.html">C++ review guide</a></td>
+  <td>&mdash;</td>
+  <td><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/protocol-v5-upstream"><code>apache/protocol-v5-upstream</code></a> (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/59">#59</a>), <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a> / <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/perf-fixes"><code>perf-fixes</code></a></td>
+  <td>24 open PRs (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/2">#2</a>&ndash;<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/61">#61</a>)</td>
+</tr>
+</tbody></table></div>
+
+<h3>All driver branches and open PRs</h3>
+
+<details class="wave" open>
+<summary><span class="n">Java</span><span><code>JeremiahDJordan/java-driver</code> &middot; 6 branches, 4 open PRs</span><span class="risk pill trie">TRIE_FORMAT=1</span></summary>
+<div class="body">
+<p>Open the <a href="drivers/java-driver.html">Java driver review guide</a> for the full commit walkthrough and checklist.</p>
+<ul>
+  <li><a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-b3"><code>cep57-b3</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/8d11fc1e4b4a8ca38f59e854fe615a6af366793f">8d11fc1e4b4</a>, <a href="https://github.com/JeremiahDJordan/java-driver/pull/1">PR #1</a> &rarr; <code>trunk</code>): opt-in <code>TRIE_FORMAT=1</code> read support, OSS50 byte-comparable codec, iterative cursor, lazy row iteration, and snapshot metadata caching.</li>
+  <li><a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-b4-sai-vector"><code>cep57-b4-sai-vector</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/2deda1e0e70f6accc0bceb704149a2b040c46e39">2deda1e0e70</a>, <a href="https://github.com/JeremiahDJordan/java-driver/pull/2">PR #2</a> &rarr; <code>cep57-b3</code>): server-specified row order (<code>0x08</code>) permutation support for SAI <code>ORDER BY</code>.</li>
+  <li><a href="https://github.com/JeremiahDJordan/java-driver/tree/apache/issue-3"><code>apache/issue-3</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/721cb465aa78cea4829dab78a4d67c888424e59a">721cb465aa7</a>, <a href="https://github.com/JeremiahDJordan/java-driver/pull/4">PR #4</a> &rarr; <code>apache/base-trunk</code>): <code>String</code> constructor fast path in <code>StringCodec.decode()</code>.</li>
+  <li><a href="https://github.com/JeremiahDJordan/java-driver/tree/apache/issue-5"><code>apache/issue-5</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/5ac04bf6abb58a73babe11509cb2ba4738fbc208">5ac04bf6abb</a>, <a href="https://github.com/JeremiahDJordan/java-driver/pull/6">PR #6</a> &rarr; <code>apache/base-trunk</code>): single-buffer reassembly for multi-slice protocol V5 frames.</li>
+  <li><a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/b89d583c76d08b05cf50a0a9f330563cdd6e39a1">b89d583c76d</a>) and <a href="https://github.com/JeremiahDJordan/java-driver/tree/perf-fixes"><code>perf-fixes</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/6aa69fde0c08726283b473127a693a04f64f2f39">6aa69fde0c0</a>): earlier 12-commit CEP-57 lineage plus #4/#6, and #4/#6 standalone on <code>trunk</code>.</li>
+</ul>
+</div></details>
+
+<details class="wave" open>
+<summary><span class="n">Rust</span><span><code>JeremiahDJordan/scylla-rust-driver</code> &middot; 8 branches, 4 open PRs</span><span class="risk pill trie">TRIE_FORMAT=1</span></summary>
+<div class="body">
+<p>Open the <a href="drivers/scylla-rust-driver.html">Rust driver review guide</a> for the full commit walkthrough and checklist.</p>
+<ul>
+  <li><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cassandra-v5"><code>cassandra-v5</code></a> / <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/protocol-v5"><code>protocol-v5</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/0e09c082f226c5707f7dd87e4e4a0706905be497">0e09c082f22</a>, merged PRs #1&ndash;#3): native protocol V5 support, sharded deadlines, split reader/writer tasks, and reused V4 LZ4 table.</li>
+  <li><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-b3"><code>cep57-b3</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/7ae562b18d7173649334544a8ebb59da9a67384e">7ae562b18d7</a>, <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/4">PR #4</a> &rarr; <code>cassandra-v5</code>): 3-commit opt-in <code>TRIE_FORMAT=1</code> read support across <code>scylla-cql-core</code>, <code>scylla-cql</code>, and <code>scylla</code>.</li>
+  <li><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-b4-sai-vector"><code>cep57-b4-sai-vector</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/fd6df8e19f002aadd2630be177faa33dc0dc534e">fd6df8e19f0</a>, <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/5">PR #5</a> &rarr; <code>cep57-b3</code>): row order (<code>0x08</code>) permutation support for SAI <code>ORDER BY</code>.</li>
+  <li><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/4ca97ccf163e7d874babd801471087385d100611">4ca97ccf163</a>): stacked on <code>cep57-b4-sai-vector</code> with 6 LZ4/V5 segment commits plus 3 row/column iterator inlining and ASCII-first UTF-8 commits.</li>
+  <li><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/scylla/issue-6"><code>scylla/issue-6</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/a4a6f2b1d928fcf50c7f8f4cc9941389f578ec20">a4a6f2b1d92</a>, <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/7">PR #7</a> &rarr; <code>protocol-v5</code>), <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/scylla/issue-8"><code>scylla/issue-8</code></a> / <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/perf-fixes"><code>perf-fixes</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/de2bb26dc2e1d253b082b2b0c753f26255866f17">de2bb26dc2e</a>, <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/9">PR #9</a> &rarr; <code>scylla/issue-6</code>), and earlier lineage <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-arch-v2"><code>cep57-arch-v2</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/177aefe922a254b30603d8134f3d6a64bdafc6be">177aefe922a</a>).</li>
+</ul>
+</div></details>
+
+<details class="wave">
+<summary><span class="n">Python</span><span><code>JeremiahDJordan/python-driver</code> &middot; combined branch + 12 open PRs</span><span class="risk pill same">V5 &amp; perf</span></summary>
+<div class="body">
+<p>Open the <a href="drivers/python-driver.html">Python driver review guide</a> for the full commit walkthrough and checklist.</p>
+<ul>
+  <li><a href="https://github.com/JeremiahDJordan/python-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a> / <a href="https://github.com/JeremiahDJordan/python-driver/tree/perf-fixes"><code>perf-fixes</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/597df82011f88e9a364be2c0587c14a83a6833e4">597df82011f</a>, 20 commits on <code>apache/base-trunk</code>): combines 11 open PRs &mdash; <a href="https://github.com/JeremiahDJordan/python-driver/pull/2">#2</a> (<code>apache/issue-1</code>, V5 partial segments &amp; CRC24 table), <a href="https://github.com/JeremiahDJordan/python-driver/pull/6">#6</a> (<code>apache/issue-4</code>, reactor wake-ups &amp; timer cycles), <a href="https://github.com/JeremiahDJordan/python-driver/pull/8">#8</a> (<code>apache/issue-3</code>, namedtuple cache &amp; Cython decoders), <a href="https://github.com/JeremiahDJordan/python-driver/pull/11">#11</a> (<code>apache/issue-10</code>, 64 KiB write buffer), <a href="https://github.com/JeremiahDJordan/python-driver/pull/13">#13</a> (<code>apache/issue-12</code>, all-digit hex UDT/keyspace names), <a href="https://github.com/JeremiahDJordan/python-driver/pull/15">#15</a> (<code>apache/issue-14</code>, failing timers &amp; speculative timeouts), <a href="https://github.com/JeremiahDJordan/python-driver/pull/17">#17</a> (<code>apache/issue-16</code>, UDT class isolation), <a href="https://github.com/JeremiahDJordan/python-driver/pull/21">#21</a> (<code>apache/issue-20</code>, late responses), <a href="https://github.com/JeremiahDJordan/python-driver/pull/23">#23</a> (<code>apache/issue-22</code>, retry ID &amp; next-page timeouts), <a href="https://github.com/JeremiahDJordan/python-driver/pull/25">#25</a> (<code>apache/issue-24</code>, <code>TokenAwarePolicy</code> shuffle copy), and <a href="https://github.com/JeremiahDJordan/python-driver/pull/27">#27</a> (<code>apache/issue-26</code>, <code>NetworkTopologyStrategy</code> vnode replicas).</li>
+  <li>Standalone open PR not yet in <code>cep57-perf-fixes</code>: <a href="https://github.com/JeremiahDJordan/python-driver/tree/apache/issue-28"><code>apache/issue-28</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/python-driver/commit/3e84be711805310ae9463144405665f46b5de8a3">3e84be71180</a>, <a href="https://github.com/JeremiahDJordan/python-driver/pull/29">PR #29</a> &rarr; <code>apache/base-trunk</code>, enable <code>TCP_NODELAY</code> by default).</li>
+</ul>
+</div></details>
+
+<details class="wave">
+<summary><span class="n">Go</span><span><code>JeremiahDJordan/cassandra-gocql-driver</code> &middot; combined branch + 8 open PRs</span><span class="risk pill same">V5 &amp; perf</span></summary>
+<div class="body">
+<p>Open the <a href="drivers/cassandra-gocql-driver.html">Go driver review guide</a> for the full commit walkthrough and checklist.</p>
+<ul>
+  <li><a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a> / <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/tree/perf-fixes"><code>perf-fixes</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/commit/b3e5c0b088462ff62d2c35256e4934c993a23754">b3e5c0b0884</a>, 12 commits on <code>apache/base-trunk</code>): combines all 8 open PRs &mdash; <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/2">#2</a> (<code>apache/issue-1</code>, latch failed connection writes), <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/4">#4</a> (<code>apache/issue-3</code>, tuple scan indexing), <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/6">#6</a> (<code>apache/issue-5</code>, low-allocation <code>Iter.Scan</code>), <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/8">#8</a> (<code>apache/issue-7</code>, pooled <code>lz4.Compressor</code>), <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/11">#11</a> (<code>apache/issue-10</code>, zero-copy protocol V5 segments), <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/13">#13</a> (<code>apache/issue-12</code>, <code>NetworkTopologyStrategy</code> vnode replicas), <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/15">#15</a> (<code>apache/issue-14</code>, lazy replica maps in wrapped <code>TokenAwareHostPolicy</code>), and <a href="https://github.com/JeremiahDJordan/cassandra-gocql-driver/pull/17">#17</a> (<code>apache/issue-16</code>, opt-in <code>PreferLessBusyReplicas</code>).</li>
+</ul>
+</div></details>
+
+<details class="wave">
+<summary><span class="n">C++</span><span><code>JeremiahDJordan/cassandra-cpp-driver</code> &middot; protocol V5 + combined branch + 24 open PRs</span><span class="risk pill same">V5 &amp; perf</span></summary>
+<div class="body">
+<p>Open the <a href="drivers/cassandra-cpp-driver.html">C++ driver review guide</a> for the full 24-PR table, protocol V5 walkthrough, and checklist.</p>
+<ul>
+  <li><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/apache/protocol-v5-upstream"><code>apache/protocol-v5-upstream</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/a9b6f72ebd0965b0c00e8a3922f803ab16b57ccb">a9b6f72ebd0</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/59">PR #59</a> &rarr; <code>apache/base-trunk</code>, 10 commits): released native protocol V5 framing, CLMUL CRC32, V5 LZ4 segments, V5 error codes, V5&rarr;V4 fallback, shared 64 KiB read buffers, and changed-metadata/reprepare fixes.</li>
+  <li><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a> / <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/perf-fixes"><code>perf-fixes</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/263ab529e16f3f6bf60ab68f820d087c29a9b218">263ab529e16</a>, 67 commits): merges all 24 open PRs (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/2">#2</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/8">#8</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/12">#12</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/14">#14</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/16">#16</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/18">#18</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/20">#20</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/22">#22</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/24">#24</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/26">#26</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/28">#28</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/32">#32</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/34">#34</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/36">#36</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/38">#38</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/40">#40</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/42">#42</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/48">#48</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/52">#52</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/53">#53</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/55">#55</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/58">#58</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/59">#59</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/61">#61</a>).</li>
+</ul>
+</div></details>
+
 <footer>
-<p>Source links point to <a href="https://github.com/JeremiahDJordan/cassandra/tree/e9928a42bfd11b4c4fed42f17f3b18e31016450e"><code>JeremiahDJordan/cassandra</code> at <code>e9928a42bfd11b4c4fed42f17f3b18e31016450e</code></a>.</p>
+<p>Server source links point to <a href="https://github.com/JeremiahDJordan/cassandra/tree/e9928a42bfd11b4c4fed42f17f3b18e31016450e"><code>JeremiahDJordan/cassandra</code> at <code>e9928a42bfd11b4c4fed42f17f3b18e31016450e</code></a>. Driver review guides cover all five updated forks under <code>drivers/</code>.</p>
 </footer>
 </section>
 </main>

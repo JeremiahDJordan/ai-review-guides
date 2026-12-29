@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Java driver review guide &middot; CEP-57 review guide</title>
+<style>
+:root{
+  --bg:#fbfaf7;--panel:#ffffff;--ink:#1d1c1a;--muted:#67635c;--line:#e3dfd6;--soft:#f3f0ea;
+  --accent:#1d5fbf;--accent-bg:#e8f0fc;
+  --trie:#0b6e66;--trie-bg:#dff3ef;--rows:#96590a;--rows-bg:#fbefd8;
+  --del:#b3261e;--del-bg:#fde8e6;--ok:#2c6e2f;--ok-bg:#e3f3e4;
+  --shadow:0 1px 2px rgba(20,18,14,.05),0 4px 14px rgba(20,18,14,.04);
+}
+html[data-theme="dark"]{
+  --bg:#111214;--panel:#191b1e;--ink:#e9e6e0;--muted:#a09b91;--line:#2d3035;--soft:#202327;
+  --accent:#8db6ff;--accent-bg:#1b2b47;
+  --trie:#63d6c6;--trie-bg:#12322e;--rows:#ecbd55;--rows-bg:#3a2d10;
+  --del:#ff9389;--del-bg:#3d1b18;--ok:#8fd193;--ok-bg:#163018;
+  --shadow:none;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-wrap:break-word}
+code,pre,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+code{font-size:.88em;background:var(--soft);padding:.08em .34em;border-radius:4px}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+a.src{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84em;white-space:nowrap}
+h1,h2,h3,h4{line-height:1.25;letter-spacing:-.01em}
+h1{font-size:2.05rem;margin:.2em 0 .3em}
+h2{font-size:1.5rem;margin:0 0 .6em;padding-top:.4em}
+h3{font-size:1.14rem;margin:1.9em 0 .5em}
+h4{font-size:1rem;margin:1.3em 0 .4em}
+p{margin:.75em 0}
+ul,ol{padding-left:1.3em}
+li{margin:.32em 0}
+
+.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top-in{max-width:1180px;margin:0 auto;padding:10px 22px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-weight:650;font-size:.95rem;display:inline-flex;align-items:center;gap:8px}
+.brand a{color:var(--ink)}
+.brand span{color:var(--muted);font-weight:400}
+.drv-nav{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}
+.drv-nav a{font-size:.84rem;color:var(--muted);padding:3px 9px;border-radius:7px;border:1px solid transparent}
+.drv-nav a:hover{color:var(--ink);background:var(--soft);text-decoration:none}
+.drv-nav a.cur{color:var(--ink);background:var(--panel);border-color:var(--line);font-weight:600}
+.spacer{flex:1}
+.btn{font:inherit;font-size:.86rem;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 11px;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.btn:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.layout{max-width:1180px;margin:0 auto;padding:0 22px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:48px}
+nav.toc{position:sticky;top:58px;align-self:start;max-height:calc(100vh - 70px);overflow:auto;padding:26px 0 30px;font-size:.9rem}
+nav.toc ol{list-style:none;margin:0;padding:0}
+nav.toc li{margin:0}
+nav.toc a{display:block;color:var(--muted);padding:4px 10px;border-left:2px solid transparent}
+nav.toc a:hover{color:var(--ink);text-decoration:none}
+nav.toc a.on{color:var(--ink);border-left-color:var(--accent);font-weight:600}
+.toc-title{font-size:.74rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:0 10px 8px}
+.toc-sep{border-top:1px solid var(--line);margin:14px 10px 10px}
+details.toc-m{display:none}
+main{min-width:0;padding:30px 0 90px;max-width:860px}
+section{padding:32px 0 10px;scroll-margin-top:64px}
+section+section{border-top:1px solid var(--line)}
+.kicker{font-size:.78rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:0}
+.lede{font-size:1.1rem;color:var(--muted);margin:.4em 0 1em}
+.pin{display:inline-flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:.88rem}
+.muted{color:var(--muted)}
+.small{font-size:.9rem}
+
+.note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:10px 16px;margin:1.1em 0;font-size:.95rem}
+.note.warn{border-left-color:var(--rows)}
+.note>:first-child{margin-top:.2em}.note>:last-child{margin-bottom:.2em}
+
+.tbl{width:100%;border-collapse:collapse;font-size:.9rem;margin:1em 0}
+.tbl th,.tbl td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--line)}
+.tbl th{font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;white-space:nowrap}
+.tbl td.nowrap{white-space:nowrap}
+.tbl-wrap{overflow-x:auto}
+
+.pill{display:inline-block;font-size:.72rem;font-weight:650;border-radius:20px;padding:1px 8px;letter-spacing:.02em;white-space:nowrap}
+.pill.trie{color:var(--trie);background:var(--trie-bg)}
+.pill.rows{color:var(--rows);background:var(--rows-bg)}
+.pill.same{color:var(--muted);background:var(--soft)}
+.pill.del{color:var(--del);background:var(--del-bg)}
+.pill.ok{color:var(--ok);background:var(--ok-bg)}
+
+.commit-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;box-shadow:var(--shadow)}
+.commit-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;margin-bottom:6px}
+.commit-head .sha{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84rem;font-weight:600}
+.commit-head .subj{font-weight:600;font-size:.97rem}
+.commit-meta{font-size:.84rem;color:var(--muted);margin-bottom:6px}
+.commit-card p{margin:.45em 0;font-size:.94rem}
+.files{font-size:.88rem;line-height:1.9;margin:.5em 0 .2em}
+
+details.wave{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:10px 0;padding:0 16px}
+details.wave summary{cursor:pointer;padding:13px 0;font-weight:600;list-style:none;display:flex;gap:12px;align-items:baseline}
+details.wave summary::-webkit-details-marker{display:none}
+details.wave summary .n{flex:none;color:var(--muted);font-weight:500;font-size:.86rem;width:62px}
+details.wave summary .risk{margin-left:auto;flex:none}
+details.wave[open] summary{border-bottom:1px solid var(--line)}
+details.wave .body{padding:6px 0 14px;font-size:.94rem}
+.done{display:flex;gap:8px;align-items:center;font-size:.86rem;color:var(--muted);margin-top:8px}
+
+footer{color:var(--muted);font-size:.85rem;padding:26px 0 0}
+
+@media (max-width:980px){
+  .layout{grid-template-columns:minmax(0,1fr);gap:0}
+  nav.toc{display:none}
+  details.toc-m{display:block;margin:14px 0 0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 14px;font-size:.92rem}
+  details.toc-m summary{cursor:pointer;padding:10px 0;font-weight:600}
+  details.toc-m ol{list-style:none;padding:0 0 10px;margin:0}
+  details.toc-m a{display:block;padding:4px 0;color:var(--muted)}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  h1{font-size:1.68rem}
+  h2{font-size:1.32rem}
+  .top-in,.layout{padding-left:16px;padding-right:16px}
+  details.wave summary{flex-wrap:wrap}
+  details.wave summary .risk{margin-left:74px}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+</style>
+</head>
+<body class="no-js">
+<script>
+(function(){var t;try{t=localStorage.getItem('cep57-theme')}catch(e){}
+if(!t){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}
+document.documentElement.setAttribute('data-theme',t);document.body.className=''})();
+</script>
+
+<header class="top"><div class="top-in">
+  <div class="brand"><a href="../index.html">&larr; CEP-57</a> <span>/ java-driver</span></div>
+  <nav class="drv-nav" aria-label="Driver guides"><a href="../index.html">CEP-57 main</a><a href="java-driver.html" class="cur">Java</a><a href="scylla-rust-driver.html">Rust</a><a href="python-driver.html">Python</a><a href="cassandra-gocql-driver.html">Go</a><a href="cassandra-cpp-driver.html">C++</a></nav>
+  <div class="spacer"></div>
+  <button class="btn" id="theme" type="button" aria-label="Switch between light and dark theme">Dark</button>
+</div></header>
+
+<div class="layout">
+<nav class="toc" aria-label="Contents">
+  <div class="toc-title">On this page</div>
+  <ol id="toc-list">
+    <li><a href="#overview">1. Overview and branch map</a></li>
+    <li><a href="#branches">2. Branches and PRs</a></li>
+    <li><a href="#trie-stack">3. CEP-57 TRIE_ROWS stack</a></li>
+    <li><a href="#perf-branches">4. Protocol V5 and codec fixes</a></li>
+    <li><a href="#checklist">5. Invariants and checklist</a></li>
+  </ol>
+  <div class="toc-sep"></div>
+  <div class="toc-title">Guides</div>
+  <ol>
+    <li><a href="../index.html">&larr; CEP-57 server guide</a></li>
+    <li><a href="java-driver.html" class="on">Java driver</a></li>
+    <li><a href="scylla-rust-driver.html">Rust driver</a></li>
+    <li><a href="python-driver.html">Python driver</a></li>
+    <li><a href="cassandra-gocql-driver.html">Go driver</a></li>
+    <li><a href="cassandra-cpp-driver.html">C++ driver</a></li>
+  </ol>
+</nav>
+
+<main>
+<details class="toc-m"><summary>Contents</summary><ol id="toc-m-list"></ol></details>
+
+<section id="overview" style="padding-top:8px">
+<p class="kicker">JeremiahDJordan/java-driver · Native protocol V5 &amp; CEP-57 TRIE_ROWS</p>
+<h1>Java driver review guide</h1>
+<p class="lede">Opt-in CEP-57 <code>TRIE_FORMAT=1</code> read support with server-specified row ordering, plus standalone protocol V5 frame reassembly and text codec fast-path fixes.</p>
+<p class="pin"><span class="muted">Repository</span> <a href="https://github.com/JeremiahDJordan/java-driver"><code>JeremiahDJordan/java-driver</code></a> &middot; <span class="muted">Base</span> <code>trunk</code> (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/a97824d08417db2af771456886209c23adcf4105">a97824d0841</a>)</p>
+
+<p>The Java driver fork carries two independent lines of work on top of Apache <code>trunk</code> (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/a97824d08417db2af771456886209c23adcf4105">a97824d0841</a>). The first is a clean two-PR review stack (<a href="https://github.com/JeremiahDJordan/java-driver/pull/1">#1</a> and <a href="https://github.com/JeremiahDJordan/java-driver/pull/2">#2</a>) that implements opt-in <code>TRIE_FORMAT=1</code> native protocol read support and server-specified row ordering for SAI <code>ORDER BY</code> queries. The second is two small upstream-targeted PRs (<a href="https://github.com/JeremiahDJordan/java-driver/pull/4">#4</a> and <a href="https://github.com/JeremiahDJordan/java-driver/pull/6">#6</a>) that speed up <code>StringCodec</code> decoding and multi-slice protocol V5 frame reassembly.</p>
+<div class="note"><p><strong>How the combined branches relate to the PRs.</strong> Start code review on <a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-b3"><code>cep57-b3</code></a> (<a href="https://github.com/JeremiahDJordan/java-driver/pull/1">#1</a>), then <a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-b4-sai-vector"><code>cep57-b4-sai-vector</code></a> (<a href="https://github.com/JeremiahDJordan/java-driver/pull/2">#2</a>), and separately <a href="https://github.com/JeremiahDJordan/java-driver/tree/apache/issue-3"><code>apache/issue-3</code></a> (<a href="https://github.com/JeremiahDJordan/java-driver/pull/4">#4</a>) and <a href="https://github.com/JeremiahDJordan/java-driver/tree/apache/issue-5"><code>apache/issue-5</code></a> (<a href="https://github.com/JeremiahDJordan/java-driver/pull/6">#6</a>). <a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a> preserves an earlier 12-commit CEP-57 history together with the two upstream fixes before the clean rewrite on <code>cep57-b3</code>, and <a href="https://github.com/JeremiahDJordan/java-driver/tree/perf-fixes"><code>perf-fixes</code></a> bundles only the two non-CEP-57 fixes.</p></div>
+
+</section>
+
+<section id="branches">
+<h2>2. Branches and PRs</h2>
+<div class="tbl-wrap"><table class="tbl">
+<thead><tr><th>Branch</th><th>Base</th><th>Head</th><th>Scope</th><th>Diff</th><th>PR</th><th>Role</th></tr></thead>
+<tbody>
+<tr>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-b3"><code>cep57-b3</code></a></td>
+  <td class="nowrap"><code>trunk</code></td>
+  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/8d11fc1e4b4a8ca38f59e854fe615a6af366793f">8d11fc1e4b4</a></td>
+  <td class="nowrap">+1 commit, 31 files (+7,705/&minus;21)</td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/compare/trunk...cep57-b3">compare</a></td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/pull/1">#1</a></td>
+  <td><span class="pill trie">TRIE_FORMAT=1</span></td>
+</tr>
+<tr>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-b4-sai-vector"><code>cep57-b4-sai-vector</code></a></td>
+  <td class="nowrap"><code>cep57-b3</code></td>
+  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/2deda1e0e70f6accc0bceb704149a2b040c46e39">2deda1e0e70</a></td>
+  <td class="nowrap">+1 commit, 5 files (+498/&minus;23)</td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/compare/cep57-b3...cep57-b4-sai-vector">compare</a></td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/pull/2">#2</a></td>
+  <td><span class="pill trie">row order 0x08</span></td>
+</tr>
+<tr>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/tree/apache/issue-3"><code>apache/issue-3</code></a></td>
+  <td class="nowrap"><code>apache/base-trunk</code></td>
+  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/721cb465aa78cea4829dab78a4d67c888424e59a">721cb465aa7</a></td>
+  <td class="nowrap">+1 commit, 2 files (+78/&minus;0)</td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/compare/apache/base-trunk...apache/issue-3">compare</a></td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/pull/4">#4</a></td>
+  <td><span class="pill ok">upstream PR</span></td>
+</tr>
+<tr>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/tree/apache/issue-5"><code>apache/issue-5</code></a></td>
+  <td class="nowrap"><code>apache/base-trunk</code></td>
+  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/5ac04bf6abb58a73babe11509cb2ba4738fbc208">5ac04bf6abb</a></td>
+  <td class="nowrap">+1 commit, 2 files (+45/&minus;33)</td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/compare/apache/base-trunk...apache/issue-5">compare</a></td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/pull/6">#6</a></td>
+  <td><span class="pill ok">upstream PR</span></td>
+</tr>
+<tr>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/tree/perf-fixes"><code>perf-fixes</code></a></td>
+  <td class="nowrap"><code>trunk</code></td>
+  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/6aa69fde0c08726283b473127a693a04f64f2f39">6aa69fde0c0</a></td>
+  <td class="nowrap">+2 commits, 4 files (+123/&minus;33)</td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/compare/trunk...perf-fixes">compare</a></td>
+  <td class="nowrap">branch only</td>
+  <td><span class="pill same">combined #4+#6</span></td>
+</tr>
+<tr>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a></td>
+  <td class="nowrap"><code>trunk</code></td>
+  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/b89d583c76d08b05cf50a0a9f330563cdd6e39a1">b89d583c76d</a></td>
+  <td class="nowrap">+14 commits, 29 files (+7,256/&minus;54)</td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/java-driver/compare/trunk...cep57-perf-fixes">compare</a></td>
+  <td class="nowrap">branch only</td>
+  <td><span class="pill rows">earlier lineage + #4/#6</span></td>
+</tr>
+</tbody></table></div>
+</section>
+
+<section id="trie-stack">
+<h2>3. CEP-57 <code>TRIE_ROWS</code> stack</h2>
+
+<h3><code>cep57-b3</code> (PR <a href="https://github.com/JeremiahDJordan/java-driver/pull/1">#1</a>)</h3>
+<div class="commit-card">
+  <div class="commit-head">
+    <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/8d11fc1e4b4a8ca38f59e854fe615a6af366793f">8d11fc1e4b4</a></span>
+    <span class="subj">Add CEP-57 TRIE_FORMAT=1 native protocol read support</span>
+  </div>
+  <div class="commit-meta">Base <code>trunk</code> &middot; 31 files (+7,705/&minus;21)</div>
+  <p>Adds opt-in negotiation of <code>TRIE_FORMAT=1</code> on native protocol V5 connections through <code>DefaultDriverOption.PROTOCOL_TRIE_FORMAT_ENABLED</code> (<code>advanced.protocol.trie-format.enabled</code>, default <code>false</code>). When enabled and advertised by the server in <code>SUPPORTED</code>, the driver includes <code>TRIE_FORMAT=1</code> in <code>STARTUP</code> and installs <code>TrieProtocolV5ClientCodecs</code> so the channel can decode <code>RESULT</code> kind <code>0x40</code> (<code>TRIE_ROWS</code>). Writes remain standard <code>EXECUTE</code> and <code>BATCH</code> requests.</p>
+  <p>The new <code>internal.core.trie</code> package decodes on-disk trie payloads directly from the response buffer without materializing intermediate row maps. <code>OnDiskTrieCursor</code> walks trie nodes iteratively in both directions, supporting leaf path suffixes, cells that inherit row times, chain transitions, and sparse child delta offsets. <code>ByteComparableCodec</code> decodes OSS50 byte-comparable partition keys, clustering components, and cell paths. <code>TrieRows</code> iterates rows lazily, reuses shared partition and clustering values across adjacent rows based on cursor ascent depth, and handles both packed collection/UDT payloads and per-element leaf branches.</p>
+  <p><code>DefaultPreparedStatement</code> stores its <code>result_metadata_id</code>, column definitions, and <code>TrieLayoutDescriptor</code> inside one immutable snapshot so a <code>NO_METADATA</code> response is always decoded against the exact metadata snapshot used to build the <code>EXECUTE</code> request. Bound statements request metadata until a layout is cached, and repreparing clears the cached layout. Unknown segment flags, including <code>0x08</code>, are rejected in this commit.</p>
+  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/api/core/config/DefaultDriverOption.java">DefaultDriverOption.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/resources/reference.conf">reference.conf</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/channel/ProtocolInitHandler.java">ProtocolInitHandler.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/cql/DefaultPreparedStatement.java">DefaultPreparedStatement.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/cql/CqlRequestHandler.java">CqlRequestHandler.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/cql/Conversions.java">Conversions.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieProtocolV5ClientCodecs.java">TrieProtocolV5ClientCodecs.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieLayoutDescriptor.java">TrieLayoutDescriptor.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/trie/OnDiskTrieCursor.java">OnDiskTrieCursor.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/trie/ByteComparableCodec.java">ByteComparableCodec.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieRows.java">TrieRows.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/8d11fc1e4b4a8ca38f59e854fe615a6af366793f/core/src/main/java/com/datastax/oss/driver/internal/core/trie/VIntCoding.java">VIntCoding.java</a></p>
+</div>
+
+<h3><code>cep57-b4-sai-vector</code> (PR <a href="https://github.com/JeremiahDJordan/java-driver/pull/2">#2</a>)</h3>
+<div class="commit-card">
+  <div class="commit-head">
+    <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/2deda1e0e70f6accc0bceb704149a2b040c46e39">2deda1e0e70</a></span>
+    <span class="subj">Return TRIE_ROWS in the order given by the server</span>
+  </div>
+  <div class="commit-meta">Base <code>cep57-b3</code> &middot; 5 files (+498/&minus;23)</div>
+  <p>Adds support for <code>SEGMENT_FLAG_HAS_ROW_ORDER</code> (<code>0x08</code>) in <code>TrieRows</code>, raising the accepted segment flag mask to <code>0x1F</code> (single partition <code>0x01</code>, reversed <code>0x02</code>, static row <code>0x04</code>, row order <code>0x08</code>, column remap <code>0x10</code>). When <code>0x08</code> is set, the segment carries <code>segmentRowCount</code> unsigned vints after the trie bytes. The driver decodes the trie rows in key order, validates that the indices form a permutation over <code>[0, segmentRowCount)</code> on a single-segment response, and yields result row <code>i</code> from trie index <code>rowOrder[i]</code>. This supports SAI <code>ORDER BY</code> queries (vector ANN, BM25, and indexed column order).</p>
+  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/main/java/com/datastax/oss/driver/internal/core/trie/TrieRows.java">TrieRows.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/cql/CqlRequestHandlerTest.java">CqlRequestHandlerTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/trie/TrieProtocolCodecAndCursorTest.java">TrieProtocolCodecAndCursorTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/resources/trie/trie-rows-golden-vectors.json">trie-rows-golden-vectors.json</a></p>
+</div>
+</section>
+
+<section id="perf-branches">
+<h2>4. Protocol V5, codec fixes, and <code>cep57-perf-fixes</code></h2>
+
+<h3>Standalone upstream PRs (<a href="https://github.com/JeremiahDJordan/java-driver/pull/4">#4</a>, <a href="https://github.com/JeremiahDJordan/java-driver/pull/6">#6</a>) and <code>perf-fixes</code></h3>
+<div class="commit-card">
+  <div class="commit-head">
+    <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/721cb465aa78cea4829dab78a4d67c888424e59a">721cb465aa7</a></span>
+    <span class="subj">CASSJAVA-XXXXX Decode text values without a CharsetDecoder</span>
+  </div>
+  <div class="commit-meta"><a href="https://github.com/JeremiahDJordan/java-driver/tree/apache/issue-3"><code>apache/issue-3</code></a> &middot; <a href="https://github.com/JeremiahDJordan/java-driver/pull/4">#4</a> &middot; 2 files (+78/&minus;0)</div>
+  <p><code>StringCodec.decode()</code> previously created a <code>CharsetDecoder</code> and intermediate <code>CharBuffer</code> for every text column. For array-backed buffers using UTF-8 or US-ASCII, it now decodes through the <code>String(byte[], int, int, Charset)</code> constructor directly. Because that constructor substitutes <code>U+FFFD</code> for malformed bytes instead of throwing, any decoded string containing <code>U+FFFD</code> falls back to the strict <code>CharsetDecoder</code> path so invalid byte sequences still fail as before.</p>
+  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/721cb465aa78cea4829dab78a4d67c888424e59a/core/src/main/java/com/datastax/oss/driver/internal/core/type/codec/StringCodec.java">StringCodec.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/721cb465aa78cea4829dab78a4d67c888424e59a/core/src/test/java/com/datastax/oss/driver/internal/core/type/codec/TextCodecTest.java">TextCodecTest.java</a></p>
+</div>
+
+<div class="commit-card">
+  <div class="commit-head">
+    <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/5ac04bf6abb58a73babe11509cb2ba4738fbc208">5ac04bf6abb</a></span>
+    <span class="subj">CASSJAVA-XXXXX Copy the slices of a large protocol v5 frame into one buffer</span>
+  </div>
+  <div class="commit-meta"><a href="https://github.com/JeremiahDJordan/java-driver/tree/apache/issue-5"><code>apache/issue-5</code></a> &middot; <a href="https://github.com/JeremiahDJordan/java-driver/pull/6">#6</a> &middot; 2 files (+45/&minus;33)</div>
+  <p>In protocol V5, frames larger than a single segment arrived as slices wrapped in a Netty <code>CompositeByteBuf</code>, which required a component lookup on every primitive read while decoding the response. <code>SegmentToFrameDecoder</code> now allocates a single buffer sized to the full frame length from the first slice header, copies each arriving slice into it, releases the incoming slice immediately, and releases any partial reassembly buffer on channel close.</p>
+  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/5ac04bf6abb58a73babe11509cb2ba4738fbc208/core/src/main/java/com/datastax/oss/driver/internal/core/protocol/SegmentToFrameDecoder.java">SegmentToFrameDecoder.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/5ac04bf6abb58a73babe11509cb2ba4738fbc208/core/src/test/java/com/datastax/oss/driver/internal/core/protocol/SegmentToFrameDecoderTest.java">SegmentToFrameDecoderTest.java</a></p>
+</div>
+
+<h3><code>cep57-perf-fixes</code> (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/b89d583c76d08b05cf50a0a9f330563cdd6e39a1">b89d583c76d</a>)</h3>
+<p>This 14-commit branch records the earlier incremental evolution of CEP-57 support on <code>trunk</code> (from initial <code>TRIE_FORMAT=1</code> + <code>TRIE_MUTATION</code> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/68f1ef0aed9cc64fb00c5ecd7b9cc16670cf3cf9">68f1ef0aed9</a>, temporary <code>TRIE_FORMAT=2</code> negotiation <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/2dfd5b0ff88b14917913559552d197cc37f9d6ee">2dfd5b0ff88</a>, simplification dropping <code>TRIE_MUTATION</code> and moving to result kind <code>0x40</code> <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/1139351299573adde274feed2cbf057acf2eaa03">11393512995</a>, atomic snapshot caching <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/773567a2a7fd9a5ac364d25aa30ee1cba7e34c49">773567a2a7f</a> / <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/609d8f04dd3b79717ba4add9172bfdc97a005f19">609d8f04dd3</a>, array-indexed row decoding <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/7ff47a602b68cb66e7b5fa2bbb8ff387a28975b5">7ff47a602b6</a>, smaller initial cursor stacks <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/0fea6a4d8c3a696392b49bfeb2c8bc6f4d9b50f0">0fea6a4d8c3</a>, zero-free byte-comparable bulk copy <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/e9afca131512153b808f31c2804cd045b1c43dde">e9afca13151</a>, and one-byte cell headers <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/83e96eeca664576c9785e4807fbc91ca1ff63e61">83e96eeca66</a>) topped with the two upstream fixes (<a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/c1265b9bc8b39b29120b9091f8cad878fea160fb">c1265b9bc8b</a> and <a class="src" href="https://github.com/JeremiahDJordan/java-driver/commit/b89d583c76d08b05cf50a0a9f330563cdd6e39a1">b89d583c76d</a>). For clean code review of the current <code>TRIE_ROWS</code> wire format (including packed collection/UDT cells and server golden vectors), prefer <a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-b3"><code>cep57-b3</code></a> and <a href="https://github.com/JeremiahDJordan/java-driver/tree/cep57-b4-sai-vector"><code>cep57-b4-sai-vector</code></a>.</p>
+</section>
+
+<section id="checklist">
+<h2>5. Invariants and reviewer checklist</h2>
+
+<details class="wave" open>
+<summary><span class="n">Check 1</span><span>Negotiation, defaults, and standard-server compatibility</span></summary>
+<div class="body">
+<ul>
+  <li>With <code>advanced.protocol.trie-format.enabled = false</code> (the default), <code>STARTUP</code> never sends <code>TRIE_FORMAT</code> and protocol V5 connections behave identically to upstream <code>trunk</code>.</li>
+  <li>On protocol V4 or earlier, or when the server does not advertise <code>TRIE_FORMAT</code> containing <code>1</code> in <code>SUPPORTED</code>, the driver does not send <code>TRIE_FORMAT=1</code> even if the option is enabled.</li>
+  <li>A <code>TRIE_ROWS</code> frame received on a channel that did not negotiate <code>TRIE_FORMAT</code> fails the request instead of being silently decoded.</li>
+</ul>
+<label class="done"><input type="checkbox" data-check="cep57-drv-java-1"> Checked</label>
+</div></details>
+
+<details class="wave">
+<summary><span class="n">Check 2</span><span>Prepared statement metadata snapshot and concurrency</span></summary>
+<div class="body">
+<ul>
+  <li><code>DefaultPreparedStatement</code> holds <code>resultMetadataId</code>, column definitions, and <code>TrieLayoutDescriptor</code> in one immutable object updated via CAS, so concurrent <code>METADATA_CHANGED</code> responses cannot pair a stale layout with new definitions.</li>
+  <li>Repreparing after <code>UNPREPARED</code> clears the cached layout even if a recreated table happens to reuse the same metadata ID.</li>
+  <li>A <code>NO_METADATA</code> <code>TRIE_ROWS</code> response when no layout is cached for that request snapshot fails cleanly with <code>IllegalStateException</code>.</li>
+</ul>
+<label class="done"><input type="checkbox" data-check="cep57-drv-java-2"> Checked</label>
+</div></details>
+
+<details class="wave">
+<summary><span class="n">Check 3</span><span>Trie cursor, byte-comparable codec, and row order bounds</span></summary>
+<div class="body">
+<ul>
+  <li><code>OnDiskTrieCursor</code> validates child offsets against buffer bounds and detects backward/cyclic pointers and depth growth past the initial 16-level stack.</li>
+  <li><code>TrieLayoutDescriptor</code> rejects out-of-range key component indices and unknown complex kinds; segment column remaps reject duplicate result slots and excess entries; <code>totalRowCount</code> checks for integer overflow.</li>
+  <li>Row order (<code>0x08</code>) is accepted only on a single-segment response and rejected if any index is out of <code>[0, segmentRowCount)</code> or duplicated.</li>
+  <li>Reading the same column twice on one row returns <code>ByteBuffer</code> views with independent positions and limits.</li>
+</ul>
+<label class="done"><input type="checkbox" data-check="cep57-drv-java-3"> Checked</label>
+</div></details>
+
+<details class="wave">
+<summary><span class="n">Check 4</span><span><code>StringCodec</code> fast path and V5 buffer lifecycle</span></summary>
+<div class="body">
+<ul>
+  <li>In <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/721cb465aa78cea4829dab78a4d67c888424e59a/core/src/main/java/com/datastax/oss/driver/internal/core/type/codec/StringCodec.java">StringCodec.java</a>, non-UTF-8/non-ASCII custom charsets and non-array-backed buffers stay on the existing <code>CharsetDecoder</code> path, and legitimate <code>U+FFFD</code> inputs round-trip while malformed byte sequences still throw.</li>
+  <li>In <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/5ac04bf6abb58a73babe11509cb2ba4738fbc208/core/src/main/java/com/datastax/oss/driver/internal/core/protocol/SegmentToFrameDecoder.java">SegmentToFrameDecoder.java</a>, every incoming slice is released on copy and any in-progress multi-slice frame buffer is released in <code>handlerRemoved</code> / channel close without leaks or double-release.</li>
+</ul>
+<label class="done"><input type="checkbox" data-check="cep57-drv-java-4"> Checked</label>
+</div></details>
+
+<h3>Key test files</h3>
+<p class="files"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/channel/ProtocolInitHandlerTest.java">ProtocolInitHandlerTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/context/DefaultDriverContextTest.java">DefaultDriverContextTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/cql/DefaultPreparedStatementTest.java">DefaultPreparedStatementTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/cql/CqlRequestHandlerTest.java">CqlRequestHandlerTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/trie/ByteComparableCodecGoldenVectorsTest.java">ByteComparableCodecGoldenVectorsTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/trie/OnDiskTrieCursorTest.java">OnDiskTrieCursorTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/trie/TrieProtocolCodecAndCursorTest.java">TrieProtocolCodecAndCursorTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/2deda1e0e70f6accc0bceb704149a2b040c46e39/core/src/test/java/com/datastax/oss/driver/internal/core/trie/TrieRowsPackedCellsTest.java">TrieRowsPackedCellsTest.java</a></p>
+<p class="files"><a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/6aa69fde0c08726283b473127a693a04f64f2f39/core/src/test/java/com/datastax/oss/driver/internal/core/type/codec/TextCodecTest.java">TextCodecTest.java</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/java-driver/blob/6aa69fde0c08726283b473127a693a04f64f2f39/core/src/test/java/com/datastax/oss/driver/internal/core/protocol/SegmentToFrameDecoderTest.java">SegmentToFrameDecoderTest.java</a></p>
+</section>
+
+<footer>
+<p>Links point to <a href="https://github.com/JeremiahDJordan/java-driver"><code>JeremiahDJordan/java-driver</code></a>. Return to the <a href="../index.html">CEP-57 server review guide</a>.</p>
+</footer>
+</main>
+</div>
+
+<script>
+(function(){
+'use strict';
+function $(s,r){return (r||document).querySelector(s)}
+function $$(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))}
+
+var themeBtn=$('#theme');
+function showTheme(){themeBtn.textContent=document.documentElement.getAttribute('data-theme')==='dark'?'Light':'Dark'}
+themeBtn.addEventListener('click',function(){
+  var t=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';
+  document.documentElement.setAttribute('data-theme',t);
+  try{localStorage.setItem('cep57-theme',t)}catch(e){}
+  showTheme();
+});
+showTheme();
+
+$('#toc-m-list').innerHTML=$('#toc-list').innerHTML;
+$$('#toc-m-list a').forEach(function(a){a.addEventListener('click',function(){$('details.toc-m').open=false})});
+var tocLinks=$$('#toc-list a');
+if('IntersectionObserver' in window){
+  var seen={};
+  var io=new IntersectionObserver(function(es){
+    es.forEach(function(e){seen[e.target.id]=e.isIntersecting});
+    var cur=null;
+    tocLinks.forEach(function(a){var id=a.getAttribute('href').slice(1);if(cur===null&&seen[id])cur=id});
+    if(cur)tocLinks.forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+cur)});
+  },{rootMargin:'-64px 0px -55% 0px'});
+  $$('main section').forEach(function(s){io.observe(s)});
+}
+
+$$('input[data-check]').forEach(function(c){
+  var k=c.getAttribute('data-check');
+  try{c.checked=localStorage.getItem(k)==='1'}catch(e){}
+  c.addEventListener('change',function(){try{localStorage.setItem(k,c.checked?'1':'0')}catch(e){}});
+});
+})();
+
+</script>
+</body>
+</html>

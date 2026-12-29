@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rust driver review guide &middot; CEP-57 review guide</title>
+<style>
+:root{
+  --bg:#fbfaf7;--panel:#ffffff;--ink:#1d1c1a;--muted:#67635c;--line:#e3dfd6;--soft:#f3f0ea;
+  --accent:#1d5fbf;--accent-bg:#e8f0fc;
+  --trie:#0b6e66;--trie-bg:#dff3ef;--rows:#96590a;--rows-bg:#fbefd8;
+  --del:#b3261e;--del-bg:#fde8e6;--ok:#2c6e2f;--ok-bg:#e3f3e4;
+  --shadow:0 1px 2px rgba(20,18,14,.05),0 4px 14px rgba(20,18,14,.04);
+}
+html[data-theme="dark"]{
+  --bg:#111214;--panel:#191b1e;--ink:#e9e6e0;--muted:#a09b91;--line:#2d3035;--soft:#202327;
+  --accent:#8db6ff;--accent-bg:#1b2b47;
+  --trie:#63d6c6;--trie-bg:#12322e;--rows:#ecbd55;--rows-bg:#3a2d10;
+  --del:#ff9389;--del-bg:#3d1b18;--ok:#8fd193;--ok-bg:#163018;
+  --shadow:none;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-wrap:break-word}
+code,pre,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+code{font-size:.88em;background:var(--soft);padding:.08em .34em;border-radius:4px}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+a.src{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84em;white-space:nowrap}
+h1,h2,h3,h4{line-height:1.25;letter-spacing:-.01em}
+h1{font-size:2.05rem;margin:.2em 0 .3em}
+h2{font-size:1.5rem;margin:0 0 .6em;padding-top:.4em}
+h3{font-size:1.14rem;margin:1.9em 0 .5em}
+h4{font-size:1rem;margin:1.3em 0 .4em}
+p{margin:.75em 0}
+ul,ol{padding-left:1.3em}
+li{margin:.32em 0}
+
+.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top-in{max-width:1180px;margin:0 auto;padding:10px 22px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-weight:650;font-size:.95rem;display:inline-flex;align-items:center;gap:8px}
+.brand a{color:var(--ink)}
+.brand span{color:var(--muted);font-weight:400}
+.drv-nav{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}
+.drv-nav a{font-size:.84rem;color:var(--muted);padding:3px 9px;border-radius:7px;border:1px solid transparent}
+.drv-nav a:hover{color:var(--ink);background:var(--soft);text-decoration:none}
+.drv-nav a.cur{color:var(--ink);background:var(--panel);border-color:var(--line);font-weight:600}
+.spacer{flex:1}
+.btn{font:inherit;font-size:.86rem;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 11px;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.btn:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.layout{max-width:1180px;margin:0 auto;padding:0 22px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:48px}
+nav.toc{position:sticky;top:58px;align-self:start;max-height:calc(100vh - 70px);overflow:auto;padding:26px 0 30px;font-size:.9rem}
+nav.toc ol{list-style:none;margin:0;padding:0}
+nav.toc li{margin:0}
+nav.toc a{display:block;color:var(--muted);padding:4px 10px;border-left:2px solid transparent}
+nav.toc a:hover{color:var(--ink);text-decoration:none}
+nav.toc a.on{color:var(--ink);border-left-color:var(--accent);font-weight:600}
+.toc-title{font-size:.74rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:0 10px 8px}
+.toc-sep{border-top:1px solid var(--line);margin:14px 10px 10px}
+details.toc-m{display:none}
+main{min-width:0;padding:30px 0 90px;max-width:860px}
+section{padding:32px 0 10px;scroll-margin-top:64px}
+section+section{border-top:1px solid var(--line)}
+.kicker{font-size:.78rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:0}
+.lede{font-size:1.1rem;color:var(--muted);margin:.4em 0 1em}
+.pin{display:inline-flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:.88rem}
+.muted{color:var(--muted)}
+.small{font-size:.9rem}
+
+.note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:10px 16px;margin:1.1em 0;font-size:.95rem}
+.note.warn{border-left-color:var(--rows)}
+.note>:first-child{margin-top:.2em}.note>:last-child{margin-bottom:.2em}
+
+.tbl{width:100%;border-collapse:collapse;font-size:.9rem;margin:1em 0}
+.tbl th,.tbl td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--line)}
+.tbl th{font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;white-space:nowrap}
+.tbl td.nowrap{white-space:nowrap}
+.tbl-wrap{overflow-x:auto}
+
+.pill{display:inline-block;font-size:.72rem;font-weight:650;border-radius:20px;padding:1px 8px;letter-spacing:.02em;white-space:nowrap}
+.pill.trie{color:var(--trie);background:var(--trie-bg)}
+.pill.rows{color:var(--rows);background:var(--rows-bg)}
+.pill.same{color:var(--muted);background:var(--soft)}
+.pill.del{color:var(--del);background:var(--del-bg)}
+.pill.ok{color:var(--ok);background:var(--ok-bg)}
+
+.commit-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;box-shadow:var(--shadow)}
+.commit-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;margin-bottom:6px}
+.commit-head .sha{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.84rem;font-weight:600}
+.commit-head .subj{font-weight:600;font-size:.97rem}
+.commit-meta{font-size:.84rem;color:var(--muted);margin-bottom:6px}
+.commit-card p{margin:.45em 0;font-size:.94rem}
+.files{font-size:.88rem;line-height:1.9;margin:.5em 0 .2em}
+
+details.wave{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:10px 0;padding:0 16px}
+details.wave summary{cursor:pointer;padding:13px 0;font-weight:600;list-style:none;display:flex;gap:12px;align-items:baseline}
+details.wave summary::-webkit-details-marker{display:none}
+details.wave summary .n{flex:none;color:var(--muted);font-weight:500;font-size:.86rem;width:62px}
+details.wave summary .risk{margin-left:auto;flex:none}
+details.wave[open] summary{border-bottom:1px solid var(--line)}
+details.wave .body{padding:6px 0 14px;font-size:.94rem}
+.done{display:flex;gap:8px;align-items:center;font-size:.86rem;color:var(--muted);margin-top:8px}
+
+footer{color:var(--muted);font-size:.85rem;padding:26px 0 0}
+
+@media (max-width:980px){
+  .layout{grid-template-columns:minmax(0,1fr);gap:0}
+  nav.toc{display:none}
+  details.toc-m{display:block;margin:14px 0 0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 14px;font-size:.92rem}
+  details.toc-m summary{cursor:pointer;padding:10px 0;font-weight:600}
+  details.toc-m ol{list-style:none;padding:0 0 10px;margin:0}
+  details.toc-m a{display:block;padding:4px 0;color:var(--muted)}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  h1{font-size:1.68rem}
+  h2{font-size:1.32rem}
+  .top-in,.layout{padding-left:16px;padding-right:16px}
+  details.wave summary{flex-wrap:wrap}
+  details.wave summary .risk{margin-left:74px}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+</style>
+</head>
+<body class="no-js">
+<script>
+(function(){var t;try{t=localStorage.getItem('cep57-theme')}catch(e){}
+if(!t){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}
+document.documentElement.setAttribute('data-theme',t);document.body.className=''})();
+</script>
+
+<header class="top"><div class="top-in">
+  <div class="brand"><a href="../index.html">&larr; CEP-57</a> <span>/ scylla-rust-driver</span></div>
+  <nav class="drv-nav" aria-label="Driver guides"><a href="../index.html">CEP-57 main</a><a href="java-driver.html">Java</a><a href="scylla-rust-driver.html" class="cur">Rust</a><a href="python-driver.html">Python</a><a href="cassandra-gocql-driver.html">Go</a><a href="cassandra-cpp-driver.html">C++</a></nav>
+  <div class="spacer"></div>
+  <button class="btn" id="theme" type="button" aria-label="Switch between light and dark theme">Dark</button>
+</div></header>
+
+<div class="layout">
+<nav class="toc" aria-label="Contents">
+  <div class="toc-title">On this page</div>
+  <ol id="toc-list">
+    <li><a href="#overview">1. Overview and branch map</a></li>
+    <li><a href="#branches">2. Branches and PRs</a></li>
+    <li><a href="#v5-base">3. Protocol V5 base (cassandra-v5)</a></li>
+    <li><a href="#trie-stack">4. CEP-57 TRIE_ROWS stack</a></li>
+    <li><a href="#perf-stack">5. LZ4, V5 segment, and iterator fixes</a></li>
+    <li><a href="#checklist">6. Invariants and checklist</a></li>
+  </ol>
+  <div class="toc-sep"></div>
+  <div class="toc-title">Guides</div>
+  <ol>
+    <li><a href="../index.html">&larr; CEP-57 server guide</a></li>
+    <li><a href="java-driver.html">Java driver</a></li>
+    <li><a href="scylla-rust-driver.html" class="on">Rust driver</a></li>
+    <li><a href="python-driver.html">Python driver</a></li>
+    <li><a href="cassandra-gocql-driver.html">Go driver</a></li>
+    <li><a href="cassandra-cpp-driver.html">C++ driver</a></li>
+  </ol>
+</nav>
+
+<main>
+<details class="toc-m"><summary>Contents</summary><ol id="toc-m-list"></ol></details>
+
+<section id="overview" style="padding-top:8px">
+<p class="kicker">JeremiahDJordan/scylla-rust-driver · Native protocol V5, CEP-57 TRIE_ROWS &amp; I/O fixes</p>
+<h1>Rust driver review guide</h1>
+<p class="lede">Native protocol V5 support, opt-in CEP-57 <code>TRIE_FORMAT=1</code> and row-order decoding, plus LZ4 decompression, V5 segment buffering, and row iterator optimizations.</p>
+<p class="pin"><span class="muted">Repository</span> <a href="https://github.com/JeremiahDJordan/scylla-rust-driver"><code>JeremiahDJordan/scylla-rust-driver</code></a> &middot; <span class="muted">V5 base</span> <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cassandra-v5"><code>cassandra-v5</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/0e09c082f226c5707f7dd87e4e4a0706905be497">0e09c082f22</a>)</p>
+
+<p>The Rust driver fork builds native protocol V5 support (<a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cassandra-v5"><code>cassandra-v5</code></a>, merged PRs #1&ndash;#3 on <code>main</code>), layers a clean two-PR CEP-57 <code>TRIE_FORMAT=1</code> stack (<a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/4">#4</a> and <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/5">#5</a>) on top, and extends that stack in <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a> with LZ4 non-zeroed decompression, protocol V5 segment buffer reuse, and row/column iterator inlining.</p>
+<div class="note"><p><strong>Which branch to read.</strong> Review <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-b3"><code>cep57-b3</code></a> (<a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/4">#4</a>) and <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-b4-sai-vector"><code>cep57-b4-sai-vector</code></a> (<a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/5">#5</a>) for the clean CEP-57 implementation, <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/scylla/issue-6"><code>scylla/issue-6</code></a> (<a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/7">#7</a>) and <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/scylla/issue-8"><code>scylla/issue-8</code></a> (<a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/9">#9</a>) for the upstream-targeted LZ4 and V5 segment fixes, and <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a> for the complete stack combining both plus the three iterator-inlining commits. <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-arch-v2"><code>cep57-arch-v2</code></a> is the earlier prototype lineage before the rewrite on <code>cep57-b3</code>.</p></div>
+
+</section>
+
+<section id="branches">
+<h2>2. Branches and PRs</h2>
+<div class="tbl-wrap"><table class="tbl">
+<thead><tr><th>Branch</th><th>Base</th><th>Head</th><th>Scope</th><th>Diff</th><th>PR</th><th>Role</th></tr></thead>
+<tbody>
+<tr>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cassandra-v5"><code>cassandra-v5</code></a></td>
+  <td class="nowrap"><code>main</code></td>
+  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/0e09c082f226c5707f7dd87e4e4a0706905be497">0e09c082f22</a></td>
+  <td class="nowrap">+8 commits, 50 files (+3,063/&minus;310)</td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/compare/main...cassandra-v5">compare</a></td>
+  <td class="nowrap">merged #1&ndash;#3</td>
+  <td><span class="pill same">V5 base</span></td>
+</tr>
+<tr>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-b3"><code>cep57-b3</code></a></td>
+  <td class="nowrap"><code>cassandra-v5</code></td>
+  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/7ae562b18d7173649334544a8ebb59da9a67384e">7ae562b18d7</a></td>
+  <td class="nowrap">+3 commits, 23 files (+4,461/&minus;23)</td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/compare/cassandra-v5...cep57-b3">compare</a></td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/4">#4</a></td>
+  <td><span class="pill trie">TRIE_FORMAT=1</span></td>
+</tr>
+<tr>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-b4-sai-vector"><code>cep57-b4-sai-vector</code></a></td>
+  <td class="nowrap"><code>cep57-b3</code></td>
+  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/fd6df8e19f002aadd2630be177faa33dc0dc534e">fd6df8e19f0</a></td>
+  <td class="nowrap">+1 commit, 3 files (+79/&minus;5)</td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/compare/cep57-b3...cep57-b4-sai-vector">compare</a></td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/5">#5</a></td>
+  <td><span class="pill trie">row order 0x08</span></td>
+</tr>
+<tr>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a></td>
+  <td class="nowrap"><code>cep57-b4-sai-vector</code></td>
+  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/4ca97ccf163e7d874babd801471087385d100611">4ca97ccf163</a></td>
+  <td class="nowrap">+9 commits (+13 vs <code>cassandra-v5</code>), 12 files (+919/&minus;173)</td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/compare/cep57-b4-sai-vector...cep57-perf-fixes">compare</a></td>
+  <td class="nowrap">branch only</td>
+  <td><span class="pill ok">full stack</span></td>
+</tr>
+<tr>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/scylla/issue-6"><code>scylla/issue-6</code></a></td>
+  <td class="nowrap"><code>protocol-v5</code></td>
+  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/a4a6f2b1d928fcf50c7f8f4cc9941389f578ec20">a4a6f2b1d92</a></td>
+  <td class="nowrap">+1 commit, 2 files (+47/&minus;3)</td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/compare/protocol-v5...scylla/issue-6">compare</a></td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/7">#7</a></td>
+  <td><span class="pill ok">upstream PR</span></td>
+</tr>
+<tr>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/scylla/issue-8"><code>scylla/issue-8</code></a></td>
+  <td class="nowrap"><code>scylla/issue-6</code></td>
+  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/de2bb26dc2e1d253b082b2b0c753f26255866f17">de2bb26dc2e</a></td>
+  <td class="nowrap">+5 commits, 3 files (+541/&minus;109)</td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/compare/scylla/issue-6...scylla/issue-8">compare</a></td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/9">#9</a></td>
+  <td><span class="pill ok">upstream PR</span></td>
+</tr>
+<tr>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/perf-fixes"><code>perf-fixes</code></a></td>
+  <td class="nowrap"><code>protocol-v5</code></td>
+  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/de2bb26dc2e1d253b082b2b0c753f26255866f17">de2bb26dc2e</a></td>
+  <td class="nowrap">+6 commits, 4 files (+587/&minus;111)</td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/compare/protocol-v5...perf-fixes">compare</a></td>
+  <td class="nowrap">branch only</td>
+  <td><span class="pill same">same as #7+#9</span></td>
+</tr>
+<tr>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-arch-v2"><code>cep57-arch-v2</code></a></td>
+  <td class="nowrap"><code>cassandra-v5</code></td>
+  <td class="nowrap"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/177aefe922a254b30603d8134f3d6a64bdafc6be">177aefe922a</a></td>
+  <td class="nowrap">+8 commits, 18 files (+6,094/&minus;56)</td>
+  <td class="nowrap"><a href="https://github.com/JeremiahDJordan/scylla-rust-driver/compare/cassandra-v5...cep57-arch-v2">compare</a></td>
+  <td class="nowrap">branch only</td>
+  <td><span class="pill rows">earlier lineage</span></td>
+</tr>
+</tbody></table></div>
+<p class="small muted">Note that <code>protocol-v5</code> points to the same commit (<code>0e09c082f22</code>) as <code>cassandra-v5</code>. Branch <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/scylla/issue-11"><code>scylla/issue-11</code></a> (<code>12c90c5d72f</code>, closed PR #12 against <code>cep57-arch-v2</code>) was ported as the last three commits of <code>cep57-perf-fixes</code>.</p>
+</section>
+
+<section id="v5-base">
+<h2>3. Protocol V5 base (<code>cassandra-v5</code>)</h2>
+<p><code>cassandra-v5</code> adds eight commits on <code>main</code> (<a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/94df7c1aec5f021bedc6d0bfc7874796f2bac066">94df7c1aec5</a>) that form the foundation for all CEP-57 work:</p>
+<ul>
+  <li><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/573602743369bf2b699eadbeb1174dc2b30b8560">57360274336</a> raises dependency minimums to current releases (<code>rand</code> 0.10).</li>
+  <li><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/6e2d30ce89435cb3336b59c10aaa6211447ffd65">6e2d30ce894</a> replaces per-request <code>tokio::time::timeout</code> timer-wheel lock traffic with sharded request deadlines swept every 10 ms for timeouts of 1 s or more (<a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/0e09c082f226c5707f7dd87e4e4a0706905be497/scylla/src/client/request_deadlines.rs">request_deadlines.rs</a>).</li>
+  <li><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/6b023b453060a36a1acdb7fad82d7015b09a07a3">6b023b45306</a> splits connection reads into a dedicated task, uses lock-free <code>TcpStream::into_split</code> on plain TCP, and batches writes and reads in 64 KiB buffers.</li>
+  <li><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/e7dc547638faec4feed9d64b5029efc4e25ac587">e7dc547638f</a> borrows the <code>arc-swap</code> pool guard in <code>with_connections</code> instead of incrementing atomic refcounts twice per request; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/1670699405b828ad51def1340fdb7549fdddfc1e">1670699405b</a> fixes the tracing field name <code>result_size</code>; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/f6f3f0215d5fb569c0e5aff19843da5d50e894ab">f6f3f0215d5</a> reuses a thread-local scratch buffer and LZ4 hash table for V4 requests under 64 KiB.</li>
+  <li><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/9d60a3e3653519112e041ad446237c9d2fc82415">9d60a3e3653</a> and <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/0e09c082f226c5707f7dd87e4e4a0706905be497">0e09c082f22</a> implement native protocol V5 messages, <code>segment.rs</code> framing (128 KiB max payload, CRC24 header, CRC32 trailer, optional LZ4), V5 error bodies (<code>READ_FAILURE</code>, <code>WRITE_FAILURE</code>, <code>CAS_WRITE_UNKNOWN</code>), and <code>SessionBuilder::protocol_version</code> (default V4, with V5 and <code>Highest</code> fallback to V4).</li>
+</ul>
+</section>
+
+<section id="trie-stack">
+<h2>4. CEP-57 <code>TRIE_ROWS</code> stack</h2>
+
+<h3><code>cep57-b3</code> (3 commits, <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/4">#4</a>)</h3>
+<div class="commit-card">
+  <div class="commit-head">
+    <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/79a66d9a8723d42b9eee0404dab64a377e27bc8b">79a66d9a872</a></span>
+    <span class="subj">scylla-cql-core: decode the rows of TRIE_ROWS results</span>
+  </div>
+  <div class="commit-meta">Commit 1 of 3 &middot; core trie cursor, OSS50 codec, and row storage</div>
+  <p>Adds the <code>frame::trie</code> module in <code>scylla-cql-core</code>. <code>on_disk_trie.rs</code> provides a bidirectional iterative cursor supporting leaf suffix bytes, cells inheriting row times, and sparse delta child offsets. <code>byte_comparable.rs</code> decodes OSS50 byte-comparable keys and cell paths, verified against Cassandra-generated golden vectors. <code>TrieRowsStorage</code> materializes row slices when first read, keeping simple column values as zero-copy slices of the frame and assembling collections/UDTs from either packed payloads or per-element leaves. Integrates into <code>RawRowIterator</code> and <code>ColumnIterator</code>.</p>
+  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/7ae562b18d7173649334544a8ebb59da9a67384e/scylla-cql-core/src/frame/trie/on_disk_trie.rs">on_disk_trie.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/7ae562b18d7173649334544a8ebb59da9a67384e/scylla-cql-core/src/frame/trie/byte_comparable.rs">byte_comparable.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/7ae562b18d7173649334544a8ebb59da9a67384e/scylla-cql-core/src/frame/trie/mod.rs">mod.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/7ae562b18d7173649334544a8ebb59da9a67384e/scylla-cql-core/src/deserialize/result.rs">result.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/7ae562b18d7173649334544a8ebb59da9a67384e/scylla-cql-core/src/deserialize/row.rs">row.rs</a></p>
+</div>
+
+<div class="commit-card">
+  <div class="commit-head">
+    <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/246114ca801f0b3618208893800e8d015bf619ad">246114ca801</a></span>
+    <span class="subj">scylla-cql: deserialize TRIE_ROWS results</span>
+  </div>
+  <div class="commit-meta">Commit 2 of 3 &middot; wire parser for RESULT kind 0x40</div>
+  <p>Parses <code>RESULT</code> kind <code>0x40</code> (accepted only when <code>TRIE_FORMAT</code> was negotiated), decoding result metadata, <code>TrieLayoutDescriptor</code>, and segment headers including optional column remaps (<code>0x10</code>). Stores the layout inside <code>ResultMetadata</code> so <code>NO_METADATA</code> responses reuse the cached descriptor. Rejects unknown segment flags, including <code>0x08</code>, and validates against server-captured golden vectors.</p>
+  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/7ae562b18d7173649334544a8ebb59da9a67384e/scylla-cql/src/frame/response/trie_rows.rs">trie_rows.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/7ae562b18d7173649334544a8ebb59da9a67384e/scylla-cql/src/frame/response/result.rs">result.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/7ae562b18d7173649334544a8ebb59da9a67384e/scylla-cql/tests/fixtures/trie-rows-golden-vectors.json">trie-rows-golden-vectors.json</a></p>
+</div>
+
+<div class="commit-card">
+  <div class="commit-head">
+    <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/7ae562b18d7173649334544a8ebb59da9a67384e">7ae562b18d7</a></span>
+    <span class="subj">scylla: opt into TRIE_FORMAT=1 with protocol v5</span>
+  </div>
+  <div class="commit-meta">Commit 3 of 3 &middot; session option, handshake, and prepared caching</div>
+  <p>Adds <code>SessionBuilder::trie_format_enabled</code> (default <code>false</code>). On protocol V5 connections where the server advertises <code>TRIE_FORMAT</code> containing <code>"1"</code>, <code>ProtocolFeatures</code> emits <code>TRIE_FORMAT=1</code> in <code>STARTUP</code>. Prepared statements cache the layout alongside their result metadata; because the server hashes the layout into the <code>TRIE_ROWS</code> metadata ID, the first <code>TRIE_ROWS</code> execution returns metadata and layout even with <code>SKIP_METADATA</code>.</p>
+  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/7ae562b18d7173649334544a8ebb59da9a67384e/scylla-cql-core/src/frame/protocol_features.rs">protocol_features.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/7ae562b18d7173649334544a8ebb59da9a67384e/scylla/src/client/session_builder.rs">session_builder.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/7ae562b18d7173649334544a8ebb59da9a67384e/scylla/src/network/connection.rs">connection.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/7ae562b18d7173649334544a8ebb59da9a67384e/scylla/src/statement/prepared.rs">prepared.rs</a></p>
+</div>
+
+<h3><code>cep57-b4-sai-vector</code> (row order permutation, <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/5">#5</a>)</h3>
+<div class="commit-card">
+  <div class="commit-head">
+    <span class="sha"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/fd6df8e19f002aadd2630be177faa33dc0dc534e">fd6df8e19f0</a></span>
+    <span class="subj">scylla-cql: return TRIE_ROWS in the order given by the server</span>
+  </div>
+  <div class="commit-meta">Base <code>cep57-b3</code> &middot; 3 files (+79/&minus;5)</div>
+  <p>Accepts <code>SEGMENT_FLAG_HAS_ROW_ORDER</code> (<code>0x08</code>) on single-segment responses, validates the trailing unsigned-vint permutation over <code>0..row_count</code>, and yields rows in the server-supplied order for SAI <code>ORDER BY</code> queries.</p>
+  <p class="files"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/fd6df8e19f002aadd2630be177faa33dc0dc534e/scylla-cql-core/src/frame/trie/mod.rs">mod.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/fd6df8e19f002aadd2630be177faa33dc0dc534e/scylla-cql/src/frame/response/trie_rows.rs">trie_rows.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/fd6df8e19f002aadd2630be177faa33dc0dc534e/scylla-cql/tests/fixtures/trie-rows-golden-vectors.json">trie-rows-golden-vectors.json</a></p>
+</div>
+</section>
+
+<section id="perf-stack">
+<h2>5. LZ4, protocol V5 segment, and iterator fixes</h2>
+<p>The nine commits on <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a> above <code>cep57-b4-sai-vector</code> split into two groups. The first six also exist as the standalone upstream PR stack <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/7">#7</a> (<a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/scylla/issue-6"><code>scylla/issue-6</code></a>) + <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/9">#9</a> (<a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/scylla/issue-8"><code>scylla/issue-8</code></a>, same commit as <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/tree/perf-fixes"><code>perf-fixes</code></a>).</p>
+
+<h3>Group A: LZ4 allocation and protocol V5 segment I/O (<a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/7">#7</a>, <a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/9">#9</a>)</h3>
+<ul>
+  <li><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/b9dbfa7fda4c66737df7e55c90680fe968da16c4">b9dbfa7fda4</a> (<a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/7">#7</a> on <code>protocol-v5</code> as <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/a4a6f2b1d928fcf50c7f8f4cc9941389f578ec20">a4a6f2b1d92</a>): avoids zero-initialized heap allocations in <code>lz4_flex::decompress</code> that cause jemalloc to return pages above 32 KiB to the OS and re-fault them on write, while capping output expansion to the 255x LZ4 upper bound so bogus frame lengths cannot trigger giant writes.</li>
+  <li><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/eda9e71adaab44025fd453983083cef65f0ffb5a">eda9e71adaa</a>, <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/28a24d2a2b17c77e0769205fbf990109f38d6cdc">28a24d2a2b1</a>, <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/2402a3214306d8e043a37ab9b8152515bf9a76ae">2402a321430</a>, <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/9e3e4fd71f67af0fbe0c2eff695493dcc36e1dd0">9e3e4fd71f6</a>, and <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/3f17497f38b1dce3d6beb96569d3b6ab0e92745e">3f17497f38b</a> (<a href="https://github.com/JeremiahDJordan/scylla-rust-driver/pull/9">#9</a> as <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/2d14d5c4a58985c1d3b2a7af8d8d62754b3e0422">2d14d5c4a58</a>..<a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/de2bb26dc2e1d253b082b2b0c753f26255866f17">de2bb26dc2e</a>): size split V5 response buffers from the envelope header, read/decompress subsequent parts directly into the response buffer, pass single-response compressed segments to the waiting task for decompression off the reader loop, avoid retaining oversize per-connection read or LZ4 scratch buffers beyond 64 KiB, and reject LZ4 segments whose decompressed length is shorter than the header specifies.</li>
+</ul>
+<p class="files"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/4ca97ccf163e7d874babd801471087385d100611/scylla-cql/src/frame/mod.rs">mod.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/4ca97ccf163e7d874babd801471087385d100611/scylla-cql/src/frame/segment.rs">segment.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/4ca97ccf163e7d874babd801471087385d100611/scylla/src/network/connection.rs">connection.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/4ca97ccf163e7d874babd801471087385d100611/scylla/src/network/connection/stream_slots.rs">stream_slots.rs</a></p>
+
+<h3>Group B: Row and column iterator inlining and text validation</h3>
+<ul>
+  <li><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/11753be68b0f83edf42a31939c2daf2bcbf6a3fd">11753be68b0</a>: moves error construction and <code>TRIE_ROWS</code> cell extraction out of line so <code>ColumnIterator::next</code> and <code>RawRowIterator::next</code> stay small enough to inline, and shrinks the <code>TRIE_ROWS</code> row enum variant to match serialized rows.</li>
+  <li><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/b7cc2fdcd42e936f86e251d9d129e4fad5eae7c0">b7cc2fdcd42</a>: checks <code>bytes.is_ascii()</code> before calling <code>str::from_utf8</code> when deserializing <code>text</code>/<code>varchar</code>, and skips redundant UTF-8 checks on <code>ascii</code> values already validated for ASCII.</li>
+  <li><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/commit/4ca97ccf163e7d874babd801471087385d100611">4ca97ccf163</a>: marks <code>read_bytes_opt</code>, its helpers, and <code>ColumnIterator::next</code> with <code>#[inline(always)]</code> for cross-crate inlining without LTO.</li>
+</ul>
+<p class="files"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/4ca97ccf163e7d874babd801471087385d100611/scylla-cql-core/src/deserialize/result.rs">result.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/4ca97ccf163e7d874babd801471087385d100611/scylla-cql-core/src/deserialize/row.rs">row.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/4ca97ccf163e7d874babd801471087385d100611/scylla-cql-core/src/deserialize/value.rs">value.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/4ca97ccf163e7d874babd801471087385d100611/scylla-cql-core/src/deserialize/value_tests.rs">value_tests.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/4ca97ccf163e7d874babd801471087385d100611/scylla-cql-core/src/frame/types.rs">types.rs</a></p>
+</section>
+
+<section id="checklist">
+<h2>6. Invariants and reviewer checklist</h2>
+
+<details class="wave" open>
+<summary><span class="n">Check 1</span><span>Protocol version selection and opt-in defaults</span></summary>
+<div class="body">
+<ul>
+  <li><code>SessionBuilder::protocol_version</code> defaults to V4 and <code>trie_format_enabled</code> defaults to <code>false</code>.</li>
+  <li><code>ProtocolFeatures::is_trie_format_enabled()</code> requires both <code>ProtocolVersion::V5</code> (or later) and server advertisement of <code>TRIE_FORMAT=1</code>.</li>
+  <li>Under <code>ProtocolVersion::Highest</code>, Snappy compression forces V4 because V5 segments only support LZ4, and a node answering V5 with a protocol error falls back to V4 on its pool.</li>
+</ul>
+<label class="done"><input type="checkbox" data-check="cep57-drv-rust-1"> Checked</label>
+</div></details>
+
+<details class="wave">
+<summary><span class="n">Check 2</span><span><code>TRIE_ROWS</code> wire safety and row order validation</span></summary>
+<div class="body">
+<ul>
+  <li><code>RESULT</code> kind <code>0x40</code> is refused on connections without negotiated <code>TRIE_FORMAT</code>.</li>
+  <li>Malformed trie offsets, truncated payloads, invalid UTF-8/byte-comparable escapes, out-of-range column remaps, and non-bijective or multi-segment <code>0x08</code> row orders return typed errors without panicking.</li>
+  <li><code>FrameSlice</code> lifetime and ownership keep underlying response bytes alive for all zero-copy simple column slices.</li>
+</ul>
+<label class="done"><input type="checkbox" data-check="cep57-drv-rust-2"> Checked</label>
+</div></details>
+
+<details class="wave">
+<summary><span class="n">Check 3</span><span>LZ4 decompression safety and segment memory bounds</span></summary>
+<div class="body">
+<ul>
+  <li>LZ4 decompression validates both the 255x maximum expansion bound before writing and the exact decompressed length against the segment header afterwards, including for split responses.</li>
+  <li>Per-connection LZ4 write scratch buffers shrink back to at most 64 KiB after sending a larger segment, and small responses do not pin 128 KiB segment buffers.</li>
+  <li>The ASCII fast path in <code>value.rs</code> accepts only valid ASCII bytes (all bytes <code>&lt; 0x80</code>) before skipping <code>str::from_utf8</code>, and rejects invalid UTF-8 sequences identically to before.</li>
+</ul>
+<label class="done"><input type="checkbox" data-check="cep57-drv-rust-3"> Checked</label>
+</div></details>
+
+<h3>Key test files</h3>
+<p class="files"><a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/4ca97ccf163e7d874babd801471087385d100611/scylla-cql-core/src/frame/trie/byte_comparable.rs">byte_comparable.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/4ca97ccf163e7d874babd801471087385d100611/scylla-cql-core/src/frame/trie/on_disk_trie.rs">on_disk_trie.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/4ca97ccf163e7d874babd801471087385d100611/scylla-cql-core/src/frame/trie/mod.rs">mod.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/4ca97ccf163e7d874babd801471087385d100611/scylla-cql-core/src/deserialize/value_tests.rs">value_tests.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/4ca97ccf163e7d874babd801471087385d100611/scylla-cql/src/frame/response/trie_rows.rs">trie_rows.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/4ca97ccf163e7d874babd801471087385d100611/scylla-cql/src/frame/segment.rs">segment.rs</a> &middot; <a class="src" href="https://github.com/JeremiahDJordan/scylla-rust-driver/blob/4ca97ccf163e7d874babd801471087385d100611/scylla/tests/integration/session/protocol_v5.rs">protocol_v5.rs</a></p>
+</section>
+
+<footer>
+<p>Links point to <a href="https://github.com/JeremiahDJordan/scylla-rust-driver"><code>JeremiahDJordan/scylla-rust-driver</code></a>. Return to the <a href="../index.html">CEP-57 server review guide</a>.</p>
+</footer>
+</main>
+</div>
+
+<script>
+(function(){
+'use strict';
+function $(s,r){return (r||document).querySelector(s)}
+function $$(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))}
+
+var themeBtn=$('#theme');
+function showTheme(){themeBtn.textContent=document.documentElement.getAttribute('data-theme')==='dark'?'Light':'Dark'}
+themeBtn.addEventListener('click',function(){
+  var t=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';
+  document.documentElement.setAttribute('data-theme',t);
+  try{localStorage.setItem('cep57-theme',t)}catch(e){}
+  showTheme();
+});
+showTheme();
+
+$('#toc-m-list').innerHTML=$('#toc-list').innerHTML;
+$$('#toc-m-list a').forEach(function(a){a.addEventListener('click',function(){$('details.toc-m').open=false})});
+var tocLinks=$$('#toc-list a');
+if('IntersectionObserver' in window){
+  var seen={};
+  var io=new IntersectionObserver(function(es){
+    es.forEach(function(e){seen[e.target.id]=e.isIntersecting});
+    var cur=null;
+    tocLinks.forEach(function(a){var id=a.getAttribute('href').slice(1);if(cur===null&&seen[id])cur=id});
+    if(cur)tocLinks.forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+cur)});
+  },{rootMargin:'-64px 0px -55% 0px'});
+  $$('main section').forEach(function(s){io.observe(s)});
+}
+
+$$('input[data-check]').forEach(function(c){
+  var k=c.getAttribute('data-check');
+  try{c.checked=localStorage.getItem(k)==='1'}catch(e){}
+  c.addEventListener('change',function(){try{localStorage.setItem(k,c.checked?'1':'0')}catch(e){}});
+});
+})();
+
+</script>
+</body>
+</html>
