@@ -246,7 +246,8 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 
 <header class="top"><div class="top-in">
   <div class="brand">CEP-57 <span>design and review guide</span></div>
-  <nav class="drv-nav" aria-label="Driver guides">
+  <nav class="drv-nav" aria-label="Guide and driver navigation">
+    <a href="benchmarks.html">Benchmarks</a>
     <a href="#drivers">Drivers</a>
     <a href="drivers/java-driver.html">Java</a>
     <a href="drivers/scylla-rust-driver.html">Rust</a>
@@ -275,10 +276,12 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
     <li><a href="#review">11. How to review it</a></li>
     <li><a href="#open">12. Known issues</a></li>
     <li><a href="#drivers">13. Updated drivers</a></li>
+    <li><a href="#benchmarks">14. Benchmarks</a></li>
   </ol>
   <div class="toc-sep"></div>
-  <div class="toc-title">Driver guides</div>
+  <div class="toc-title">Companion pages</div>
   <ol>
+    <li><a href="benchmarks.html">Benchmarks</a></li>
     <li><a href="drivers/java-driver.html">Java driver</a></li>
     <li><a href="drivers/scylla-rust-driver.html">Rust driver</a></li>
     <li><a href="drivers/python-driver.html">Python driver</a></li>
@@ -1228,9 +1231,23 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
   <li><a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/cep57-perf-fixes"><code>cep57-perf-fixes</code></a> / <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/tree/perf-fixes"><code>perf-fixes</code></a> (<a class="src" href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/commit/263ab529e16f3f6bf60ab68f820d087c29a9b218">263ab529e16</a>, 67 commits): merges all 24 open PRs (<a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/2">#2</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/8">#8</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/12">#12</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/14">#14</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/16">#16</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/18">#18</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/20">#20</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/22">#22</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/24">#24</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/26">#26</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/28">#28</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/32">#32</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/34">#34</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/36">#36</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/38">#38</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/40">#40</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/42">#42</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/48">#48</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/52">#52</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/53">#53</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/55">#55</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/58">#58</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/59">#59</a>, <a href="https://github.com/JeremiahDJordan/cassandra-cpp-driver/pull/61">#61</a>).</li>
 </ul>
 </div></details>
+</section>
+
+<section id="benchmarks">
+<h2>14. Benchmarks</h2>
+<p>The <a href="benchmarks.html"><strong>CEP-57 Benchmarks</strong></a> page collects verified synthetic Apache Cassandra measurements across five areas, with host, exact commit SHA, start count, and observed spread stated on every table and chart.</p>
+<div class="tbl-wrap"><table class="tbl">
+<thead><tr><th>Section</th><th>Host &amp; build</th><th>Highlights</th></tr></thead>
+<tbody>
+<tr><td><a href="benchmarks.html#ladder">1. Feature-ablation ladder</a></td><td><code>ms-s1-495-01</code> (XFS), <code>3e590ad2ec3</code> &amp; <code>e8c856a306a</code></td><td>4-arm ladder (BTI &rarr; +Trie SSTables &rarr; +Direct Read Path &rarr; +<code>TRIE_FORMAT=1</code>) plus RF=3 async completion; running now (3 starts/arm).</td></tr>
+<tr><td><a href="benchmarks.html#e2e">2. End-to-end KV &amp; timeseries</a></td><td><code>ms-s1-395-04</code>, <code>5cae81d9264</code> &amp; <code>86200abab2f</code></td><td>+3.6% to +5.6% peak throughput and &minus;5% to &minus;14.7% max-load p99 on read-heavy and timeseries workloads; &minus;19% G1 GC mean pause on <code>kv-r0</code> writes.</td></tr>
+<tr><td><a href="benchmarks.html#sstable">3. SSTable reads &amp; compaction</a></td><td><code>ms-s1-395-04</code>, <code>a0ca86ec1dd</code> &amp; <code>1b3109fd2fe</code></td><td>Direct <code>m['k']</code> reads up to 124&times; faster than BTI (<code>5.45 &micro;s</code> vs <code>672.9 &micro;s</code> on <code>bigorig</code>); overwrite compaction 0.39&times; BTI CPU; uncompressed vector checksum cost 1%&ndash;7%.</td></tr>
+<tr><td><a href="benchmarks.html#compaction-study">4. Compaction study &amp; chunk sweep</a></td><td><code>ms-s1-395-04</code>, <code>snap3</code>&ndash;<code>snap18</code> &amp; <code>snapPR</code></td><td>10%&ndash;33% compaction CPU reduction across <code>kv</code>, <code>timeseries</code>, <code>feed</code>, <code>profiles</code>, <code>sai_docs</code>; shared chunk window 2.66&times; faster uncached reads; 4/16/64 KiB chunk trade-offs.</td></tr>
+<tr><td><a href="benchmarks.html#protocol-v5">5. Protocol V4/V5 &amp; drivers</a></td><td>30-CPU arm64 VM &amp; x86-64 (<code>ms-s1-395-01</code>)</td><td>+277% wide-read throughput and &minus;72% server CPU with <code>TRIE_FORMAT=1</code> on Rust; 22%&ndash;56% client CPU reductions across Java, Rust, Python, Go, and C++ driver fixes.</td></tr>
+</tbody></table></div>
 
 <footer>
-<p>Server source links point to <a href="https://github.com/JeremiahDJordan/cassandra/tree/e9928a42bfd11b4c4fed42f17f3b18e31016450e"><code>JeremiahDJordan/cassandra</code> at <code>e9928a42bfd11b4c4fed42f17f3b18e31016450e</code></a>. Driver review guides cover all five updated forks under <code>drivers/</code>.</p>
+<p>Server source links point to <a href="https://github.com/JeremiahDJordan/cassandra/tree/e9928a42bfd11b4c4fed42f17f3b18e31016450e"><code>JeremiahDJordan/cassandra</code> at <code>e9928a42bfd11b4c4fed42f17f3b18e31016450e</code></a>. See <a href="benchmarks.html">synthetic benchmarks</a> and the five driver review guides under <code>drivers/</code>.</p>
 </footer>
 </section>
 </main>
