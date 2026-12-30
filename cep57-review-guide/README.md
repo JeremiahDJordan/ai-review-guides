@@ -991,9 +991,10 @@ These are visible in the tree at the pinned commit. None of them needs the code 
 - **The format is not frozen.** SSTable version `aa` with footer version 4 is what this commit writes and the only
   footer version it reads. The upgrade and mixed-version tests should be run again on the final layout before it is
   declared stable.
-- **Most published measurements are from earlier builds.** [Section 14](#14-benchmarks) names the build of each one.
-  The comparison that turns on one feature at a time runs on this commit and is not finished. Large collections and the
-  write-epoch skip are the parts to measure again first.
+- **Earlier builds in sections 2 through 5.** [Section 14](#14-benchmarks) names the build of each measurement. The
+  3-start feature ladder, writes/major compaction and RF=3 asynchronous suites ran on `3e590ad2ec3` and `e8c856a306a`,
+  while sections 2 through 5 are from earlier builds. Large collections and the write-epoch skip are the remaining parts
+  to measure again on this commit.
 
 ## 13. Updated drivers and review guides
 
@@ -1017,7 +1018,9 @@ Each table names its host and build, and results of different hosts or builds ar
 
 | Measurement | Host and build | Result |
 |---|---|---|
-| [One feature at a time](https://jeremiahdjordan.github.io/ai-review-guides/cep57-review-guide/benchmarks.html#ladder) | x86-64 host B, `3e590ad2ec3` and `e8c856a306a` | Starts from `bti` and adds `trie` SSTables, the trie read path and `TRIE_FORMAT=1`, one per step. A separate pair compares asynchronous completion at replication factor 3. Not finished yet. |
+| [Four-step feature ladder](https://jeremiahdjordan.github.io/ai-review-guides/cep57-review-guide/benchmarks.html#ladder-steps) | x86-64 host B (Ryzen AI Max+ PRO 495), `3e590ad2ec3` | 3 starts per cell. Full stack (Step 4 vs `bti`) gains +8.0% to +17.3% max throughput on 1 node (-4.6% to -10.4% CPU/req) and +10.3% to +16.5% on 3-node time series, while 3-node KV is flat (-2.2% and -0.3%). Trie SSTables without the trie read path cost 9% to 13% read throughput. 1-node time-series fixed-rate p99 rises under `TRIE_FORMAT=1` while median and 3-node p99 improve (under investigation). |
+| [Writes, major compaction and size](https://jeremiahdjordan.github.io/ai-review-guides/cep57-review-guide/benchmarks.html#ladder-writes) | x86-64 host A (Ryzen AI Max+ PRO 395, SN850X), `3e590ad2ec3` | 3 starts per cell (`bti` vs `trie` SSTables). Unthrottled 4-task time-series major compaction cuts time by 35.8% and CPU by 37.4% (+55.5% MB/s, -1.6% size), while KV major compaction adds 3.8% time and 6.1% CPU (-0.5% size). Under 5-minute full-speed writes, TS gains +2.9% (1 node) and KV drops -1.7% (1 node) with UCS compacting more often on trie. |
+| [RF=3 async reads and writes](https://jeremiahdjordan.github.io/ai-review-guides/cep57-review-guide/benchmarks.html#ladder-async) | x86-64 host A (Ryzen AI Max+ PRO 395), `e8c856a306a` | 3 starts per cell on 3 nodes (`RF=3`, `QUORUM`, in memory) with `max_concurrent_async_writes=256`. All 4 workloads separate across starts, gaining +25.5% to +36.5% max throughput, -11.9% to -15.7% fixed-rate CPU and -15% to -59% fixed-rate p99. |
 | [End-to-end reads and writes](https://jeremiahdjordan.github.io/ai-review-guides/cep57-review-guide/benchmarks.html#e2e) | x86-64 host A, `86200abab2f` | On read-only `kv` and on `timeseries`, trie SSTables with the trie read path have 3.6% to 4.9% more peak throughput than `bti`, and 6.3% to 14.0% lower p99 latency at full load. The mixed `kv` workload loses 1.6% of throughput. The mean GC pause under writes is 19% shorter. |
 | [SSTable reads and compaction](https://jeremiahdjordan.github.io/ai-review-guides/cep57-review-guide/benchmarks.html#sstable) | x86-64 host A, `a0ca86ec1dd` and `1b3109fd2fe` | Reading one key of a large map takes 5.45 µs on the trie read path and 672.9 µs with `bti`. Compacting overwritten maps takes 0.39 times the CPU of `bti`. Checksums of uncompressed vectors cost 1% to 7% CPU without the chunk cache. |
 | [Compaction, size and chunk sizes](https://jeremiahdjordan.github.io/ai-review-guides/cep57-review-guide/benchmarks.html#compaction-study) | arm64 VM, `1b3109fd2fe`, and x86-64 host A | Compaction takes between 0.41 times the CPU of `bti`, with large collections, and 1.16 times, for `timeseries`. Files are between 9% smaller and 4% larger. A second part compares compression chunk sizes. |
