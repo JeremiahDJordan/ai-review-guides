@@ -14,6 +14,13 @@ All source links point to that commit. A follow-up branch,
 lock-free packed state), lets client requests complete without a thread that waits for the replicas. It is off by
 default and is not covered here.
 
+**State on 31 December 2026.** Work on this branch is paused at `111755115b0`. All six uses in [section 1](#1-the-idea)
+are implemented there, and [section 12](#12-known-issues-and-open-items) lists what is open. The heads are kept as tags:
+[`datastax/cep57-next-5.0stack`](https://github.com/JeremiahDJordan/cassandra/tree/cep57-paused-2026-12-31/datastax/cep57-next-5.0stack) (this guide),
+[`datastax/cep57-next-5.0stack-async`](https://github.com/JeremiahDJordan/cassandra/tree/cep57-paused-2026-12-31/datastax/cep57-next-5.0stack-async) and, for the SAI and JSON index work that was
+built on an earlier state of it, [`poc/cep57-sai-json`](https://github.com/JeremiahDJordan/cassandra/tree/cep57-paused-2026-12-31/poc/cep57-sai-json). Each tag has the name of its branch after
+`cep57-paused-2026-12-31/`.
+
 ## Contents
 
 1. [The idea](#1-the-idea)
@@ -997,7 +1004,7 @@ Files: [`StartupMessage.java:59–63`](https://github.com/JeremiahDJordan/cassan
 
 ## 12. Known issues and open items
 
-These are visible in the tree at the pinned commit. None of them needs the code to be run to be seen.
+These are open at the pinned commit.
 
 - **A stale reference in a class comment.** [`OnDiskDeletionAwareTrie.java:34`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/tries/OnDiskDeletionAwareTrie.java#L34) refers to
   `OnDiskCursor#alternateInAscentSlot`, a name that `OnDiskCursor` does not have.
@@ -1012,6 +1019,17 @@ These are visible in the tree at the pinned commit. None of them needs the code 
   writes/major compaction ran on `3e590ad2ec3`, and the RF=3 asynchronous suite ran on `e8c856a306a`. Sections 2
   through 5 are from earlier builds, and large collections and the write-epoch skip remain to be measured again on this
   commit.
+
+- **The messaging version will change.** The branch uses DS 23 (113) for the trie verbs and trie streaming. It needs a
+  number after 113 when it is rebased. Its switches over messaging versions serialize DS 23 like DS 21, the first version
+  with the trie encoding of updates, and the new number has to do the same. Nodes with the present and the new number can't
+  share a cluster, and commit logs, hints and SSTables of the present build aren't meant to be read by a later one.
+- **The reason in a comment is the wrong way round.** [`TupleType#hasExactByteComparableOrder`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/marshal/TupleType.java#L257)
+  returns `false`, which is right. For types such as `tuple<int, int>`, a null and an empty component have the same
+  byte-comparable form, though `compare` tells them apart. The comment says that they can have different forms.
+- **Compactions of very many overlapping SSTables.** In measurements of an earlier build, merging 50 overlapping `trie`
+  SSTables with sets took 0.67 times the CPU of `bti`, and merging 200 took 1.42 times. The merge of collections
+  (`CollectionMergeCursor`) took most of it. This hasn't been measured again.
 
 ## 13. Updated drivers and review guides
 
