@@ -6,10 +6,13 @@ How the branch keeps a partition in trie form from the memtable to the client, w
 they are, and how to review it. Written for someone who knows Cassandra and has read CEP-57, and has not seen this code.
 
 Everything here describes
-[`datastax/cep57-next-5.0stack` at `3e590ad2ec3`](https://github.com/JeremiahDJordan/cassandra/tree/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602).
+[`datastax/cep57-next-5.0stack` at `111755115b0`](https://github.com/JeremiahDJordan/cassandra/tree/111755115b08815b1ccafadf09e2daf6a9fd9f55)
+(36 commits: 27 Stage 0 fixes, 8 Stages 1–4 commits, and KV read optimization `111755115b0`).
 All source links point to that commit. A follow-up branch,
-[`datastax/cep57-next-5.0stack-async`](https://github.com/JeremiahDJordan/cassandra/tree/e8c856a306aba88496bdd363d87208cdd29d962a), lets client
-requests complete without a thread that waits for the replicas. It is off by default and is not covered here.
+[`datastax/cep57-next-5.0stack-async` at `28db4824d46`](https://github.com/JeremiahDJordan/cassandra/tree/28db4824d46aaf015a42160990a6e4224b5568fb)
+(+6 Stage 5 async commits on top of `111755115b0`, with `TrieReadRequest` async completion rewritten onto the
+lock-free packed state), lets client requests complete without a thread that waits for the replicas. It is off by
+default and is not covered here.
 
 ## Contents
 
@@ -75,15 +78,15 @@ on the state of the cluster.
 **Versions and modes.** This release speaks messaging version DS 23 and serializes partition updates as DS 21, the
 first version with the trie encoding. A node stores partition updates in that encoding only in the `UPGRADING` and
 `NONE` storage compatibility modes, and the shipped `cassandra.yaml` selects `HCD_1`. DS 30 is DataStax 6.0, which does
-not have the trie read verbs and counts as a peer without them. ([`MessagingService.java:294–306`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/net/MessagingService.java#L294-L306),
-[`MessagingService.java:412–423`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/net/MessagingService.java#L412-L423), [`MessagingService.java:438–441`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/net/MessagingService.java#L438-L441))
+not have the trie read verbs and counts as a peer without them. ([`MessagingService.java:294–306`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/net/MessagingService.java#L294-L306),
+[`MessagingService.java:412–423`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/net/MessagingService.java#L412-L423), [`MessagingService.java:438–441`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/net/MessagingService.java#L438-L441))
 
 Two more settings tune behaviour:
 
 - `trie_read_exact_tombstone_budget` (default `0`, which derives it) sets how many deletion markers a replica lists in
   a read response before it sends only a summary. The derived value is a sixteenth of `tombstone_warn_threshold`, so 62
   with the default threshold of 1,000, or 64 if the threshold is disabled. Section 8 explains what the summary is.
-  ([`DatabaseDescriptor.java:5742–5761`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/config/DatabaseDescriptor.java#L5742-L5761))
+  ([`DatabaseDescriptor.java:5742–5761`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/config/DatabaseDescriptor.java#L5742-L5761))
 - `adaptive_sstable_chunk_length_enabled` (default `false`) lets each SSTable choose its compression chunk length from
   the data written to it: 4 KiB if rows average 4 KiB or less, 16 KiB otherwise, and no compression if it would save
   less than 12.5%. It applies to every SSTable format.
@@ -95,22 +98,22 @@ chooses them.
 
 1. **Checksums for uncompressed SSTables.** SSTables written without compression, in any format, now get a checksum
    for every 4 KiB in `CRC.db`, where they had one for every 64 KiB. Reads and compactions check them by the table's
-   `crc_check_chance`, which is 1.0 by default, unless the data is memory-mapped. ([`DataComponent.java:46–47`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/DataComponent.java#L46-L47),
-   [`DataComponent.java:105–110`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/DataComponent.java#L105-L110))
+   `crc_check_chance`, which is 1.0 by default, unless the data is memory-mapped. ([`DataComponent.java:46–47`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/DataComponent.java#L46-L47),
+   [`DataComponent.java:105–110`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/DataComponent.java#L105-L110))
 2. **Mutations of one partition update.** At messaging versions that serialize as DS 21, which are DS 21 and DS 23, a
    mutation with a single update writes the update's length in front of it. DS 22 serializes as DS 20 and has no such
    length. A node that receives such a mutation keeps its serialized bytes if they are within the cacheable size. Its
    commit log takes them as they are when it writes at a version that serializes in the same way, which is the case in
-   `UPGRADING` and `NONE`. ([`PartitionUpdate.java:511–517`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/partitions/PartitionUpdate.java#L511-L517), [`Mutation.java:654–737`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/Mutation.java#L654-L737), [`CommitLog.java:462–482`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/commitlog/CommitLog.java#L462-L482),
-   [`CommitLog.java:523–547`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/commitlog/CommitLog.java#L523-L547))
-3. **Meters read the approximate clock.** ([`CassandraMetricsRegistry.java:54`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/metrics/CassandraMetricsRegistry.java#L54))
+   `UPGRADING` and `NONE`. ([`PartitionUpdate.java:511–517`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/partitions/PartitionUpdate.java#L511-L517), [`Mutation.java:654–737`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/Mutation.java#L654-L737), [`CommitLog.java:462–482`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/commitlog/CommitLog.java#L462-L482),
+   [`CommitLog.java:523–547`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/commitlog/CommitLog.java#L523-L547))
+3. **Meters read the approximate clock.** ([`CassandraMetricsRegistry.java:54`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/metrics/CassandraMetricsRegistry.java#L54))
 4. **Batchlog writes are spread over the shards of the trie memtable** by a hash of the key. Batchlog keys are in time
-   order, so shards that are token ranges would put them all on one. ([`TrieMemtable.java:185–194`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/memtable/TrieMemtable.java#L185-L194))
+   order, so shards that are token ranges would put them all on one. ([`TrieMemtable.java:189–198`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/memtable/TrieMemtable.java#L189-L198))
 5. **In-memory trie storage.** The content of a leaf can share its storage slot with the single-child chain node that
-   leads to it, and is moved to a slot of its own when the trie grows there. ([`InMemoryBaseTrie.java:113–125`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/tries/InMemoryBaseTrie.java#L113-L125))
+   leads to it, and is moved to a slot of its own when the trie grows there. ([`InMemoryBaseTrie.java:113–125`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/tries/InMemoryBaseTrie.java#L113-L125))
 6. **SSTable rewrites that keep their originals.** A rewrite that opens its output early moves the start of each
    original SSTable past the rows it has rewritten. It does not do that for originals that it keeps, which stay in the
-   live set and have to cover all their rows. ([`SSTableRewriter.java:293–313`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/SSTableRewriter.java#L293-L313))
+   live set and have to cover all their rows. ([`SSTableRewriter.java:293–313`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/SSTableRewriter.java#L293-L313))
 
 ## 3. The data path, end to end
 
@@ -140,13 +143,13 @@ flowchart LR
 
 | Stage | With the shipped defaults | With everything on | Turned on by |
 |---|---|---|---|
-| CQL write | The statement builds rows and from them a partition update, serialized in the row encoding. | `INSERT` and `UPDATE`, and batches of them, write the serialized trie of the update directly. Deletes, conditional and counter updates, and list operations that read before writing keep the existing path. | `trie_native_protocol_enabled`, on tables with a trie memtable ([`TrieWriteEncoder.java:66–76`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/partitions/TrieWriteEncoder.java#L66-L76)) |
-| Commit log, replicas | The mutation is serialized in the row encoding. | The bytes the coordinator wrote are the bytes the replicas get, and the bytes their commit logs take if the mutation is within the cacheable size. | A storage mode that stores partition updates as DS 21 (`UPGRADING` or `NONE`) and a trie memtable ([`TrieMemtableFactory.java:64–73`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/memtable/TrieMemtableFactory.java#L64-L73)) |
+| CQL write | The statement builds rows and from them a partition update, serialized in the row encoding. | `INSERT` and `UPDATE`, and batches of them, write the serialized trie of the update directly. Deletes, conditional and counter updates, and list operations that read before writing keep the existing path. | `trie_native_protocol_enabled`, on tables with a trie memtable ([`TrieWriteEncoder.java:66–76`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/partitions/TrieWriteEncoder.java#L66-L76)) |
+| Commit log, replicas | The mutation is serialized in the row encoding. | The bytes the coordinator wrote are the bytes the replicas get, and the bytes their commit logs take if the mutation is within the cacheable size. | A storage mode that stores partition updates as DS 21 (`UPGRADING` or `NONE`) and a trie memtable ([`TrieMemtableFactory.java:64–73`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/memtable/TrieMemtableFactory.java#L64-L73)) |
 | Memtable | A trie. `TrieMemtable` is the default memtable. | A trie. | |
-| Flush | The memtable presents rows, which the `bti` writer serializes. | The writer walks each partition's memtable trie once and writes it as an on-disk trie. | `sstable.selected_format: trie` ([`TrieTableWriter.java:349–395`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableWriter.java#L349-L395)) |
+| Flush | The memtable presents rows, which the `bti` writer serializes. | The writer walks each partition's memtable trie once and writes it as an on-disk trie. | `sstable.selected_format: trie` ([`TrieTableWriter.java:349–395`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableWriter.java#L349-L395)) |
 | SSTable | `bti`: rows in `Data.db`, trie indexes over partitions and rows. | `trie`: one deletion-aware trie per partition in `Data.db`, a partition index in `Partitions.db`. | `sstable.selected_format: trie` |
-| Compaction | Iterators or cursors merge rows. | Tries are merged. Unchanged partitions, rows and branches of large collections are copied as bytes. | Every input is `trie` and `trie` is selected ([`CompactionTask.java:326–341`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/compaction/CompactionTask.java#L326-L341)) |
-| Streaming of ranges | The sender sends the file sections that hold the ranges as they are, as compressed chunks if the SSTable is compressed. The receiver reads rows from them. | Each partition's frame is copied into the stream after its checksums are checked, and the receiver appends it without building rows. | The SSTable is `trie` and the peer accepts `trie` SSTables ([`TrieTableStreamWriter.java:99–141`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/streaming/TrieTableStreamWriter.java#L99-L141)) |
+| Compaction | Iterators or cursors merge rows. | Tries are merged. Unchanged partitions, rows and branches of large collections are copied as bytes. | Every input is `trie` and `trie` is selected ([`CompactionTask.java:326–341`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/compaction/CompactionTask.java#L326-L341)) |
+| Streaming of ranges | The sender sends the file sections that hold the ranges as they are, as compressed chunks if the SSTable is compressed. The receiver reads rows from them. | Each partition's frame is copied into the stream after its checksums are checked, and the receiver appends it without building rows. | The SSTable is `trie` and the peer accepts `trie` SSTables ([`TrieTableStreamWriter.java:99–141`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/streaming/TrieTableStreamWriter.java#L99-L141)) |
 | Streaming of whole SSTables | Files are sent as they are. | Files are sent as they are, only to peers in `storage_compatibility_mode: NONE`. | |
 | Replica reads | Row iterators over memtable and SSTables are merged. | The replica walks its tries once and writes the live result as a trie. | `trie_read_path_enabled` |
 | Response to coordinator | Serialized rows and tombstones, or an MD5 digest. | The live trie's bytes with a deletion summary, or a 19-byte digest. | `trie_read_path_enabled` |
@@ -163,15 +166,15 @@ design of their area.
 
 | Area | Package | Start with |
 |---|---|---|
-| Trie structures | `db.tries` | [`OnDiskTrie.md`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/tries/OnDiskTrie.md), [`OnDiskDeletionAwareTrie.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/tries/OnDiskDeletionAwareTrie.java), [`OnDiskCursor.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/tries/OnDiskCursor.java) |
-| `trie` SSTable format | `io.sstable.format.trie` | [`TrieTablePartitionIndex.java:51–70`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTablePartitionIndex.java#L51-L70), [`TrieTableWriter.java:134–152`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableWriter.java#L134-L152), [`TrieTableSerDe.java:46–62`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableSerDe.java#L46-L62) |
-| Cell encoding | `db.rows` | [`TrieCellCodec.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/rows/TrieCellCodec.java), [`PackedCells.java:42–61`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/rows/PackedCells.java#L42-L61) |
-| Writes and memtable | `db.partitions`, `db.memtable` | [`TrieWriteEncoder.java:66–76`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/partitions/TrieWriteEncoder.java#L66-L76), [`TrieMemtable.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/memtable/TrieMemtable.java) |
-| Compaction | `db.compaction` | [`TrieCompactionMerger.java:81–91`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L81-L91) |
-| Streaming | `db.streaming` | [`TrieTableStreamWriter.java:44–50`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/streaming/TrieTableStreamWriter.java#L44-L50) |
-| Read path | `service.reads.trie` | [`TrieCoordinatorExecutor.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieCoordinatorExecutor.java), [`TrieLocalReadExecutor.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieLocalReadExecutor.java), [`TrieDataResolver.java:87–95`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieDataResolver.java#L87-L95) |
-| Native protocol | `transport.messages` | [`ResultMessage.java:428–438`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/transport/messages/ResultMessage.java#L428-L438), [`TrieLayoutDescriptor.java:53–60`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/transport/messages/TrieLayoutDescriptor.java#L53-L60) |
-| User-facing notes | | [`NEWS.txt:404–481`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/NEWS.txt#L404-L481) |
+| Trie structures | `db.tries` | [`OnDiskTrie.md`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/tries/OnDiskTrie.md), [`OnDiskDeletionAwareTrie.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/tries/OnDiskDeletionAwareTrie.java), [`OnDiskCursor.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/tries/OnDiskCursor.java) |
+| `trie` SSTable format | `io.sstable.format.trie` | [`TrieTablePartitionIndex.java:51–70`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTablePartitionIndex.java#L51-L70), [`TrieTableWriter.java:134–152`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableWriter.java#L134-L152), [`TrieTableSerDe.java:46–62`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableSerDe.java#L46-L62) |
+| Cell encoding | `db.rows` | [`TrieCellCodec.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/rows/TrieCellCodec.java), [`PackedCells.java:42–61`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/rows/PackedCells.java#L42-L61) |
+| Writes and memtable | `db.partitions`, `db.memtable` | [`TrieWriteEncoder.java:66–76`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/partitions/TrieWriteEncoder.java#L66-L76), [`TrieMemtable.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/memtable/TrieMemtable.java) |
+| Compaction | `db.compaction` | [`TrieCompactionMerger.java:82–92`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L82-L92) |
+| Streaming | `db.streaming` | [`TrieTableStreamWriter.java:44–50`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/streaming/TrieTableStreamWriter.java#L44-L50) |
+| Read path | `service.reads.trie` | [`TrieCoordinatorExecutor.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieCoordinatorExecutor.java), [`TrieLocalReadExecutor.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieLocalReadExecutor.java), [`TrieDataResolver.java:87–95`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieDataResolver.java#L87-L95) |
+| Native protocol | `transport.messages` | [`ResultMessage.java:428–438`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/transport/messages/ResultMessage.java#L428-L438), [`TrieLayoutDescriptor.java:53–60`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/transport/messages/TrieLayoutDescriptor.java#L53-L60) |
+| User-facing notes | | [`NEWS.txt:404–481`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/NEWS.txt#L404-L481) |
 
 ## 5. The `trie` SSTable
 
@@ -237,7 +240,7 @@ the column's deletion goes to the deletion branch, and so do deleted elements wh
 and expired cells of simple columns are left in the live trie as tombstone cells by a flush. A compaction moves those
 it must keep into the deletion branch as point markers of their own kind, which exists only on disk. It writes a
 tombstone cell instead when the deletion branch it holds in memory has no room left.
-([`TrieTablePartitionWriter.java:58–68`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTablePartitionWriter.java#L58-L68), [`TrieCompactionMerger.java:1191–1207`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L1191-L1207))
+([`TrieTablePartitionWriter.java:58–68`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTablePartitionWriter.java#L58-L68), [`TrieCompactionMerger.java:1232–1248`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L1232-L1248))
 
 ### What is inside a frame
 
@@ -247,17 +250,17 @@ tombstone cell instead when the deletion branch it holds in memory has no room l
   time. With the summary, a read of the whole partition can copy the partition's trie bytes into its response without
   decoding them and count its rows against the query's limits, and an eligible `count(*)` is answered from the row
   count. A compaction can tell from the summary that the frame is safe to copy. Any other partition gets type `0x0b`
-  (11) with counts of rows, tombstones and markers. ([`TrieTableSerDe.java:67–89`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableSerDe.java#L67-L89), [`LiveSummary.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/LiveSummary.java))
+  (11) with counts of rows, tombstones and markers. ([`TrieTableSerDe.java:67–89`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableSerDe.java#L67-L89), [`LiveSummary.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/LiveSummary.java))
 - **Cells.** One byte holds a cell's type and flags. Timestamps are stored as differences to the partition's base
-  values, and a row whose cells share its timestamp stores it once. ([`TrieCellCodec.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/rows/TrieCellCodec.java))
+  values, and a row whose cells share its timestamp stores it once. ([`TrieCellCodec.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/rows/TrieCellCodec.java))
 - **Small collections.** The cells of a set, list, map or non-frozen UDT are packed into one payload at the column's
   node when their estimated size is at most 16,384 bytes and their cell paths sort in a trie as they do for their type.
   The payload can also hold the deletion of the column and deleted elements. Other collections put each element on a
   branch of its own below the column. The limit is the system property `cassandra.sstable.trie.max_packed_cells_size`,
-  and 0 turns packing off. ([`PackedCells.java:42–61`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/rows/PackedCells.java#L42-L61))
+  and 0 turns packing off. ([`PackedCells.java:42–61`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/rows/PackedCells.java#L42-L61))
 - **The trailer.** It holds the distance from the start of the frame to the root and the magic bytes `TRP`. It takes 5
   bytes when the distance fits in two bytes and 15 bytes otherwise. It can be read from either end, which lets a scrub
-  find the frames by walking the file backwards without an index. ([`FrameTrailer.java:32–77`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/FrameTrailer.java#L32-L77))
+  find the frames by walking the file backwards without an index. ([`FrameTrailer.java:32–77`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/FrameTrailer.java#L32-L77))
 
 ### `Partitions.db`
 
@@ -269,7 +272,7 @@ the full key with the one in the partition's root.
 The file ends with a footer: the numbering of the table's columns in this SSTable, the partition count, the length of
 `Data.db`, the first and last keys, and a fixed 36-byte trailer with the position of the index root, the footer version
 (4), a CRC32C and the magic `TRIETBL2`. If the table's compression encrypts, `Partitions.db` is encrypted page by page,
-because it holds partition keys. ([`TrieTableFooter.java:34–62`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableFooter.java#L34-L62))
+because it holds partition keys. ([`TrieTableFooter.java:34–62`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableFooter.java#L34-L62))
 
 ## 6. Writes and the memtable
 
@@ -284,7 +287,7 @@ does not depend on the client negotiating anything.
 
 The encoder covers the plain case only. An update with a row or collection deletion, with two rows of the same
 clustering, or one that is sure to exceed the mutation size limit is built the existing way. So are conditional and
-counter updates, list operations that read before they write, and `DELETE`. ([`TrieWriteEncoder.java:66–76`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/partitions/TrieWriteEncoder.java#L66-L76))
+counter updates, list operations that read before they write, and `DELETE`. ([`TrieWriteEncoder.java:66–76`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/partitions/TrieWriteEncoder.java#L66-L76))
 
 ### The write epoch, and why most writes skip it
 
@@ -324,14 +327,14 @@ here that is at least as new as a given timestamp? Consider what a concurrent wr
 - A pure live write adds no deletion and nothing that expires, so it cannot make anything deleted.
 - A pure live write can replace an older tombstone or expiring entry on the same path, which the check would otherwise
   have reported. It can only do that with a higher timestamp. The check then finds a live entry at or above the
-  timestamp it asked about, and it answers "retry" from that alone. ([`TrieDeletionCheckExecutor.java:293–306`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieDeletionCheckExecutor.java#L293-L306))
+  timestamp it asked about, and it answers "retry" from that alone. ([`TrieDeletionCheckExecutor.java:291–304`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieDeletionCheckExecutor.java#L291-L304))
 
 **How the memtable knows which kind a write is.** A partition update reports whether it may hold a deletion or
 anything expiring, through `PartitionUpdate.mayHaveDeletionOrExpiring()`. The default answer is yes, so an
 implementation that does not track it keeps the epochs. Updates replayed from the local commit log also answer yes. An
 update from another node is walked once on arrival to validate it, and the flag is derived during that walk.
-([`TrieMemtable.java:1150–1221`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/memtable/TrieMemtable.java#L1150-L1221), [`PartitionUpdate.java:119–126`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/partitions/PartitionUpdate.java#L119-L126), [`TriePartitionUpdateSerializer.java:303–309`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/partitions/TriePartitionUpdateSerializer.java#L303-L309),
-[`TriePartitionUpdateSerializer.java:384–403`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/partitions/TriePartitionUpdateSerializer.java#L384-L403))
+([`TrieMemtable.java:1171–1244`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/memtable/TrieMemtable.java#L1171-L1244), [`PartitionUpdate.java:119–126`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/partitions/PartitionUpdate.java#L119-L126), [`TriePartitionUpdateSerializer.java:303–309`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/partitions/TriePartitionUpdateSerializer.java#L303-L309),
+[`TriePartitionUpdateSerializer.java:384–403`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/partitions/TriePartitionUpdateSerializer.java#L384-L403))
 
 ## 7. Flush and compaction
 
@@ -344,7 +347,7 @@ and every flush observer has to accept being told only the primary keys of the r
 because its memtable index already holds the indexed values and needs the primary keys only to map them to row ids. If
 either condition fails, the partition is written from rows as before. A partition with a deletion branch is the
 exception to the single walk. When there are observers, its memtable trie is walked a second time to give them the
-primary keys of its rows. ([`TrieTableWriter.java:335–404`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableWriter.java#L335-L404), [`StorageAttachedIndexWriter.java:229–244`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/index/sai/disk/StorageAttachedIndexWriter.java#L229-L244))
+primary keys of its rows. ([`TrieTableWriter.java:335–404`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableWriter.java#L335-L404), [`StorageAttachedIndexWriter.java:229–244`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/index/sai/disk/StorageAttachedIndexWriter.java#L229-L244))
 
 ### Compaction copies what it does not need to change
 
@@ -368,22 +371,22 @@ flowchart TD
 - **Whole partition.** Only one input has the partition, and its live summary says that nothing in it is deleted or has
   expired. The frame is copied up to the root after its checksums are checked. This needs the input to number the
   table's columns as the output does, and the output to have all of the input's columns. Without usable checksums the
-  partition is read and rewritten instead. ([`TrieCompactionMerger.java:349–360`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L349-L360))
+  partition is read and rewritten instead. ([`TrieCompactionMerger.java:380–392`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L380-L392))
 - **Single rows.** When several inputs have the partition, it is merged. While the merge walks it, a row that only one
   input has is copied as a subtree if all its cells are live and have the row's times. Those are its timestamp and, for
   a row that expires, its TTL and expiration time. Such cells do not depend on the partition's base values, so the
   bytes are valid in the output's partition too. Static rows, expired rows and tables with counters are not copied.
-  ([`TrieCompactionMerger.java:829–866`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L829-L866), [`LiveRowCopy.java:40–44`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/LiveRowCopy.java#L40-L44),
-  [`TrieCellCodec.java:166–173`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/rows/TrieCellCodec.java#L166-L173))
+  ([`TrieCompactionMerger.java:870–907`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L870-L907), [`LiveRowCopy.java:40–44`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/LiveRowCopy.java#L40-L44),
+  [`TrieCellCodec.java:166–173`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/rows/TrieCellCodec.java#L166-L173))
 - **Large collections.** A collection above the packing limit is stored as a subtree of element branches. When an
   update touched a few elements of a map with thousands of entries, most branches still come from one input. The merger
   copies a branch if only one input has elements in it, they all have the row's times, and no deletion of the column or
-  of an element applies to it. ([`TrieCompactionMerger.java:1033–1051`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L1033-L1051))
+  of an element applies to it. ([`TrieCompactionMerger.java:1074–1092`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L1074-L1092))
 - **Deletions.** The deletions of all inputs are merged first and held in memory as a trie for the length of the
   partition. Live content is checked against them as the walk reaches it. Deletions that can be purged are dropped, as
   are those covered by a newer deletion. The rest become the output's deletion branch. A partition whose row and range
   deletions need more than about 2 GiB there fails the compaction with an `IllegalStateException`.
-  ([`TrieCompactionMerger.java:286–345`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L286-L345))
+  ([`TrieCompactionMerger.java:314–378`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L314-L378))
 
 The merger checks the checksum of every chunk it reads, whatever the table's `crc_check_chance` is, as long as the
 SSTable has checksums.
@@ -393,13 +396,13 @@ Three more points about the compaction path.
 - **When it is used.** All inputs are `trie` SSTables and `trie` is the selected format. The table's indexes, if any,
   are all storage-attached. The table has no counters and no strict liveness, it is not `system.paxos`, and the
   operation is not one that needs the sources of tombstones, such as `nodetool garbagecollect`. Anything else compacts
-  with iterators. ([`CompactionTask.java:326–341`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/compaction/CompactionTask.java#L326-L341))
+  with iterators. ([`CompactionTask.java:326–341`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/compaction/CompactionTask.java#L326-L341))
 - **Indexes.** SAI builds its index from the rows the compaction writes. The writer keeps up to 16 MiB of what it wrote
-  in memory for that purpose and reads larger partitions back from the new file. ([`TrieTableWriter.java:154–159`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableWriter.java#L154-L159))
+  in memory for that purpose and reads larger partitions back from the new file. ([`TrieTableWriter.java:154–159`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableWriter.java#L154-L159))
 - **Schema changes.** An SSTable numbers its columns as the table had them when it was written. When a column was added
   or dropped since then, the numbers of an input and of the output differ. The reader renumbers lazily, and only for
   the rows that are read, so an old SSTable costs nothing extra until its rows are touched. Rows of such an input are
-  merged, not copied. ([`TrieSchemaNormalizer.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieSchemaNormalizer.java))
+  merged, not copied. ([`TrieSchemaNormalizer.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieSchemaNormalizer.java))
 
 ## 8. The trie read path
 
@@ -414,11 +417,11 @@ including the ones it would use for speculative retries, must speak a messaging 
 The table must have a trie memtable or a `trie` SSTable. Tables with counters, strict liveness, compact storage or a
 row cache are excluded, as are reads with transient replicas, with repaired-data tracking, with a row filter that no
 SAI index serves, with `GROUP BY` or `DISTINCT`. A read that does not qualify uses the existing path, and so does a
-read that runs into trouble halfway, such as a replica that stops qualifying. ([`TrieReadEligibility.java:68–121`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieReadEligibility.java#L68-L121),
-[`TrieReadEligibility.java:187–219`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieReadEligibility.java#L187-L219))
+read that runs into trouble halfway, such as a replica that stops qualifying. ([`TrieReadEligibility.java:68–121`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadEligibility.java#L68-L121),
+[`TrieReadEligibility.java:187–219`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadEligibility.java#L187-L219))
 
 The path adds six verbs, three requests with their responses: `TRIE_READ` for single partitions, `TRIE_RANGE` for range
-reads, and `TRIE_DELETION_CHECK`. ([`Verb.java:249–254`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/net/Verb.java#L249-L254))
+reads, and `TRIE_DELETION_CHECK`. ([`Verb.java:249–254`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/net/Verb.java#L249-L254))
 
 ### What a replica sends back
 
@@ -434,7 +437,7 @@ says whether more data follows, and a 128-bit XXH3 hash. The hash covers the liv
 schema version, the mode, the more-data flag, the number of rows and, in `EXACT` mode, the listed deletions. It is a
 hash of the logical content, so two replicas with the same data in different SSTables produce the same digest. The
 digests of the existing read path, the Merkle trees of repair and the checksums of SSTables are untouched.
-([`TrieReadResponse.java:1157–1170`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieReadResponse.java#L1157-L1170), [`TrieReadResponse.java:1200–1209`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieReadResponse.java#L1200-L1209))
+([`TrieReadResponse.java:1223–1247`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadResponse.java#L1223-L1247), [`TrieReadResponse.java:1285–1296`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadResponse.java#L1285-L1296))
 
 ### Two ways to describe deletions
 
@@ -452,8 +455,8 @@ markers than `trie_read_exact_tombstone_budget` (62 by default), or when the lis
 64th of `max_mutation_size`, bounded to between 4 KiB and 256 KiB. The decision can be made early, from the marker
 counts that each source keeps, before the markers are listed. The replica then does not enumerate its tombstones. It
 still visits the ones it needs to tell which of its own data is live. That is the point of the mode. The cost of a read
-no longer grows with every tombstone in its way. ([`TrieDeletionSummaryBuilder.java:153–156`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieDeletionSummaryBuilder.java#L153-L156),
-[`TrieDeletionSummaryBuilder.java:412–430`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieDeletionSummaryBuilder.java#L412-L430))
+no longer grows with every tombstone in its way. ([`TrieDeletionSummaryBuilder.java:153–156`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieDeletionSummaryBuilder.java#L153-L156),
+[`TrieDeletionSummaryBuilder.java:412–430`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieDeletionSummaryBuilder.java#L412-L430))
 
 The price is that a summarized response cannot settle a disagreement by itself. That is what the deletion check is
 for. The three cases below show how.
@@ -567,8 +570,8 @@ sequenceDiagram
    If B had answered that nothing deletes row 7, the row would be in the result and B would be sent the row. The read
    touched two live tries and one deletion, in a partition with thousands of tombstones.
 
-[`TrieCoordinatorExecutor.java:450–564`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieCoordinatorExecutor.java#L450-L564) drives the rounds, [`TrieDataResolver.java:1400–1687`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieDataResolver.java#L1400-L1687) finds the candidates
-and sends the checks, and [`TrieDeletionCheckExecutor.java:85–247`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieDeletionCheckExecutor.java#L85-L247) answers them.
+[`TrieCoordinatorExecutor.java:450–564`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieCoordinatorExecutor.java#L450-L564) drives the rounds, [`TrieDataResolver.java:1400–1687`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieDataResolver.java#L1400-L1687) finds the candidates
+and sends the checks, and [`TrieDeletionCheckExecutor.java:85–245`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieDeletionCheckExecutor.java#L85-L245) answers them.
 
 ### Why the deletion check carries tokens
 
@@ -585,13 +588,13 @@ to describe the same state. Three things could change it between the two message
 
 Only a response requested for merging carries a usable view token. The check also refuses to answer if it finds a live
 entry on a candidate's path that is at least as new as the candidate, because that means a write arrived after the
-response. That rule is what lets pure live writes skip the write epoch. ([`TrieReadMergeResolver.java:366–395`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieReadMergeResolver.java#L366-L395),
-[`TrieLocalReadExecutor.java:254–260`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieLocalReadExecutor.java#L254-L260))
+response. That rule is what lets pure live writes skip the write epoch. ([`TrieReadMergeResolver.java:362–391`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadMergeResolver.java#L362-L391),
+[`TrieLocalReadExecutor.java:250–261`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieLocalReadExecutor.java#L250-L261))
 
 ### Reads that select some columns
 
 A request tells the replica what its response is for, and the replica does less work when less is needed. The four
-uses are an enum in [`TrieReadCommand.java:33–48`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieReadCommand.java#L33-L48).
+uses are an enum in [`TrieReadCommand.java:33–48`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadCommand.java#L33-L48).
 
 | Use | When | What the replica may leave out |
 |---|---|---|
@@ -610,7 +613,7 @@ compared read do without the full data, and a digest says nothing about what a s
 one replica's span can cover something on another replica that the comparison did not include. The full `MERGED`
 responses let the coordinator run the deletion check. `NEWS.txt` documents one consequence. A difference between
 replicas in a column that the query does not select is not detected, and not repaired, by that query.
-([`TrieCoordinatorExecutor.java:444–448`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieCoordinatorExecutor.java#L444-L448), [`TrieCoordinatorExecutor.java:574–599`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieCoordinatorExecutor.java#L574-L599))
+([`TrieCoordinatorExecutor.java:444–448`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieCoordinatorExecutor.java#L444-L448), [`TrieCoordinatorExecutor.java:574–599`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieCoordinatorExecutor.java#L574-L599))
 
 ### What a summary does not do
 
@@ -626,6 +629,31 @@ as before.
 **Tombstone thresholds count less.** `tombstone_warn_threshold`, `tombstone_failure_threshold` and the tombstone
 metrics count the tombstones a read visits. The ones it skips are not counted.
 
+### KV read path optimizations (`111755115b0`)
+
+Commit `111755115b0` (`CNDB-XXX: Reduce CPU and allocation overhead on the trie KV read path`) removes per-read
+allocation, locking and lookup overhead on both replica and coordinator trie reads:
+
+- **View selection without per-read `Refs`.** `TrieLocalReadExecutor` and `TrieDeletionCheckExecutor` call `cfs.select`
+  under `ReadExecutionController` or `cfs.readOrdering`, matching `SinglePartitionReadCommand`.
+  ([`TrieLocalReadExecutor.java:211`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieLocalReadExecutor.java#L211))
+- **Cached trie schema version.** `TableMetadata.trieSchemaVersion()` caches the deterministic schema UUID directly on
+  immutable `TableMetadata` instead of looking it up in a weak-key Caffeine cache on every read.
+  ([`TableMetadata.java:242–248`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/schema/TableMetadata.java#L242-L248))
+- **`computeViewToken` fast paths.** Digest-only reads skip `computeViewToken`, `TrieMemtable` tracks a
+  `hasDeletionOrExpiringWrites` flag so clean memtables return write epoch `0` without scanning shards, and
+  `View.getAllMemtables()` returns `liveMemtables` directly without `Iterables.concat` when `flushingMemtables` is
+  empty. ([`TrieLocalReadExecutor.java:250–261`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieLocalReadExecutor.java#L250-L261), [`TrieMemtable.java:574–614`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/memtable/TrieMemtable.java#L574-L614), [`View.java:135–138`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/lifecycle/View.java#L135-L138))
+- **Lock-free request state in `TrieReadRequest`.** A packed `AtomicLong` state with single-waiter
+  `LockSupport.parkNanos` replaces `synchronized`/`Object.wait`/`notifyAll` on the normal reply path.
+  ([`TrieReadRequest.java:94–110`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadRequest.java#L94-L110), [`TrieReadRequest.java:533–563`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadRequest.java#L533-L563))
+- **Faster digest hashing.** `LiveDigestAccumulator.putBytes` adds heap-array and direct-`ByteBuffer` fast paths and
+  reuses `HashStream128` through a `FastThreadLocal` slot.
+  ([`TrieReadResponse.java:1257–1269`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadResponse.java#L1257-L1269))
+- **Cached `Partitions.db` root page.** `TrieTableReader` caches the up-to-4 KB page ending at the root of a finished
+  `Partitions.db` so lookups avoid the chunk cache and share one rebufferer. Verifying scans still read the page from
+  disk. ([`TrieTableReader.java:159–183`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableReader.java#L159-L183))
+
 ### Storage-attached indexes
 
 SAI queries on tables with trie memtables or `trie` SSTables run on this path too: vector `ANN`, `BM25` and `ORDER BY
@@ -635,7 +663,7 @@ reduced by a resolver that needs exact, complete responses with valid scores, an
 when it cannot be sure. It does not read-repair. Filtering queries over several replicas keep the existing path,
 because they need its replica filtering protection. So do filtering queries in the reverse of the clustering order, and
 `ORDER BY` queries over several partitions selected with `IN`. A column that a query filters or orders by but does not
-select is read and left out of the response. ([`TrieSaiReadExecutor.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieSaiReadExecutor.java), [`TrieTopKResolver.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieTopKResolver.java))
+select is read and left out of the response. ([`TrieSaiReadExecutor.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieSaiReadExecutor.java), [`TrieTopKResolver.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieTopKResolver.java))
 
 ## 9. Native protocol `TRIE_ROWS` result sets
 
@@ -648,7 +676,7 @@ its connection changes.
 
 Not every query qualifies. The selection must be plain columns, the key types must have a byte-comparable form that
 decodes back to the exact value, and pages limited in bytes are excluded. A query that does not qualify is answered
-with `ROWS` on the same connection. ([`TrieReadPlan.java:370–401`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieReadPlan.java#L370-L401), [`TrieProjection.java:73–87`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieProjection.java#L73-L87))
+with `ROWS` on the same connection. ([`TrieReadPlan.java:370–401`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadPlan.java#L370-L401), [`TrieProjection.java:73–87`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieProjection.java#L73-L87))
 
 ### What the client needs to decode a trie
 
@@ -679,8 +707,8 @@ sequenceDiagram
 
 M2 is a hash of M and the layout. The layout does not hold table-wide column positions. It describes the selected
 columns only, so adding or dropping a column that the statement does not select leaves the layout and its id unchanged,
-and clients keep skipping metadata. ([`TrieLayoutDescriptor.java:53–60`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/transport/messages/TrieLayoutDescriptor.java#L53-L60), [`ExecuteMessage.java:243–261`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/transport/messages/ExecuteMessage.java#L243-L261),
-[`ResultSet.java:470–480`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/cql3/ResultSet.java#L470-L480))
+and clients keep skipping metadata. ([`TrieLayoutDescriptor.java:53–60`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/transport/messages/TrieLayoutDescriptor.java#L53-L60), [`ExecuteMessage.java:243–261`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/transport/messages/ExecuteMessage.java#L243-L261),
+[`ResultSet.java:470–480`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/cql3/ResultSet.java#L470-L480))
 
 ### What a `TRIE_ROWS` result contains
 
@@ -700,7 +728,7 @@ and clients keep skipping metadata. ([`TrieLayoutDescriptor.java:53–60`](https
 A segment is the live trie of one partition, or of a run of partitions in a range read. The segment flags are `0x01`
 single partition, `0x02` reversed, `0x04` has a static row, `0x08` has a row order and `0x10` has a column map. The
 column map pairs column numbers in the trie with positions in the result, and is sent when they are not in the layout's
-default order. ([`ResultMessage.java:430–438`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/transport/messages/ResultMessage.java#L430-L438), [`ResultMessage.java:571–687`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/transport/messages/ResultMessage.java#L571-L687))
+default order. ([`ResultMessage.java:430–438`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/transport/messages/ResultMessage.java#L430-L438), [`ResultMessage.java:571–687`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/transport/messages/ResultMessage.java#L571-L687))
 
 **Row order for SAI.** An SAI `ORDER BY` result is not paged and has one segment. The trie holds its rows in key order,
 which is not the order the client asked for. After the trie bytes come as many unsigned vints as there are rows. The
@@ -732,14 +760,14 @@ That finer grain is the default-path change listed in section 2.
 - **Reads** check a chunk by the table's `crc_check_chance` when it is loaded, unless the file is memory-mapped. A
   mismatch throws `CorruptSSTableException`. The chunk cache remembers that a chunk was checked, in the top bit of the
   offset it stores for the chunk, and reads of a `trie` SSTable skip some per-cell sanity checks on checked chunks.
-  ([`ChunkCache.java:356–360`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/cache/ChunkCache.java#L356-L360))
+  ([`ChunkCache.java:356–360`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/cache/ChunkCache.java#L356-L360))
 - **Compactions that merge tries, scrub, `nodetool verify -f -e` and streams of ranges** read through a reader that
   checks every chunk, whatever `crc_check_chance` says and also when the data is memory-mapped.
-  ([`TrieTableReader.java:538–542`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableReader.java#L538-L542))
+  ([`TrieTableReader.java:570–574`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableReader.java#L570-L574))
 - **If `CRC.db` is missing or too short**, there is nothing to check against. `nodetool verify -f -e` fails and
   SSTables from outside the cluster are refused. Scrub, streams of ranges and trie compactions log a warning that names
   the file and go on by reading the data instead of copying it, which finds some damage but can keep damaged values.
-  ([`ChunkChecksums.java:80–100`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/util/ChunkChecksums.java#L80-L100))
+  ([`ChunkChecksums.java:80–100`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/util/ChunkChecksums.java#L80-L100))
 
 ### Scrub finds frames from the end
 
@@ -752,8 +780,8 @@ others are rewritten into a new SSTable. Scrub also skips a partition whose key 
 rewrites the summaries of partitions where only the summary was wrong. On counter tables and secondary index tables it
 fails instead of skipping, unless told to skip. The offline scrubber works on an SSTable whose `Partitions.db` is
 missing or unreadable. If the footer is lost with it, it has to assume that columns are numbered as in the current
-table, which is only right if no column was added or dropped since. ([`TrieTableFrameScanner.java:35–44`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableFrameScanner.java#L35-L44),
-[`TrieTableScrubber.java:122–138`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableScrubber.java#L122-L138))
+table, which is only right if no column was added or dropped since. ([`TrieTableFrameScanner.java:35–44`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableFrameScanner.java#L35-L44),
+[`TrieTableScrubber.java:122–138`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableScrubber.java#L122-L138))
 
 ### Verify has three depths
 
@@ -764,11 +792,11 @@ table, which is only right if no column was added or dropped since. ([`TrieTable
 - With `-f -e -v` it reads every partition and checks its structure and content, and that the summaries and statistics
   agree with the data.
 
-`nodetool verify` refuses to run without `-f` ([`Verify.java:81–85`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/tools/nodetool/Verify.java#L81-L85)). The deepest check also guards the door. Reads
+`nodetool verify` refuses to run without `-f` ([`Verify.java:81–85`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/tools/nodetool/Verify.java#L81-L85)). The deepest check also guards the door. Reads
 trust the structure of the tries, so `trie` SSTables from outside the cluster are checked at that depth and refused if
 malformed: by `nodetool import`, by `sstableloader` before it streams, and by the nodes that receive a bulk load.
 `-Dcassandra.sstable.trie.verify_external_paths=false` turns that off. `nodetool import` skips it with `--no-verify` or
-`--quick` and always does it with `-e`. ([`TrieTableVerifier.java:79–134`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableVerifier.java#L79-L134), [`SSTableImporter.java:480–492`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/SSTableImporter.java#L480-L492))
+`--quick` and always does it with `-e`. ([`TrieTableVerifier.java:79–134`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableVerifier.java#L79-L134), [`SSTableImporter.java:480–492`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/SSTableImporter.java#L480-L492))
 
 ### Streaming part of an SSTable
 
@@ -791,7 +819,7 @@ This tagged stream is used only when the peer accepts `trie` SSTables and the ta
 starts with a tag: `1` for a frame, `2` for rows, and `0` ends the stream. The receiver holds a frame in memory, which
 is the reason for the size limit. The limit of 4 MiB applies to the frame from its start up to and including the root,
 without the trailer. It checks that it owns the partition's token and writes it in its own selected format, so a node
-that writes `bti` can receive frames. ([`TrieTableStreamWriter.java:99–141`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/streaming/TrieTableStreamWriter.java#L99-L141), [`TrieTableStreamReader.java:96–115`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/streaming/TrieTableStreamReader.java#L96-L115))
+that writes `bti` can receive frames. ([`TrieTableStreamWriter.java:99–141`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/streaming/TrieTableStreamWriter.java#L99-L141), [`TrieTableStreamReader.java:96–115`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/streaming/TrieTableStreamReader.java#L96-L115))
 
 ## 11. How to review it
 
@@ -801,9 +829,9 @@ the ones before it. Wave 6 is where a mistake would cost the most, and it is eas
 
 ### Wave 1: compatibility, versions and the default-path changes
 
-Files: [`MessagingService.java:294–306`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/net/MessagingService.java#L294-L306), [`MessagingService.java:434–457`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/net/MessagingService.java#L434-L457), [`StorageCompatibilityMode.java:167–176`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/utils/StorageCompatibilityMode.java#L167-L176),
-[`DatabaseDescriptor.java:1732–1759`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/config/DatabaseDescriptor.java#L1732-L1759), [`Config.java:568–573`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/config/Config.java#L568-L573), [`Verb.java:249–254`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/net/Verb.java#L249-L254), [`DataComponent.java:43–47`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/DataComponent.java#L43-L47),
-[`Mutation.java:654–737`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/Mutation.java#L654-L737), [`CommitLog.java:523–547`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/commitlog/CommitLog.java#L523-L547), [`DataStax40TrieTableUpgradeTest.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/test/distributed/org/apache/cassandra/distributed/upgrade/DataStax40TrieTableUpgradeTest.java), [`NEWS.txt:404–481`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/NEWS.txt#L404-L481)
+Files: [`MessagingService.java:294–306`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/net/MessagingService.java#L294-L306), [`MessagingService.java:434–457`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/net/MessagingService.java#L434-L457), [`StorageCompatibilityMode.java:167–176`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/utils/StorageCompatibilityMode.java#L167-L176),
+[`DatabaseDescriptor.java:1732–1759`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/config/DatabaseDescriptor.java#L1732-L1759), [`Config.java:568–573`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/config/Config.java#L568-L573), [`Verb.java:249–254`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/net/Verb.java#L249-L254), [`DataComponent.java:43–47`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/DataComponent.java#L43-L47),
+[`Mutation.java:654–737`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/Mutation.java#L654-L737), [`CommitLog.java:523–547`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/commitlog/CommitLog.java#L523-L547), [`DataStax40TrieTableUpgradeTest.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/test/distributed/org/apache/cassandra/distributed/upgrade/DataStax40TrieTableUpgradeTest.java), [`NEWS.txt:404–481`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/NEWS.txt#L404-L481)
 
 - Walk every supported upgrade and rollback. This release speaks DS 23, which serializes as DS 21, and stores partition
   updates as DS 21 in `UPGRADING` and `NONE`. DS 22 serializes as DS 20. Commit logs, hints, the batchlog and Paxos
@@ -817,11 +845,11 @@ Files: [`MessagingService.java:294–306`](https://github.com/JeremiahDJordan/ca
 
 ### Wave 2: the on-disk trie and the `trie` format
 
-Files: [`OnDiskTrie.md`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/tries/OnDiskTrie.md), [`OnDiskDeletionAwareTrie.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/tries/OnDiskDeletionAwareTrie.java), [`OnDiskDeletionAwareCursor.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/tries/OnDiskDeletionAwareCursor.java), [`OnDiskCursor.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/tries/OnDiskCursor.java),
-[`ForwardOnDiskTrieWriter.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/tries/ForwardOnDiskTrieWriter.java), [`TrieTableFormat.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableFormat.java), [`TrieTablePartitionWriter.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTablePartitionWriter.java),
-[`TrieTableWriter.java:1113–1145`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableWriter.java#L1113-L1145), [`TrieTableWriter.java:1637–1661`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableWriter.java#L1637-L1661), [`TrieTablePartitionIndex.java:51–125`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTablePartitionIndex.java#L51-L125),
-[`FrameTrailer.java:32–77`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/FrameTrailer.java#L32-L77), [`TrieTableFooter.java:34–62`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableFooter.java#L34-L62), [`TrieTableSerDe.java:67–173`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableSerDe.java#L67-L173), [`TrieCellCodec.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/rows/TrieCellCodec.java),
-[`PackedCells.java:42–61`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/rows/PackedCells.java#L42-L61), [`AdaptiveChunkLength.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/AdaptiveChunkLength.java), [`FileHandle.java:597–666`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/util/FileHandle.java#L597-L666)
+Files: [`OnDiskTrie.md`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/tries/OnDiskTrie.md), [`OnDiskDeletionAwareTrie.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/tries/OnDiskDeletionAwareTrie.java), [`OnDiskDeletionAwareCursor.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/tries/OnDiskDeletionAwareCursor.java), [`OnDiskCursor.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/tries/OnDiskCursor.java),
+[`ForwardOnDiskTrieWriter.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/tries/ForwardOnDiskTrieWriter.java), [`TrieTableFormat.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableFormat.java), [`TrieTablePartitionWriter.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTablePartitionWriter.java),
+[`TrieTableWriter.java:1113–1145`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableWriter.java#L1113-L1145), [`TrieTableWriter.java:1637–1661`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableWriter.java#L1637-L1661), [`TrieTablePartitionIndex.java:51–125`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTablePartitionIndex.java#L51-L125),
+[`FrameTrailer.java:32–77`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/FrameTrailer.java#L32-L77), [`TrieTableFooter.java:34–62`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableFooter.java#L34-L62), [`TrieTableSerDe.java:67–173`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableSerDe.java#L67-L173), [`TrieCellCodec.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/rows/TrieCellCodec.java),
+[`PackedCells.java:42–61`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/rows/PackedCells.java#L42-L61), [`AdaptiveChunkLength.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/AdaptiveChunkLength.java), [`FileHandle.java:597–666`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/util/FileHandle.java#L597-L666)
 
 - Is everything below a partition's root really independent of its position and of the SSTable it is in? Look for any
   encoding below the root that depends on the SSTable's statistics or on the partition's base values, other than
@@ -838,10 +866,10 @@ Files: [`OnDiskTrie.md`](https://github.com/JeremiahDJordan/cassandra/blob/3e590
 
 ### Wave 3: writes, the memtable and the flush
 
-Files: [`TrieWriteEncoder.java:66–76`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/partitions/TrieWriteEncoder.java#L66-L76), [`Mutation.java:654–737`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/Mutation.java#L654-L737), [`CommitLog.java:523–547`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/commitlog/CommitLog.java#L523-L547),
-[`InMemoryBaseTrie.java:113–125`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/tries/InMemoryBaseTrie.java#L113-L125), [`TrieMemtable.java:569–602`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/memtable/TrieMemtable.java#L569-L602), [`TrieMemtable.java:1150–1221`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/memtable/TrieMemtable.java#L1150-L1221),
-[`PartitionUpdate.java:119–126`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/partitions/PartitionUpdate.java#L119-L126), [`TriePartitionUpdateSerializer.java:303–309`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/partitions/TriePartitionUpdateSerializer.java#L303-L309),
-[`TriePartitionUpdateSerializer.java:384–403`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/partitions/TriePartitionUpdateSerializer.java#L384-L403), [`TrieTableWriter.java:335–448`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableWriter.java#L335-L448)
+Files: [`TrieWriteEncoder.java:66–76`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/partitions/TrieWriteEncoder.java#L66-L76), [`Mutation.java:654–737`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/Mutation.java#L654-L737), [`CommitLog.java:523–547`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/commitlog/CommitLog.java#L523-L547),
+[`InMemoryBaseTrie.java:113–125`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/tries/InMemoryBaseTrie.java#L113-L125), [`TrieMemtable.java:574–614`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/memtable/TrieMemtable.java#L574-L614), [`TrieMemtable.java:1171–1244`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/memtable/TrieMemtable.java#L1171-L1244),
+[`PartitionUpdate.java:119–126`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/partitions/PartitionUpdate.java#L119-L126), [`TriePartitionUpdateSerializer.java:303–309`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/partitions/TriePartitionUpdateSerializer.java#L303-L309),
+[`TriePartitionUpdateSerializer.java:384–403`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/partitions/TriePartitionUpdateSerializer.java#L384-L403), [`TrieTableWriter.java:335–448`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableWriter.java#L335-L448)
 
 - **The write-epoch skip.** Can any update that holds a deletion, a tombstone cell or anything expiring report
   `mayHaveDeletionOrExpiring() == false`? Check every way an update is built or changed: the direct encoder, the
@@ -860,11 +888,11 @@ Files: [`TrieWriteEncoder.java:66–76`](https://github.com/JeremiahDJordan/cass
 
 ### Wave 4: compaction and streaming
 
-Files: [`CompactionTask.java:326–341`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/compaction/CompactionTask.java#L326-L341), [`TrieCompactionMerger.java:81–91`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L81-L91), [`TrieCompactionMerger.java:273–360`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L273-L360),
-[`TrieCompactionMerger.java:829–866`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L829-L866), [`TrieCompactionMerger.java:1033–1051`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L1033-L1051), [`PackedCellsMerge.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/compaction/PackedCellsMerge.java),
-[`LiveRowCopy.java:40–120`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/LiveRowCopy.java#L40-L120), [`LivePartitionCopy.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/LivePartitionCopy.java), [`TrieTableWriter.java:1179–1252`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableWriter.java#L1179-L1252),
-[`TrieSchemaNormalizer.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieSchemaNormalizer.java), [`CassandraOutgoingFile.java:207–239`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/streaming/CassandraOutgoingFile.java#L207-L239), [`TrieTableStreamWriter.java:44–141`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/streaming/TrieTableStreamWriter.java#L44-L141),
-[`TrieTableStreamReader.java:63–115`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/streaming/TrieTableStreamReader.java#L63-L115)
+Files: [`CompactionTask.java:326–341`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/compaction/CompactionTask.java#L326-L341), [`TrieCompactionMerger.java:82–92`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L82-L92), [`TrieCompactionMerger.java:301–391`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L301-L391),
+[`TrieCompactionMerger.java:870–907`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L870-L907), [`TrieCompactionMerger.java:1074–1092`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/compaction/TrieCompactionMerger.java#L1074-L1092), [`PackedCellsMerge.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/compaction/PackedCellsMerge.java),
+[`LiveRowCopy.java:40–120`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/LiveRowCopy.java#L40-L120), [`LivePartitionCopy.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/LivePartitionCopy.java), [`TrieTableWriter.java:1179–1252`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableWriter.java#L1179-L1252),
+[`TrieSchemaNormalizer.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieSchemaNormalizer.java), [`CassandraOutgoingFile.java:207–239`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/streaming/CassandraOutgoingFile.java#L207-L239), [`TrieTableStreamWriter.java:44–141`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/streaming/TrieTableStreamWriter.java#L44-L141),
+[`TrieTableStreamReader.java:63–115`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/streaming/TrieTableStreamReader.java#L63-L115)
 
 - For each of the three copy levels, list what must be true for a copy to be right, and find where the code checks it.
   Cases to try: a row whose cells have different timestamps, a row with a TTL that has not expired yet, a partition
@@ -885,10 +913,10 @@ Files: [`CompactionTask.java:326–341`](https://github.com/JeremiahDJordan/cass
 
 ### Wave 5: checksums, scrub, verify and import
 
-Files: [`ChecksumWriter.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/util/ChecksumWriter.java), [`ChunkChecksums.java:66–99`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/util/ChunkChecksums.java#L66-L99), [`FileHandle.java:597–666`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/util/FileHandle.java#L597-L666), [`ChunkCache.java:356–360`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/cache/ChunkCache.java#L356-L360),
-[`TrieTableReader.java:538–542`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableReader.java#L538-L542), [`TrieTableFrameScanner.java:35–44`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableFrameScanner.java#L35-L44), [`TrieTableScrubber.java:122–138`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableScrubber.java#L122-L138),
-[`TrieTableVerifier.java:79–134`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableVerifier.java#L79-L134), [`TrieTableStructureVerifier.java:102–108`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableStructureVerifier.java#L102-L108),
-[`TrieTableReaderLoadingBuilder.java:186–209`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableReaderLoadingBuilder.java#L186-L209), [`SSTableImporter.java:480–492`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/SSTableImporter.java#L480-L492)
+Files: [`ChecksumWriter.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/util/ChecksumWriter.java), [`ChunkChecksums.java:66–99`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/util/ChunkChecksums.java#L66-L99), [`FileHandle.java:597–666`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/util/FileHandle.java#L597-L666), [`ChunkCache.java:356–360`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/cache/ChunkCache.java#L356-L360),
+[`TrieTableReader.java:570–574`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableReader.java#L570-L574), [`TrieTableFrameScanner.java:35–44`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableFrameScanner.java#L35-L44), [`TrieTableScrubber.java:122–138`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableScrubber.java#L122-L138),
+[`TrieTableVerifier.java:79–134`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableVerifier.java#L79-L134), [`TrieTableStructureVerifier.java:102–108`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableStructureVerifier.java#L102-L108),
+[`TrieTableReaderLoadingBuilder.java:186–209`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/io/sstable/format/trie/TrieTableReaderLoadingBuilder.java#L186-L209), [`SSTableImporter.java:480–492`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/SSTableImporter.java#L480-L492)
 
 - Tell apart a `CRC.db` that is missing, too short, longer than the data needs, and wrong. What does each do to reads,
   compactions, scrub, verify and streams?
@@ -900,17 +928,15 @@ Files: [`ChecksumWriter.java`](https://github.com/JeremiahDJordan/cassandra/blob
   the whole file?
 - Offline scrub of an SSTable with an unreadable footer takes the column numbering from the current schema. Is the
   operator told, and can the wrong numbering write plausible but wrong data?
-- The comment on `adaptive_sstable_chunk_length_enabled` in `cassandra.yaml` still says that reads do not check the
-  checksums of uncompressed SSTables. See section 12.
 
 ### Wave 6: the trie read path (highest risk)
 
-Files: [`TrieReadEligibility.java:68–219`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieReadEligibility.java#L68-L219), [`TrieReadPlan.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieReadPlan.java), [`TrieReadCommand.java:33–48`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieReadCommand.java#L33-L48),
-[`TrieReadRequest.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieReadRequest.java), [`TrieReadResponse.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieReadResponse.java), [`TrieCoordinatorExecutor.java:444–600`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieCoordinatorExecutor.java#L444-L600),
-[`TrieLocalReadExecutor.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieLocalReadExecutor.java), [`TrieDeletionSummaryBuilder.java:153–430`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieDeletionSummaryBuilder.java#L153-L430), [`TrieDataResolver.java:1400–1687`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieDataResolver.java#L1400-L1687),
-[`TrieReadMergeResolver.java:366–395`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieReadMergeResolver.java#L366-L395), [`TrieDeletionCheckExecutor.java:85–306`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieDeletionCheckExecutor.java#L85-L306), [`TrieBlockingReadRepair.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieBlockingReadRepair.java),
-[`TrieReadRepairDiffBuilder.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieReadRepairDiffBuilder.java), [`TrieReadVerbHandlers.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieReadVerbHandlers.java), [`Tracker.java:190–211`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/lifecycle/Tracker.java#L190-L211), [`Tracker.java:684–688`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/lifecycle/Tracker.java#L684-L688),
-[`RefCountedTrieBuffer.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/RefCountedTrieBuffer.java), [`TrieLocalReadExecutorTest.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/test/unit/org/apache/cassandra/service/reads/trie/TrieLocalReadExecutorTest.java)
+Files: [`TrieReadEligibility.java:68–219`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadEligibility.java#L68-L219), [`TrieReadPlan.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadPlan.java), [`TrieReadCommand.java:33–48`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadCommand.java#L33-L48),
+[`TrieReadRequest.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadRequest.java), [`TrieReadResponse.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadResponse.java), [`TrieCoordinatorExecutor.java:444–600`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieCoordinatorExecutor.java#L444-L600),
+[`TrieLocalReadExecutor.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieLocalReadExecutor.java), [`TrieDeletionSummaryBuilder.java:153–430`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieDeletionSummaryBuilder.java#L153-L430), [`TrieDataResolver.java:1400–1687`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieDataResolver.java#L1400-L1687),
+[`TrieReadMergeResolver.java:362–391`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadMergeResolver.java#L362-L391), [`TrieDeletionCheckExecutor.java:85–304`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieDeletionCheckExecutor.java#L85-L304), [`TrieBlockingReadRepair.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieBlockingReadRepair.java),
+[`TrieReadRepairDiffBuilder.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadRepairDiffBuilder.java), [`TrieReadVerbHandlers.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadVerbHandlers.java), [`Tracker.java:190–211`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/lifecycle/Tracker.java#L190-L211), [`Tracker.java:684–688`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/lifecycle/Tracker.java#L684-L688),
+[`RefCountedTrieBuffer.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/RefCountedTrieBuffer.java), [`TrieLocalReadExecutorTest.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/test/unit/org/apache/cassandra/service/reads/trie/TrieLocalReadExecutorTest.java)
 
 - **The central claim.** For every pair of replica states, does the merged result equal what the existing path returns?
   Take one live entry and one replica that did not return it, and enumerate: listed deletion, summarized span that
@@ -937,8 +963,8 @@ Files: [`TrieReadEligibility.java:68–219`](https://github.com/JeremiahDJordan/
 
 ### Wave 7: storage-attached indexes on the trie path
 
-Files: [`TrieSaiReadExecutor.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieSaiReadExecutor.java), [`TrieSaiLocalReadExecutor.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieSaiLocalReadExecutor.java), [`TrieTopKResolver.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieTopKResolver.java),
-[`TrieReadEligibility.java:149–173`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieReadEligibility.java#L149-L173), [`TrieSaiReadTest.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/test/unit/org/apache/cassandra/service/reads/trie/TrieSaiReadTest.java)
+Files: [`TrieSaiReadExecutor.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieSaiReadExecutor.java), [`TrieSaiLocalReadExecutor.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieSaiLocalReadExecutor.java), [`TrieTopKResolver.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieTopKResolver.java),
+[`TrieReadEligibility.java:149–173`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadEligibility.java#L149-L173), [`TrieSaiReadTest.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/test/unit/org/apache/cassandra/service/reads/trie/TrieSaiReadTest.java)
 
 - Which index queries are eligible, and does each exclusion in the eligibility check have a test that shows the query
   falling back?
@@ -950,14 +976,14 @@ Files: [`TrieSaiReadExecutor.java`](https://github.com/JeremiahDJordan/cassandra
   that matched only on its static columns?
 - A row of a `bti` or `big` SSTable is read without the values of columns that are fetched but not queried. Does every
   column that a filter or a score needs count as queried, also if the statement does not select it?
-  ([`TrieSaiLocalReadExecutor.java:106–123`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieSaiLocalReadExecutor.java#L106-L123))
+  ([`TrieSaiLocalReadExecutor.java:106–123`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieSaiLocalReadExecutor.java#L106-L123))
 
 ### Wave 8: native protocol `TRIE_ROWS` result sets
 
-Files: [`StartupMessage.java:59–63`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/transport/messages/StartupMessage.java#L59-L63), [`StartupMessage.java:161–171`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/transport/messages/StartupMessage.java#L161-L171), [`ExecuteMessage.java:243–261`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/transport/messages/ExecuteMessage.java#L243-L261),
-[`ResultMessage.java:430–438`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/transport/messages/ResultMessage.java#L430-L438), [`ResultMessage.java:552–687`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/transport/messages/ResultMessage.java#L552-L687), [`ResultMessage.java:762–771`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/transport/messages/ResultMessage.java#L762-L771),
-[`TrieLayoutDescriptor.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/transport/messages/TrieLayoutDescriptor.java), [`TrieProjection.java:73–87`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieProjection.java#L73-L87), [`TrieReadPlan.java:370–456`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieReadPlan.java#L370-L456),
-[`TrieNativeReadExecutor.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieNativeReadExecutor.java), [`TrieRowsEncoder.java`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/service/reads/trie/TrieRowsEncoder.java), [`ResultSet.java:422–433`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/cql3/ResultSet.java#L422-L433), [`ResultSet.java:470–480`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/cql3/ResultSet.java#L470-L480)
+Files: [`StartupMessage.java:59–63`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/transport/messages/StartupMessage.java#L59-L63), [`StartupMessage.java:161–171`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/transport/messages/StartupMessage.java#L161-L171), [`ExecuteMessage.java:243–261`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/transport/messages/ExecuteMessage.java#L243-L261),
+[`ResultMessage.java:430–438`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/transport/messages/ResultMessage.java#L430-L438), [`ResultMessage.java:552–687`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/transport/messages/ResultMessage.java#L552-L687), [`ResultMessage.java:762–771`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/transport/messages/ResultMessage.java#L762-L771),
+[`TrieLayoutDescriptor.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/transport/messages/TrieLayoutDescriptor.java), [`TrieProjection.java:73–87`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieProjection.java#L73-L87), [`TrieReadPlan.java:370–456`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieReadPlan.java#L370-L456),
+[`TrieNativeReadExecutor.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieNativeReadExecutor.java), [`TrieRowsEncoder.java`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/service/reads/trie/TrieRowsEncoder.java), [`ResultSet.java:422–433`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/cql3/ResultSet.java#L422-L433), [`ResultSet.java:470–480`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/cql3/ResultSet.java#L470-L480)
 
 - Can a connection that did not negotiate `TRIE_FORMAT=1`, or one on a protocol version before V5, ever be sent a
   `TRIE_ROWS` result?
@@ -968,33 +994,24 @@ Files: [`StartupMessage.java:59–63`](https://github.com/JeremiahDJordan/cassan
   be validated too?
 - Is the `ROWS` result that `TrieRowsEncoder` writes byte for byte what the existing path writes for the same query,
   including duplicate columns in the selection and paging state?
-- The decoder of result metadata reads two optional fields in the wrong order. See section 12.
 
 ## 12. Known issues and open items
 
 These are visible in the tree at the pinned commit. None of them needs the code to be run to be seen.
 
-- **Result metadata is decoded in the wrong order.** The encoder writes the paging state before the new metadata id, as
-  the protocol specifies ([`ResultSet.java:470–480`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/cql3/ResultSet.java#L470-L480)). The decoder reads the metadata id first
-  ([`ResultSet.java:422–433`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/cql3/ResultSet.java#L422-L433)). The server never decodes results, so this affects the in-tree client and the tests that
-  use it. The mismatch is older than this branch, but `TRIE_ROWS` results are decoded through the same code, and the
-  first page of a paged prepared query can set both flags. The in-tree client then misreads the result.
-- **A stale comment in `cassandra.yaml`.** The text above `adaptive_sstable_chunk_length_enabled` says that reads do
-  not check the checksums of uncompressed SSTables and that compactions check them only for copied partitions
-  ([`cassandra.yaml:733–736`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/conf/cassandra.yaml#L733-L736)). `NEWS.txt` and the code say that reads and compactions check them by
-  `crc_check_chance`.
-- **A stale reference in a class comment.** [`OnDiskDeletionAwareTrie.java:34`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/src/java/org/apache/cassandra/db/tries/OnDiskDeletionAwareTrie.java#L34) refers to
+- **A stale reference in a class comment.** [`OnDiskDeletionAwareTrie.java:34`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/src/java/org/apache/cassandra/db/tries/OnDiskDeletionAwareTrie.java#L34) refers to
   `OnDiskCursor#alternateInAscentSlot`, a name that `OnDiskCursor` does not have.
 - **A test that asserts on a shared pool.** `TrieSaiReadTest#testVectorTopKOmitsUnprojectedVectorOnTrieTable` compares
-  the bytes in use in the global networking buffer pool before and after a query ([`TrieSaiReadTest.java:209–222`](https://github.com/JeremiahDJordan/cassandra/blob/3e590ad2ec39f7ebc7d639bcd78b121d2ce4f602/test/unit/org/apache/cassandra/service/reads/trie/TrieSaiReadTest.java#L209-L222)).
+  the bytes in use in the global networking buffer pool before and after a query ([`TrieSaiReadTest.java:209–222`](https://github.com/JeremiahDJordan/cassandra/blob/111755115b08815b1ccafadf09e2daf6a9fd9f55/test/unit/org/apache/cassandra/service/reads/trie/TrieSaiReadTest.java#L209-L222)).
   Any other activity on the pool makes it fail.
 - **The format is not frozen.** SSTable version `aa` with footer version 4 is what this commit writes and the only
   footer version it reads. The upgrade and mixed-version tests should be run again on the final layout before it is
   declared stable.
-- **Earlier builds in sections 2 through 5.** [Section 14](#14-benchmarks) names the build of each measurement. The
-  3-start feature ladder, writes/major compaction and RF=3 asynchronous suites ran on `3e590ad2ec3` and `e8c856a306a`,
-  while sections 2 through 5 are from earlier builds. Large collections and the write-epoch skip are the remaining parts
-  to measure again on this commit.
+- **Earlier builds in sections 2 through 5.** [Section 14](#14-benchmarks) names the build of each measurement. The KV
+  read optimization and regression sweep ran on `9b9a5ef6ff2` and `111755115b0`, the 3-start feature ladder and
+  writes/major compaction ran on `3e590ad2ec3`, and the RF=3 asynchronous suite ran on `e8c856a306a`. Sections 2
+  through 5 are from earlier builds, and large collections and the write-epoch skip remain to be measured again on this
+  commit.
 
 ## 13. Updated drivers and review guides
 
@@ -1018,7 +1035,8 @@ Each table names its host and build, and results of different hosts or builds ar
 
 | Measurement | Host and build | Result |
 |---|---|---|
-| [Four-step feature ladder](https://jeremiahdjordan.github.io/ai-review-guides/cep57-review-guide/benchmarks.html#ladder-steps) | x86-64 host B (Ryzen AI Max+ PRO 495), `3e590ad2ec3` | 3 starts per cell. Full stack (Step 4 vs `bti`) gains +8.0% to +17.3% max throughput on 1 node (-4.6% to -10.4% CPU/req) and +10.3% to +16.5% on 3-node time series, while 3-node KV is flat (-2.2% and -0.3%). Trie SSTables without the trie read path cost 9% to 13% read throughput. 1-node time-series fixed-rate p99 rises under `TRIE_FORMAT=1` while median and 3-node p99 improve (under investigation). |
+| [KV read optimization and regression sweep](https://jeremiahdjordan.github.io/ai-review-guides/cep57-review-guide/benchmarks.html#kv-opt) | x86-64 host B (Ryzen AI Max+ PRO 495), `9b9a5ef6ff2` → `111755115b0` | Evenly paced client, 3 starts per cell. On 3-node KV reads (`LOCAL_QUORUM`, RF=3), `111755115b0` reaches 533±32k reads/s (+7% vs `bti`, -3% CPU) on the trie read path and 543±13k reads/s (+9% vs `bti`, -6% CPU) with `TRIE_FORMAT=1`. In the full regression sweep with `TRIE_FORMAT=1`, reads and 50/50 workloads gain +2% to +7% throughput (-2% to -6% CPU), while 3-node KV writes only drop -3% (340±4k → 331±6k ops/s, +1% CPU, unexplained). |
+| [Four-step feature ladder](https://jeremiahdjordan.github.io/ai-review-guides/cep57-review-guide/benchmarks.html#ladder-steps) | x86-64 host B (Ryzen AI Max+ PRO 495), `3e590ad2ec3` | 3 starts per cell. Full stack (Step 4 vs `bti`) gains +8.0% to +17.3% max throughput on 1 node (-4.6% to -10.4% CPU/req) and +10.3% to +16.5% on 3-node time series, while 3-node KV was flat before `111755115b0` (-2.2% and -0.3%). Trie SSTables without the trie read path cost 9% to 13% read throughput. An apparent 1-node time-series p99 rise under `TRIE_FORMAT=1` was a 1 ms burst-pacing artifact in `latte`; re-measured with evenly spaced requests on `3e590ad2ec3`, `TRIE_FORMAT=1` is equal or better at every load (8% to 9% less CPU, +14% max throughput). |
 | [Writes, major compaction and size](https://jeremiahdjordan.github.io/ai-review-guides/cep57-review-guide/benchmarks.html#ladder-writes) | x86-64 host A (Ryzen AI Max+ PRO 395, SN850X), `3e590ad2ec3` | 3 starts per cell (`bti` vs `trie` SSTables). Unthrottled 4-task time-series major compaction cuts time by 35.8% and CPU by 37.4% (+55.5% MB/s, -1.6% size), while KV major compaction adds 3.8% time and 6.1% CPU (-0.5% size). Under 5-minute full-speed writes, TS gains +2.9% (1 node) and KV drops -1.7% (1 node) with UCS compacting more often on trie. |
 | [RF=3 async reads and writes](https://jeremiahdjordan.github.io/ai-review-guides/cep57-review-guide/benchmarks.html#ladder-async) | x86-64 host A (Ryzen AI Max+ PRO 395), `e8c856a306a` | 3 starts per cell on 3 nodes (`RF=3`, `QUORUM`, in memory) with `max_concurrent_async_writes=256`. All 4 workloads separate across starts, gaining +25.5% to +36.5% max throughput, -11.9% to -15.7% fixed-rate CPU and -15% to -59% fixed-rate p99. |
 | [End-to-end reads and writes](https://jeremiahdjordan.github.io/ai-review-guides/cep57-review-guide/benchmarks.html#e2e) | x86-64 host A, `86200abab2f` | On read-only `kv` and on `timeseries`, trie SSTables with the trie read path have 3.6% to 4.9% more peak throughput than `bti`, and 6.3% to 14.0% lower p99 latency at full load. The mixed `kv` workload loses 1.6% of throughput. The mean GC pause under writes is 19% shorter. |

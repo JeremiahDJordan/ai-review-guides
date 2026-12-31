@@ -192,7 +192,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
   <div class="toc-title">Contents</div>
   <ol id="toc-list">
     <li><a href="#overview">Overview and rules</a></li>
-    <li><a href="#ladder">1. Feature ladder, writes and async</a></li>
+    <li><a href="#ladder">1. Feature ladder, writes, async &amp; KV opt</a></li>
     <li><a href="#e2e">2. End-to-end KV and timeseries</a></li>
     <li><a href="#sstable">3. SSTable reads and compaction</a></li>
     <li><a href="#compaction-study">4. Compaction, size and chunk sizes</a></li>
@@ -220,10 +220,15 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <p class="lede">What the <code>trie</code> SSTable format, the trie read path, <code>TRIE_FORMAT=1</code> and the driver changes do to throughput, latency, CPU and allocation, measured against BTI, or with the feature turned off.</p>
 
 <div class="note ok">
-<p><strong>How to read this page.</strong> Each comparison is between BTI and trie SSTables, or between a feature turned off and on. Every table names its host and build. Results of different hosts, builds or tables are never combined in one comparison, and absolute numbers must not be compared across different hosts or tables. The workloads are synthetic, except that the vectors in section 3C are text embeddings. Section 1 covers the current server commits (<code>3e590ad2ec3</code> and <code>e8c856a306a</code>); sections 2 through 5 are from earlier builds.</p>
+<p><strong>How to read this page.</strong> Each comparison is between BTI and trie SSTables, or between a feature turned off and on. Every table names its host and build. Results of different hosts, builds or tables are never combined in one comparison, and absolute numbers must not be compared across different hosts or tables. The workloads are synthetic, except that the vectors in section 3C are text embeddings. Section 1 covers the recent server commits (<code>111755115b0</code>, <code>3e590ad2ec3</code> and <code>e8c856a306a</code>); sections 2 through 5 are from earlier builds.</p>
 </div>
 
 <div class="kpi-grid">
+  <div class="kpi">
+    <div class="val">+9%</div>
+    <div class="lbl">3-node KV reads vs <code>bti</code></div>
+    <div class="sub"><code>+ TRIE_FORMAT</code> on <code>111755115b0</code>, 543&plusmn;13k reads/s, &minus;6% CPU (x86-64 host B, evenly paced)</div>
+  </div>
   <div class="kpi">
     <div class="val">+17.3%</div>
     <div class="lbl">Full CEP-57 ladder (1 node)</div>
@@ -239,19 +244,14 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
     <div class="lbl">RF=3 async KV reads</div>
     <div class="sub">&minus;59% fixed-rate p99, &minus;15.7% CPU (x86-64 host A, <code>e8c856a306a</code>)</div>
   </div>
-  <div class="kpi">
-    <div class="val">123&times;</div>
-    <div class="lbl">Direct <code>m['k']</code> lookup</div>
-    <div class="sub"><code>bigorig</code> CL ONE, 5.45 &micro;s vs 672.9 &micro;s BTI (x86-64 host A, <code>a0ca86ec1dd</code>)</div>
-  </div>
 </div>
 </section>
 
 <!-- ======================== SECTION 1 ======================== -->
 <section id="ladder">
-<h2>1. Feature ladder, writes, compaction and async</h2>
+<h2>1. Feature ladder, writes, compaction, async and KV optimization</h2>
 <div class="note ok">
-<p><strong>Final 3-start results (zero errors).</strong> All three suites below ran 3 independent server starts per cell with all runs valid. Subsection <a href="#ladder-steps">1A</a> ran on <strong>x86-64 host B (Ryzen AI Max+ PRO 495)</strong>, while subsections <a href="#ladder-writes">1B</a> and <a href="#ladder-async">1C</a> ran on <strong>x86-64 host A (Ryzen AI Max+ PRO 395, SN850X)</strong>. Do not compare absolute numbers across different hosts or tables.</p>
+<p><strong>Final 3-start results (zero errors).</strong> All four suites below ran 3 independent server starts per cell with all runs valid. Subsections <a href="#ladder-steps">1A</a> (on <code>3e590ad2ec3</code>) and <a href="#kv-opt">1D</a> (on <code>9b9a5ef6ff2</code> &rarr; <code>111755115b0</code> with an evenly paced client) ran on <strong>x86-64 host B (Ryzen AI Max+ PRO 495)</strong>, while subsections <a href="#ladder-writes">1B</a> and <a href="#ladder-async">1C</a> ran on <strong>x86-64 host A (Ryzen AI Max+ PRO 395, SN850X)</strong>. Do not compare absolute numbers across different hosts, builds, client pacing modes or tables.</p>
 </div>
 
 <figure class="fig">
@@ -329,6 +329,7 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <tr><td class="nowrap"><strong>Writes / Compaction</strong> (1 vs 2)</td><td class="nowrap">x86-64 host A</td><td class="nowrap"><code>3e590ad2ec3</code></td><td><code>bti</code> vs <code>trie</code></td><td><code>false</code></td><td><code>false</code></td><td>Protocol V5, UCS T4</td><td><span class="pill ok">Done, 3 starts</span></td></tr>
 <tr><td class="nowrap"><strong>RF=3 Async Off</strong></td><td class="nowrap">x86-64 host A</td><td class="nowrap"><code>e8c856a306a</code></td><td><code>trie</code></td><td><code>true</code></td><td><code>true</code></td><td>V5 + <code>TRIE_FORMAT=1</code>, async off</td><td><span class="pill ok">Done, 3 starts</span></td></tr>
 <tr><td class="nowrap"><strong>RF=3 Async On</strong></td><td class="nowrap">x86-64 host A</td><td class="nowrap"><code>e8c856a306a</code></td><td><code>trie</code></td><td><code>true</code></td><td><code>true</code></td><td>Async read &amp; write on, max 256 writes</td><td><span class="pill ok">Done, 3 starts</span></td></tr>
+<tr><td class="nowrap"><strong>KV Opt &amp; Sweep (1D)</strong></td><td class="nowrap">x86-64 host B</td><td class="nowrap"><code>9b9a5ef6ff2</code> &rarr; <code>111755115b0</code></td><td><code>bti</code> vs <code>trie</code></td><td><code>false</code> / <code>true</code></td><td><code>false</code> / <code>true</code></td><td>V5 (+ <code>TRIE_FORMAT=1</code>), evenly paced</td><td><span class="pill ok">Done, 3 starts</span></td></tr>
 </tbody></table></div>
 
 <h3 id="ladder-steps">1A. Four-step CEP-57 feature ladder (x86-64 host B)</h3>
@@ -477,17 +478,28 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <tbody>
 <tr><td class="nowrap">KV reads</td><td class="num">0.22 / 0.73</td><td class="num">0.29 / 0.81</td><td class="num">0.21 / 0.77</td><td class="num">0.18 / 0.74</td></tr>
 <tr><td class="nowrap">KV 50/50</td><td class="num">0.41 / 0.80</td><td class="num">0.44 / 0.89</td><td class="num">0.41 / 0.89</td><td class="num">0.31 / 0.74</td></tr>
-<tr><td class="nowrap">TS reads</td><td class="num">0.26 / 0.41</td><td class="num">0.24 / 0.50</td><td class="num">0.23 / 0.37</td><td class="num"><strong style="color:var(--del)">0.60</strong> / 0.35</td></tr>
-<tr><td class="nowrap">TS 50/50</td><td class="num">0.58 / 0.44</td><td class="num">0.51 / 0.51</td><td class="num">0.48 / 0.42</td><td class="num"><strong style="color:var(--del)">0.76</strong> / 0.38</td></tr>
+<tr><td class="nowrap">TS reads</td><td class="num">0.26 / 0.41</td><td class="num">0.24 / 0.50</td><td class="num">0.23 / 0.37</td><td class="num">0.60* / 0.35</td></tr>
+<tr><td class="nowrap">TS 50/50</td><td class="num">0.58 / 0.44</td><td class="num">0.51 / 0.51</td><td class="num">0.48 / 0.42</td><td class="num">0.76* / 0.38</td></tr>
 </tbody></table></div>
 
 <div class="note warn">
 <ul>
   <li>Enabling trie SSTables without the trie read path costs 9% to 13% read throughput, so enable both together.</li>
-  <li>3-node KV is flat within run spread (&minus;2.2% on reads and &minus;0.3% on 50/50, with Step 3 reads at &minus;6.5% versus Step 1).</li>
-  <li>Under <code>TRIE_FORMAT=1</code> on 1 node, time-series fixed-rate p99 rises from 0.23 to 0.60 ms on reads and from 0.48 to 0.76 ms on 50/50 across all 3 starts, while median latency improves from 0.078 to 0.072 ms and 3-node p99 improves (0.37 to 0.35 ms on reads and 0.42 to 0.38 ms on 50/50). That 1-node tail-latency rise is under investigation.</li>
+  <li>On <code>3e590ad2ec3</code>, 3-node KV was flat within run spread (&minus;2.2% on reads and &minus;0.3% on 50/50, with Step 3 reads at &minus;6.5% versus Step 1). Commit <code>111755115b0</code> optimizes the trie KV read path; see <a href="#kv-opt">section 1D</a> for the separate evenly paced comparison where 3-node KV reads reach +9% throughput and &minus;6% CPU versus <code>bti</code>.</li>
+  <li>*The 1-node time-series p99 values marked above (0.60 ms on reads and 0.76 ms on 50/50 under <code>TRIE_FORMAT=1</code>) were a 1 ms burst-pacing artifact in the load generator (<code>latte</code>). Re-measured on the same build (<code>3e590ad2ec3</code>) with evenly spaced requests (1 node, 2 starts each), <code>TRIE_FORMAT=1</code> is equal or better at every load, using 8% to 9% less CPU and delivering +14% higher max throughput.</li>
 </ul>
 </div>
+
+<h4>1-node time-series reads with evenly spaced requests (<code>3e590ad2ec3</code>, 2 starts each)</h4>
+<p class="small muted">Re-measurement of Step 3 (<code>TRIE_FORMAT=1</code> off) versus Step 4 (<code>TRIE_FORMAT=1</code> on) on the same build (<code>3e590ad2ec3</code>) on x86-64 host B without 1 ms client burst pacing.</p>
+<div class="tbl-wrap"><table class="tbl">
+<thead><tr><th>Load</th><th class="num">p50 off &rarr; on (ms)</th><th class="num">p99 off &rarr; on (ms, 2 starts)</th><th class="num">CPU or throughput (off &rarr; on)</th></tr></thead>
+<tbody>
+<tr><td class="nowrap">30% (95k/s)</td><td class="num">0.074 &rarr; 0.073</td><td class="num good">0.126, 0.127 &rarr; 0.122, 0.119</td><td class="num good">31.9 &rarr; 29.4 &micro;s/read</td></tr>
+<tr><td class="nowrap">50% (159k/s)</td><td class="num good">0.078 &rarr; 0.071</td><td class="num good">0.219, 0.222 &rarr; 0.195, 0.206</td><td class="num good">31.8 &rarr; 28.9 &micro;s/read</td></tr>
+<tr><td class="nowrap">70% (222k/s)</td><td class="num good">0.131 &rarr; 0.100</td><td class="num good">0.558, 0.636 &rarr; 0.502, 0.409</td><td class="num good">28.8 &rarr; 26.3 &micro;s/read</td></tr>
+<tr><td class="nowrap">Max</td><td class="num good">2.79 &rarr; 2.43</td><td class="num good">8.39, 8.37 &rarr; 7.82, 7.59</td><td class="num good">341k, 346k &rarr; 390k, 394k reads/s (+14%)</td></tr>
+</tbody></table></div>
 
 <h3 id="ladder-writes">1B. Writes, major compaction and disk size (x86-64 host A)</h3>
 <p>BTI (Step 1) versus trie SSTables (Step 2) on commit <code>3e590ad2ec3</code> on x86-64 host A (Ryzen AI Max+ PRO 395 with an SN850X NVMe drive). Nodes run with 8 hardware threads, 12 GB heap, 32 GB RAM and UCS scaling T4. Because this suite ran on x86-64 host A rather than x86-64 host B, do not compare absolute throughput with section 1A.</p>
@@ -661,8 +673,129 @@ document.documentElement.setAttribute('data-theme',t);document.body.className=''
 <ul>
   <li>On a table with legacy SAI text indexes, async writes caused more write timeouts during stalls, which is why the 256 concurrent async write limit exists.</li>
   <li>This single-machine in-memory test has lower inter-node network cost than a distributed cluster.</li>
+  <li><code>datastax/cep57-next-5.0stack-async</code> has since been rebased onto <code>111755115b0</code> at <code>28db4824d46</code> (+6 Stage 5 async commits, with <code>TrieReadRequest</code> async completion rewritten onto the lock-free packed state).</li>
 </ul>
 </div>
+
+<h3 id="kv-opt">1D. KV read optimization and regression sweep (<code>9b9a5ef6ff2</code> &rarr; <code>111755115b0</code>, x86-64 host B)</h3>
+<p>Commit <code>111755115b0</code> (<code>CNDB-XXX: Reduce CPU and allocation overhead on the trie KV read path</code>) removes per-read overhead on the trie KV read path by selecting views with <code>cfs.select</code> under <code>ReadExecutionController</code> without per-read <code>Refs</code>, caching <code>TableMetadata.trieSchemaVersion()</code>, adding <code>computeViewToken</code> fast paths (skipped on digest-only reads, clean <code>TrieMemtable</code> flag, and <code>View.getAllMemtables()</code> without <code>Iterables.concat</code>), replacing <code>synchronized</code>/<code>Object.wait</code> in <code>TrieReadRequest</code> with a lock-free packed state and <code>LockSupport.parkNanos</code>, adding heap/direct fast paths and <code>FastThreadLocal</code> reuse in <code>LiveDigestAccumulator.putBytes</code>, and caching the up-to-4 KB <code>Partitions.db</code> root page in <code>TrieTableReader</code> (skipped on verifying scans).</p>
+<p>These measurements are kept separate from the older <code>3e590ad2ec3</code> four-step ladder in <a href="#ladder-steps">section 1A</a> because they compare <code>9b9a5ef6ff2</code> against <code>111755115b0</code> and use an evenly spaced client. All runs completed with zero errors across 3 starts in rotating order (&plusmn; = 2 SE).</p>
+
+<div class="meta-bar">
+  <span class="m-item"><strong>Status</strong> <span class="pill ok">Complete</span></span>
+  <span class="m-item"><strong>Host</strong> x86-64 host B (Ryzen AI Max+ PRO 495)</span>
+  <span class="m-item"><strong>Commits</strong> <code>9b9a5ef6ff2</code> &rarr; <code>111755115b0</code> (<code>datastax/cep57-next-5.0stack</code>)</span>
+  <span class="m-item"><strong>Client</strong> Evenly spaced pacing, 3 starts in rotating order, 0 errors</span>
+</div>
+
+<figure class="fig" id="fig-kv-opt">
+<div class="fig-h">
+  <div class="fig-t">Figure 1D. 3-node KV reads before and after <code>111755115b0</code> (<code>LOCAL_QUORUM</code>, RF=3)<small>x86-64 host B, evenly paced client, 3-start means (&plusmn; 2 SE in table below)</small></div>
+</div>
+<div class="legend">
+  <span><i style="background:var(--rows)"></i><code>bti</code> (<code>111755115b0</code>, CEP-57 off)</span>
+  <span><i style="background:var(--muted);opacity:.55"></i>Before (<code>9b9a5ef6ff2</code>)</span>
+  <span><i style="background:var(--trie)"></i>Trie read path (<code>111755115b0</code>)</span>
+  <span><i style="background:var(--accent)"></i>+ <code>TRIE_FORMAT</code> (<code>111755115b0</code>)</span>
+</div>
+<div class="svg-scroll">
+<svg viewBox="0 0 780 218" role="img" aria-label="Grouped bar chart comparing 3-node KV read throughput and CPU per read across bti, 9b9a5ef6ff2, and 111755115b0">
+  <!-- Left panel: Max throughput 0..600k -> 0..210px (0.35 px/k), x0=132 -->
+  <text x="14" y="18" font-size="12" font-weight="650">Max throughput (k reads/s, higher is better)</text>
+  <line x1="132" y1="30" x2="132" y2="188" class="grid"/>
+  <line x1="202" y1="30" x2="202" y2="188" class="grid"/>
+  <line x1="272" y1="30" x2="272" y2="188" class="grid"/>
+  <line x1="342" y1="30" x2="342" y2="188" class="grid"/>
+  <text x="132" y="204" font-size="10" text-anchor="middle" class="t-m">0</text>
+  <text x="202" y="204" font-size="10" text-anchor="middle" class="t-m">200k</text>
+  <text x="272" y="204" font-size="10" text-anchor="middle" class="t-m">400k</text>
+  <text x="342" y="204" font-size="10" text-anchor="middle" class="t-m">600k</text>
+
+  <!-- Right panel: CPU at 253.5k/s, 0..80 us -> 0..200px (2.5 px/us), x0=516 -->
+  <text x="414" y="18" font-size="12" font-weight="650">CPU at 253.5k/s (&micro;s/read, lower is better)</text>
+  <line x1="516" y1="30" x2="516" y2="188" class="grid"/>
+  <line x1="566" y1="30" x2="566" y2="188" class="grid"/>
+  <line x1="616" y1="30" x2="616" y2="188" class="grid"/>
+  <line x1="666" y1="30" x2="666" y2="188" class="grid"/>
+  <line x1="716" y1="30" x2="716" y2="188" class="grid"/>
+  <text x="516" y="204" font-size="10" text-anchor="middle" class="t-m">0</text>
+  <text x="566" y="204" font-size="10" text-anchor="middle" class="t-m">20</text>
+  <text x="616" y="204" font-size="10" text-anchor="middle" class="t-m">40</text>
+  <text x="666" y="204" font-size="10" text-anchor="middle" class="t-m">60</text>
+  <text x="716" y="204" font-size="10" text-anchor="middle" class="t-m">80 &micro;s</text>
+
+  <!-- Row 1: bti -->
+  <text x="124" y="51" font-size="11" font-weight="600" text-anchor="end">bti (111755115b0)</text>
+  <rect x="132" y="38" width="174.7" height="16" rx="3" class="bar-bti"/>
+  <text x="312" y="50" font-size="10" class="t-mono">499k</text>
+
+  <text x="508" y="51" font-size="11" font-weight="600" text-anchor="end">bti (111755115b0)</text>
+  <rect x="516" y="38" width="168.5" height="16" rx="3" class="bar-bti"/>
+  <text x="690" y="50" font-size="10" class="t-mono">67.4 &micro;s</text>
+
+  <!-- Row 2: Trie read path (9b9a5ef6ff2) -->
+  <text x="124" y="81" font-size="11" text-anchor="end">Trie (9b9a5ef6ff2)</text>
+  <rect x="132" y="68" width="167.3" height="16" rx="3" class="bar-old"/>
+  <text x="305" y="80" font-size="10" class="t-mono">478k</text>
+
+  <text x="508" y="81" font-size="11" text-anchor="end">Trie (9b9a5ef6ff2)</text>
+  <rect x="516" y="68" width="172.8" height="16" rx="3" class="bar-old"/>
+  <text x="694" y="80" font-size="10" class="t-mono">69.1 &micro;s</text>
+
+  <!-- Row 3: Trie read path (111755115b0) -->
+  <text x="124" y="111" font-size="11" font-weight="600" text-anchor="end">Trie (111755115b0)</text>
+  <rect x="132" y="98" width="186.6" height="16" rx="3" class="bar-trie"/>
+  <text x="324" y="110" font-size="10" font-weight="650" fill="var(--trie)" class="t-mono">533k (+7%)</text>
+
+  <text x="508" y="111" font-size="11" font-weight="600" text-anchor="end">Trie (111755115b0)</text>
+  <rect x="516" y="98" width="163.0" height="16" rx="3" class="bar-trie"/>
+  <text x="684" y="110" font-size="10" font-weight="650" fill="var(--trie)" class="t-mono">65.2 (&minus;3%)</text>
+
+  <!-- Row 4: + TRIE_FORMAT (9b9a5ef6ff2) -->
+  <text x="124" y="141" font-size="11" text-anchor="end">+FMT (9b9a5ef6ff2)</text>
+  <rect x="132" y="128" width="169.8" height="16" rx="3" class="bar-old"/>
+  <text x="307" y="140" font-size="10" class="t-mono">485k</text>
+
+  <text x="508" y="141" font-size="11" text-anchor="end">+FMT (9b9a5ef6ff2)</text>
+  <rect x="516" y="128" width="169.8" height="16" rx="3" class="bar-old"/>
+  <text x="691" y="140" font-size="10" class="t-mono">67.9 &micro;s</text>
+
+  <!-- Row 5: + TRIE_FORMAT (111755115b0) -->
+  <text x="124" y="171" font-size="11" font-weight="600" text-anchor="end">+FMT (111755115b0)</text>
+  <rect x="132" y="158" width="190.1" height="16" rx="3" class="bar-acc"/>
+  <text x="327" y="170" font-size="10" font-weight="650" fill="var(--accent)" class="t-mono">543k (+9%)</text>
+
+  <text x="508" y="171" font-size="11" font-weight="600" text-anchor="end">+FMT (111755115b0)</text>
+  <rect x="516" y="158" width="157.8" height="16" rx="3" class="bar-acc"/>
+  <text x="679" y="170" font-size="10" font-weight="650" fill="var(--accent)" class="t-mono">63.1 (&minus;6%)</text>
+</svg>
+</div>
+<figcaption>Percentage labels on <code>111755115b0</code> bars are versus <code>bti</code>. Commit <code>111755115b0</code> raises 3-node KV read throughput by +12% over <code>9b9a5ef6ff2</code> in both trie configurations, putting <code>+ TRIE_FORMAT</code> at +9% throughput and &minus;6% CPU relative to <code>bti</code>.</figcaption>
+</figure>
+
+<h4>3-node KV reads (<code>LOCAL_QUORUM</code>, RF=3, evenly paced client, 3 starts in rotating order, &plusmn; = 2 SE)</h4>
+<div class="tbl-wrap"><table class="tbl sortable">
+<thead><tr><th data-sort>Configuration</th><th class="num" data-sort>Max throughput (reads/s)</th><th class="num">vs before / vs <code>bti</code></th><th class="num" data-sort>p99 at max (ms)</th><th class="num" data-sort>CPU at 253.5k/s (&micro;s/read)</th><th class="num">CPU &Delta;</th><th class="num" data-sort>p50 at 253.5k/s (ms)</th></tr></thead>
+<tbody>
+<tr><td class="nowrap"><code>bti</code> (<code>111755115b0</code>, CEP-57 off)</td><td class="num">499 &plusmn; 10k</td><td class="num muted">baseline</td><td class="num">4.75 &plusmn; 0.22</td><td class="num">67.4 &plusmn; 1.1</td><td class="num muted">baseline</td><td class="num">0.222 &plusmn; 0.009</td></tr>
+<tr><td class="nowrap">Trie read path (<code>9b9a5ef6ff2</code>)</td><td class="num">478 &plusmn; 5k</td><td class="num muted">before</td><td class="num">5.29 &plusmn; 0.06</td><td class="num">69.1 &plusmn; 0.9</td><td class="num muted">before</td><td class="num">0.226 &plusmn; 0.008</td></tr>
+<tr><td class="nowrap">Trie read path (<code>111755115b0</code>)</td><td class="num good">533 &plusmn; 32k</td><td class="num good">+12% / +7%</td><td class="num good">4.36 &plusmn; 0.44</td><td class="num good">65.2 &plusmn; 0.5</td><td class="num good">&minus;6% / &minus;3%</td><td class="num good">0.200 &plusmn; 0.002</td></tr>
+<tr><td class="nowrap">+ <code>TRIE_FORMAT</code> (<code>9b9a5ef6ff2</code>)</td><td class="num">485 &plusmn; 29k</td><td class="num muted">before</td><td class="num">5.25 &plusmn; 0.50</td><td class="num">67.9 &plusmn; 1.9</td><td class="num muted">before</td><td class="num">0.218 &plusmn; 0.014</td></tr>
+<tr><td class="nowrap">+ <code>TRIE_FORMAT</code> (<code>111755115b0</code>)</td><td class="num good"><strong>543 &plusmn; 13k</strong></td><td class="num good">+12% / <strong>+9%</strong></td><td class="num good">4.41 &plusmn; 0.06</td><td class="num good"><strong>63.1 &plusmn; 0.7</strong></td><td class="num good">&minus;7% / <strong>&minus;6%</strong></td><td class="num good">0.193 &plusmn; 0.004</td></tr>
+</tbody></table></div>
+
+<h4>Full regression sweep (<code>9b9a5ef6ff2</code> &rarr; <code>111755115b0</code>, both with <code>TRIE_FORMAT=1</code>, evenly paced, 3 starts, &plusmn; = 2 SE)</h4>
+<p class="small muted">Both builds run with <code>TRIE_FORMAT=1</code> on x86-64 host B, with no <code>bti</code> arm in this sweep.</p>
+<div class="tbl-wrap"><table class="tbl sortable">
+<thead><tr><th data-sort>Workload</th><th class="num">Max throughput (ops/s)</th><th class="num" data-sort>Tput &Delta;</th><th class="num">Fixed-rate CPU (&micro;s/op)</th><th class="num" data-sort>CPU &Delta;</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td class="nowrap">Key-value reads, 1 node</td><td class="num">765 &plusmn; 10k &rarr; 821 &plusmn; 24k</td><td class="num good"><strong>+7%</strong></td><td class="num">14.5 &plusmn; 0.1 &rarr; 13.7 &plusmn; 0.2</td><td class="num good"><strong>&minus;6%</strong></td><td>p99 at max 3.55 &rarr; 3.25 ms</td></tr>
+<tr><td class="nowrap">Time-series reads, 1 node</td><td class="num">383 &plusmn; 9k &rarr; 390 &plusmn; 6k</td><td class="num">+2%</td><td class="num">27.6 &plusmn; 0.6 &rarr; 27.0 &plusmn; 0.3</td><td class="num">&minus;2%</td><td>Within spread</td></tr>
+<tr><td class="nowrap">Time-series reads, 3 nodes</td><td class="num">321 &plusmn; 3k &rarr; 338 &plusmn; 6k</td><td class="num good"><strong>+5%</strong></td><td class="num">100.6 &plusmn; 1.2 &rarr; 94.7 &plusmn; 0.7</td><td class="num good"><strong>&minus;6%</strong></td><td></td></tr>
+<tr><td class="nowrap">Key-value 50/50 reads/writes, 3 nodes</td><td class="num">328 &plusmn; 3k &rarr; 346 &plusmn; 8k</td><td class="num good"><strong>+5%</strong></td><td class="num">97.2 &plusmn; 0.6 &rarr; 93.9 &plusmn; 1.1</td><td class="num good"><strong>&minus;3%</strong></td><td></td></tr>
+<tr><td class="nowrap">Time-series 50/50 reads/writes, 3 nodes</td><td class="num">276 &plusmn; 7k &rarr; 291 &plusmn; 12k</td><td class="num good"><strong>+5%</strong></td><td class="num">122.5 &plusmn; 1.0 &rarr; 119.6 &plusmn; 1.1</td><td class="num good"><strong>&minus;2%</strong></td><td></td></tr>
+<tr><td class="nowrap">Key-value writes only, 3 nodes</td><td class="num">340 &plusmn; 4k &rarr; 331 &plusmn; 6k</td><td class="num warn">&minus;3%</td><td class="num">94.6 &plusmn; 0.4 &rarr; 95.5 &plusmn; 0.5</td><td class="num warn">+1%</td><td>Just outside spread, unexplained</td></tr>
+</tbody></table></div>
 </section>
 
 <!-- ======================== SECTION 2 ======================== -->
